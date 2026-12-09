@@ -1,7 +1,9 @@
 package checks
 
 import (
+	"bufio"
 	"context"
+	"io"
 	"net"
 	"net/http"
 	"strconv"
@@ -62,9 +64,8 @@ func probeKubeletHealthz(ctx context.Context, env *check.Env, addr string) (*che
 }
 
 func probeNodeExporter(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
-	code, body, err := httpProbe(ctx, env, "http://"+addr+"/metrics")
-	if err != nil || code != http.StatusOK ||
-		!(strings.Contains(body, "node_exporter_build_info") || strings.Contains(body, "node_uname_info")) {
+	code, found, err := metricsContain(ctx, env, "http://"+addr+"/metrics", nodeExporterMarkers)
+	if err != nil || code != http.StatusOK || !found {
 		return nil, err
 	}
 	return &check.Finding{
@@ -79,6 +80,45 @@ func probeNodeExporter(ctx context.Context, env *check.Env, addr string) (*check
 }
 
 // runtimeMetricMarkers identify container runtime metrics.
+// nodeExporterMarkers are node-exporter metric families; node_boot_time
+// and node_cpu sort near the top, the build info further down.
+var nodeExporterMarkers = []string{"node_exporter_build_info", "node_uname_info", "node_boot_time_seconds", "node_cpu_seconds_total"}
+
+// Metrics pages on a busy node run to megabytes (per-CPU, per-disk and
+// per-container series), so markers are searched while streaming instead
+// of in the first 64 KiB that httpProbe keeps.
+const metricsScanLimit = 8 << 20
+
+// metricsContain GETs a Prometheus text page and reports whether a line
+// starts with (or is the HELP/TYPE line of) one of the marker prefixes. It
+// reads at most metricsScanLimit bytes and keeps one line in memory.
+func metricsContain(ctx context.Context, env *check.Env, url string, markers []string) (int, bool, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return 0, false, err
+	}
+	resp, err := env.InsecureHTTP.Do(req)
+	if err != nil {
+		return 0, false, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return resp.StatusCode, false, nil
+	}
+	sc := bufio.NewScanner(io.LimitReader(resp.Body, metricsScanLimit))
+	sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
+	for sc.Scan() {
+		line := sc.Text()
+		line = strings.TrimPrefix(strings.TrimPrefix(line, "# HELP "), "# TYPE ")
+		for _, m := range markers {
+			if strings.HasPrefix(line, m) {
+				return resp.StatusCode, true, nil
+			}
+		}
+	}
+	return resp.StatusCode, false, nil
+}
+
 var runtimeMetricMarkers = []string{"containerd_", "container_runtime_crio", "crio_", "engine_daemon_"}
 
 func probeRuntimeMetrics(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
@@ -86,19 +126,9 @@ func probeRuntimeMetrics(ctx context.Context, env *check.Env, addr string) (*che
 	if _, port, _ := net.SplitHostPort(addr); port == "1338" {
 		path = "/v1/metrics" // containerd
 	}
-	code, body, err := httpProbe(ctx, env, "http://"+addr+path)
-	if err != nil || code != http.StatusOK {
+	code, found, err := metricsContain(ctx, env, "http://"+addr+path, runtimeMetricMarkers)
+	if err != nil || code != http.StatusOK || !found {
 		return nil, err
-	}
-	found := false
-	for _, m := range runtimeMetricMarkers {
-		if strings.Contains(body, m) {
-			found = true
-			break
-		}
-	}
-	if !found {
-		return nil, nil
 	}
 	return &check.Finding{
 		ID:       "network.unauth_services.runtime_metrics",

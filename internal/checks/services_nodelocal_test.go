@@ -2,6 +2,7 @@ package checks
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -189,5 +190,26 @@ func TestUnauthServicesHostNetwork(t *testing.T) {
 	}
 	if len(dialed) != len(nodeLocalPorts) {
 		t.Errorf("dialed %d addresses, want %d: %v", len(dialed), len(nodeLocalPorts), dialed)
+	}
+}
+
+// On a big node the marker families come after far more than 64 KiB of
+// per-CPU / per-disk / per-container series.
+func TestMetricsMarkersBeyondFirstChunk(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("# HELP go_goroutines x\ngo_goroutines 7\n")
+	for i := 0; b.Len() < 512<<10; i++ {
+		fmt.Fprintf(&b, "go_memstats_series{i=\"%d\",pad=\"%s\"} 1\n", i, strings.Repeat("x", 80))
+	}
+	big := b.String()
+	env := testEnv(t)
+	if f, err := probeNodeExporter(context.Background(), env, serve(t, "/metrics", big+"node_uname_info{release=\"6.1\"} 1\n")); err != nil || f == nil {
+		t.Errorf("node-exporter marker after 512 KiB missed: %v %v", f, err)
+	}
+	if f, _ := probeRuntimeMetrics(context.Background(), env, serve(t, "/metrics", big+"engine_daemon_container_states_containers 3\n")); f == nil {
+		t.Error("docker engine marker after 512 KiB missed")
+	}
+	if f, _ := probeNodeExporter(context.Background(), env, serve(t, "/metrics", big)); f != nil {
+		t.Errorf("reported without marker: %+v", f)
 	}
 }
