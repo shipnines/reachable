@@ -152,3 +152,4 @@ Newest entries at the bottom. One entry per iteration.
 - `TestDockerfileRequirements` guards multi-stage, distroless nonroot, UID 65532, static build, no setcap/setuid, no RUN in the final stage.
 - Not verified locally: this sandbox has no Docker daemon; the CI image job is the first real build. arm64 cross-compile checked with `go build`.
 - 2026-12-09T22:23Z loop C: in progress — PLAN item 17
+- 2026-12-09T22:23Z loop A: in progress — PLAN item 18
