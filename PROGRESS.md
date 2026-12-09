@@ -177,3 +177,4 @@ Newest entries at the bottom. One entry per iteration.
 - `internal/checks/catalog.go`: per-check doc entry (severity range, what it does, finding IDs incl. families such as `k8s.rbac.<permission>`, how to fix) for all 13 checks.
 - `reachable list --format md` writes the catalog; `docs/checks.md` generated from it (`make docs`). Plain `reachable list` now also shows the severity range; bad list format/args → exit 64.
 - Staleness guards: `TestChecksDocUpToDate` (docs/checks.md must equal the generated output), `TestCatalogComplete` (every registered check documented, no orphan entries), `TestCatalogListsSourceFindingIDs` (every `ID: "..."` literal in the checks source is in the catalog and every documented concrete ID is still emitted).
+- 2026-12-09T22:27Z loop A: in progress — PLAN item 20
