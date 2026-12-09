@@ -52,6 +52,7 @@ func TestWorkloadIdentityGCP(t *testing.T) {
 			return
 		}
 		if r.URL.Path == "/computeMetadata/v1/instance/service-accounts/default/email" {
+			w.Header().Set("Metadata-Flavor", "Google")
 			_, _ = w.Write([]byte("shop-api@proj.iam.gserviceaccount.com"))
 			return
 		}

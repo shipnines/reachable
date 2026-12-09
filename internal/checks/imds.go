@@ -2,9 +2,11 @@ package checks
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/rsk0-app/reachable/internal/check"
@@ -46,20 +48,54 @@ func (CloudMetadata) Run(ctx context.Context, env *check.Env) ([]check.Finding, 
 }
 
 func get(ctx context.Context, c *http.Client, method, url string, hdr map[string]string) (int, string, error) {
+	code, _, body, err := getWithHeader(ctx, c, method, url, hdr)
+	return code, body, err
+}
+
+// getWithHeader is get that also returns the response headers.
+func getWithHeader(ctx context.Context, c *http.Client, method, url string, hdr map[string]string) (int, http.Header, string, error) {
 	req, err := http.NewRequestWithContext(ctx, method, url, nil)
 	if err != nil {
-		return 0, "", err
+		return 0, nil, "", err
 	}
 	for k, v := range hdr {
 		req.Header.Set(k, v)
 	}
 	resp, err := c.Do(req)
 	if err != nil {
-		return 0, "", err
+		return 0, nil, "", err
 	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-	return resp.StatusCode, string(b), nil
+	return resp.StatusCode, resp.Header, string(b), nil
+}
+
+// Shape checks for metadata replies. A transparent or captive proxy in
+// front of 169.254.169.254 can answer every request with 200 and an HTML
+// block page; that must not become "IMDSv1 reachable" with the first HTML
+// line reported as a role name.
+var (
+	// One entry per line, e.g. "ami-id", "iam/", "block-device-mapping/".
+	awsListingLineRe = regexp.MustCompile(`^[A-Za-z0-9._-]+/?$`)
+	// IMDSv2 session tokens are base64; allow some slack but no spaces or markup.
+	awsTokenRe = regexp.MustCompile(`^[A-Za-z0-9._=+/-]{1,512}$`)
+	// IAM role names: alphanumerics and +=,.@_- (max 64).
+	awsRoleRe = regexp.MustCompile(`^[A-Za-z0-9+=,.@_-]{1,64}$`)
+)
+
+func awsListing(body string) bool {
+	n := 0
+	for _, l := range strings.Split(body, "\n") {
+		l = strings.TrimSpace(l)
+		if l == "" {
+			continue
+		}
+		if !awsListingLineRe.MatchString(l) {
+			return false
+		}
+		n++
+	}
+	return n > 0
 }
 
 func probeAWS(ctx context.Context, env *check.Env) ([]check.Finding, bool) {
@@ -70,12 +106,13 @@ func probeAWS(ctx context.Context, env *check.Env) ([]check.Finding, bool) {
 	c := env.InsecureHTTP
 	var out []check.Finding
 
-	v1Code, _, v1Err := get(ctx, c, http.MethodGet, base+"/latest/meta-data/", nil)
-	v1 := v1Err == nil && v1Code == http.StatusOK
+	v1Code, v1Body, v1Err := get(ctx, c, http.MethodGet, base+"/latest/meta-data/", nil)
+	v1 := v1Err == nil && v1Code == http.StatusOK && awsListing(v1Body)
 
 	tokCode, token, tokErr := get(ctx, c, http.MethodPut, base+"/latest/api/token",
 		map[string]string{"X-aws-ec2-metadata-token-ttl-seconds": "60"})
-	v2 := tokErr == nil && tokCode == http.StatusOK && token != ""
+	token = strings.TrimSpace(token)
+	v2 := tokErr == nil && tokCode == http.StatusOK && awsTokenRe.MatchString(token)
 
 	if !v1 && !v2 {
 		return nil, false
@@ -83,7 +120,7 @@ func probeAWS(ctx context.Context, env *check.Env) ([]check.Finding, bool) {
 
 	hdr := map[string]string{}
 	if v2 {
-		hdr["X-aws-ec2-metadata-token"] = strings.TrimSpace(token)
+		hdr["X-aws-ec2-metadata-token"] = token
 	}
 
 	if v1 {
@@ -109,7 +146,7 @@ func probeAWS(ctx context.Context, env *check.Env) ([]check.Finding, bool) {
 	code, body, err := get(ctx, c, http.MethodGet, base+"/latest/meta-data/iam/security-credentials/", hdr)
 	if err == nil && code == http.StatusOK {
 		role := strings.TrimSpace(strings.SplitN(body, "\n", 2)[0])
-		if role != "" {
+		if awsRoleRe.MatchString(role) {
 			out = append(out, check.Finding{
 				ID:          "cloud.metadata.aws_role",
 				Severity:    check.High,
@@ -128,9 +165,9 @@ func probeGCP(ctx context.Context, env *check.Env) ([]check.Finding, bool) {
 	if base == "" {
 		return nil, false
 	}
-	code, body, err := get(ctx, env.InsecureHTTP, http.MethodGet,
+	code, h, body, err := getWithHeader(ctx, env.InsecureHTTP, http.MethodGet,
 		base+"/computeMetadata/v1/instance/service-accounts/", map[string]string{"Metadata-Flavor": "Google"})
-	if err != nil || code != http.StatusOK {
+	if err != nil || code != http.StatusOK || !gcpFlavor(h) {
 		return nil, false
 	}
 	var accounts []string
@@ -161,9 +198,9 @@ func probeAzure(ctx context.Context, env *check.Env) ([]check.Finding, bool) {
 	if base == "" {
 		return nil, false
 	}
-	code, _, err := get(ctx, env.InsecureHTTP, http.MethodGet,
+	code, body, err := get(ctx, env.InsecureHTTP, http.MethodGet,
 		base+"/metadata/instance?api-version=2021-02-01", map[string]string{"Metadata": "true"})
-	if err != nil || code != http.StatusOK {
+	if err != nil || code != http.StatusOK || !azureInstance(body) {
 		return nil, false
 	}
 	return []check.Finding{{
@@ -174,4 +211,19 @@ func probeAzure(ctx context.Context, env *check.Env) ([]check.Finding, bool) {
 		Evidence:    "GET " + base + "/metadata/instance returned 200",
 		Remediation: "Block pod access to 169.254.169.254 and use Azure Workload Identity.",
 	}}, true
+}
+
+// gcpFlavor reports whether a reply comes from the GCE metadata server,
+// which always sets "Metadata-Flavor: Google".
+func gcpFlavor(h http.Header) bool {
+	return h.Get("Metadata-Flavor") == "Google"
+}
+
+// azureInstance reports whether body is an Azure IMDS instance document
+// (a JSON object with a "compute" section).
+func azureInstance(body string) bool {
+	var doc struct {
+		Compute json.RawMessage `json:"compute"`
+	}
+	return json.Unmarshal([]byte(body), &doc) == nil && len(doc.Compute) > 0 && string(doc.Compute) != "null"
 }

@@ -48,3 +48,44 @@ func TestEnvSecretsClean(t *testing.T) {
 		t.Fatalf("expected no findings, got %v", findingIDs(fs))
 	}
 }
+
+// Names that contain AUTH/TOKEN/SECRET but hold no credential must not be
+// reported; a Redis URL with only a password must be.
+func TestEnvSecretsNamesAndPasswordOnlyURL(t *testing.T) {
+	env := testEnv(t,
+		"GIT_AUTHOR_NAME=Jane Developer",
+		"GIT_AUTHOR_EMAIL=jane@example.com",
+		"OAUTH_TOKEN_URL=https://login.example.com/oauth/token",
+		"SECRET_NAME=app-db-credentials",
+		"AUTH_MODE=password",
+		"VAULT_SECRET_ID=0f3c1a9e-1111-2222-3333-444455556666",
+		"CACHE=redis://:r3dispass@cache:6379/0",
+	)
+	fs, err := EnvSecrets{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var named, conn string
+	for _, f := range fs {
+		switch f.ID {
+		case "secrets.env.named":
+			named = f.Evidence
+		case "secrets.env.connection_string_with_password":
+			conn = f.Evidence
+		}
+		if strings.Contains(f.Evidence, "r3dispass") {
+			t.Errorf("secret value leaked: %q", f.Evidence)
+		}
+	}
+	if !strings.Contains(conn, "CACHE") {
+		t.Errorf("password-only redis URL not reported: %v", findingIDs(fs))
+	}
+	if !strings.Contains(named, "VAULT_SECRET_ID") {
+		t.Errorf("VAULT_SECRET_ID not reported: %q", named)
+	}
+	for _, n := range []string{"GIT_AUTHOR", "OAUTH_TOKEN_URL", "SECRET_NAME", "AUTH_MODE"} {
+		if strings.Contains(named, n) {
+			t.Errorf("false positive %s in %q", n, named)
+		}
+	}
+}

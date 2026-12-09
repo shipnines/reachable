@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/rsk0-app/reachable/internal/check"
@@ -114,15 +115,18 @@ func (WorkloadIdentity) Run(ctx context.Context, env *check.Env) ([]check.Findin
 	return out, nil
 }
 
+// gcpEmailRe matches a service-account email without spaces or markup.
+var gcpEmailRe = regexp.MustCompile(`^[A-Za-z0-9._%+-]{1,128}@[A-Za-z0-9.-]{1,125}$`)
+
 func gcpDefaultEmail(ctx context.Context, env *check.Env) (string, bool) {
 	base := strings.TrimRight(env.IMDS.GCP, "/")
 	if base == "" {
 		return "", false
 	}
-	code, body, err := get(ctx, env.InsecureHTTP, http.MethodGet,
+	code, h, body, err := getWithHeader(ctx, env.InsecureHTTP, http.MethodGet,
 		base+"/computeMetadata/v1/instance/service-accounts/default/email", map[string]string{"Metadata-Flavor": "Google"})
 	email := strings.TrimSpace(body)
-	if err != nil || code != http.StatusOK || !strings.Contains(email, "@") || len(email) > 254 {
+	if err != nil || code != http.StatusOK || !gcpFlavor(h) || !gcpEmailRe.MatchString(email) {
 		return "", false
 	}
 	return email, true

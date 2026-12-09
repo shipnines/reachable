@@ -33,13 +33,15 @@ var secretValuePatterns = []valuePattern{
 	{"Stripe secret key", regexp.MustCompile(`\b(sk|rk)_live_[A-Za-z0-9]{20,}\b`), check.High},
 	{"Google API key", regexp.MustCompile(`\bAIza[0-9A-Za-z_\-]{35}\b`), check.Medium},
 	{"JWT", regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b`), check.Medium},
-	{"connection string with password", regexp.MustCompile(`\b[a-z][a-z0-9+.-]*://[^\s:/@]+:[^\s@/]+@[^\s/]+`), check.High},
+	{"connection string with password", regexp.MustCompile(`\b[a-z][a-z0-9+.-]*://[^\s:/@]*:[^\s@/]+@[^\s/]+`), check.High},
 }
 
 var secretNameRe = regexp.MustCompile(`(?i)(PASSWORD|PASSWD|PWD|SECRET|TOKEN|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|CREDENTIALS?|AUTH)`)
 
-// Names that match secretNameRe but are not secrets.
-var benignNameRe = regexp.MustCompile(`(?i)(_FILE|_PATH|_DIR|_URL_PATH|_HOST|_PORT|_ENABLED|_USER(NAME)?|_TTL|_EXPIRES?|_TYPE|^PWD$|^OLDPWD$)$`)
+// Names that match secretNameRe but are not secrets (GIT_AUTHOR_NAME,
+// OAUTH_TOKEN_URL, SECRET_NAME, AUTH_MODE...). A URL with embedded
+// credentials is still caught by the connection-string value pattern.
+var benignNameRe = regexp.MustCompile(`(?i)(_FILE|_PATH|_DIR|_URL|_URI|_ENDPOINT|_HOST|_PORT|_ENABLED|_USER(NAME)?|_NAME|_EMAIL|_TTL|_EXPIRES?|_TIMEOUT|_TYPE|_MODE|_METHOD|_PROVIDER|^PWD$|^OLDPWD$)$`)
 
 func (EnvSecrets) Run(_ context.Context, env *check.Env) ([]check.Finding, error) {
 	vars := env.Environ()

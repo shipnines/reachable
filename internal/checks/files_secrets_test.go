@@ -36,6 +36,7 @@ func TestFileSecrets(t *testing.T) {
 	writeFile(t, env, "/home/app/.ssh/id_ed25519.pub", "ssh-ed25519 AAAA")
 	writeFile(t, env, "/home/app/.ssh/known_hosts", "host key")
 	writeFile(t, env, "/etc/ssl/private/README", "not a key")
+	writeFile(t, env, "/etc/ssl/private/ssl-cert-snakeoil.key", fileSecretMarker)
 	writeFile(t, env, "/var/run/secrets/kubernetes.io/serviceaccount/token", fileSecretMarker)
 	writeFile(t, env, "/run/secrets/..2026_12_09/db_password", fileSecretMarker)
 	writeFile(t, env, "/app/.env.example", "")
@@ -83,7 +84,7 @@ func TestFileSecrets(t *testing.T) {
 			t.Errorf("path %s not reported", p)
 		}
 	}
-	for _, p := range []string{".pub", "known_hosts", "README", "kubernetes.io/serviceaccount", "..2026", ".env.example", ".aws/config"} {
+	for _, p := range []string{".pub", "known_hosts", "README", "kubernetes.io/serviceaccount", "..2026", ".env.example", ".aws/config", "snakeoil"} {
 		if strings.Contains(evidence, p) {
 			t.Errorf("false positive %q in evidence:\n%s", p, evidence)
 		}

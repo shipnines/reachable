@@ -30,6 +30,11 @@ const (
 	fileSecretsShowPaths  = 15
 )
 
+// snakeoilKey is the self-signed placeholder key that Debian/Ubuntu's
+// ssl-cert package generates in many base images. No client trusts its
+// certificate, so it is not a credential worth reporting as high.
+const snakeoilKey = "ssl-cert-snakeoil.key"
+
 // saTokenDir is the Kubernetes ServiceAccount mount, reported by k8s.sa_token.
 const saTokenDir = "/var/run/secrets/kubernetes.io/serviceaccount"
 
@@ -110,6 +115,9 @@ func (FileSecrets) Run(ctx context.Context, env *check.Env) ([]check.Finding, er
 	}
 
 	s.walk(ctx, "/etc/ssl/private", fileSecretsMaxDepth, func(rel string) (fileKind, bool) {
+		if path.Base(rel) == snakeoilKey {
+			return fileKind{}, false
+		}
 		if strings.HasSuffix(rel, ".pem") || strings.HasSuffix(rel, ".key") {
 			return kindTLSKey, true
 		}
