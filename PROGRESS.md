@@ -126,3 +126,4 @@ Newest entries at the bottom. One entry per iteration.
 - Targets live in `Env.EgressDirectIP` / `Env.EgressPortHost` (defaults in `NewEnv`; empty disables).
 - `network.egress` implements `check.Budgeter` so filtered egress (every step timing out) no longer starves later steps of the default 4 × timeout budget.
 - Tests: open/blocked/partially configured dial fakes, port-to-index alignment, proxy redaction, budget.
+- 2026-12-09T22:18Z loop C: in progress — PLAN item 14
