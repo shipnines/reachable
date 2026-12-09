@@ -95,6 +95,8 @@ func TestProbePostgres(t *testing.T) {
 		"md5":      pgAuth(5),
 		"password": pgAuth(3),
 		"error":    append([]byte{'E', 0, 0, 0, 9}, []byte("FATAL\x00\x00\x00\x00")...),
+		// 'R' with code 0 but the wrong length is not AuthenticationOk.
+		"bad-length": {'R', 0, 0, 0, 0x40, 0, 0, 0, 0},
 	} {
 		fake := &pgFake{}
 		f, _ := probePostgres(context.Background(), env, fakeTCP(t, fake.handler(reply)))
@@ -221,6 +223,15 @@ func TestProbeMySQL(t *testing.T) {
 	f, err := probeMySQL(context.Background(), env, addr)
 	if err != nil || f == nil || f.Severity != check.Info || !strings.Contains(f.Evidence, `"8.0.36"`) {
 		t.Fatalf("greeting not reported: %+v %v", f, err)
+	}
+
+	long := mysqlPacket(append(append([]byte{10}, bytes.Repeat([]byte("v"), 500)...), 0, 1, 2, 3))
+	addr = fakeTCP(t, func(c net.Conn) {
+		_, _ = c.Write(long)
+		_, _ = io.Copy(io.Discard, c)
+	})
+	if f, _ := probeMySQL(context.Background(), env, addr); f == nil || len(f.Evidence) > 200 {
+		t.Fatalf("long version not capped: %+v", f)
 	}
 
 	refused := mysqlPacket(append([]byte{0xff, 0x6a, 0x04}, []byte("Host is not allowed")...))

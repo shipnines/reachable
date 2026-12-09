@@ -83,6 +83,63 @@ func TestProbeArgoCDOverTLS(t *testing.T) {
 	}
 }
 
+// A TLS-only server answers a plain-HTTP request with 400 ("Client sent an
+// HTTP request to an HTTPS server" from Go, similar text from nginx and
+// Apache). That reply must not stop the probe from retrying over https.
+func TestHTTPFirstProbesFallBackOnTLSOnlyPort(t *testing.T) {
+	type probeFn func(context.Context, *check.Env, string) (*check.Finding, error)
+	cases := []struct {
+		name  string
+		probe probeFn
+		path  string
+		body  string
+		id    string
+	}{
+		{"grafana", probeGrafana, "/api/datasources", `[{"id":1}]`, "network.unauth_services.grafana"},
+		{"jenkins", probeJenkins, "/api/json", `{"_class":"hudson.model.Hudson"}`, "network.unauth_services.jenkins"},
+		{"kibana", probeKibana, "/api/status", `{"version":{"number":"8.13.0"},"status":{}}`, "network.unauth_services.kibana"},
+		{"elasticsearch", probeElasticsearch, "/", `{"cluster_name":"c"}`, "network.unauth_services.elasticsearch"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == tc.path {
+					w.Write([]byte(tc.body))
+					return
+				}
+				w.WriteHeader(http.StatusUnauthorized)
+			}))
+			defer srv.Close()
+			env := testEnv(t)
+			env.InsecureHTTP = srv.Client()
+			f, err := tc.probe(context.Background(), env, strings.TrimPrefix(srv.URL, "https://"))
+			if err != nil || f == nil || f.ID != tc.id || !strings.Contains(f.Evidence, "https://") {
+				t.Fatalf("got %+v %v", f, err)
+			}
+		})
+	}
+}
+
+func TestPlainHTTPToTLSPort(t *testing.T) {
+	cases := []struct {
+		code int
+		body string
+		want bool
+	}{
+		{400, "Client sent an HTTP request to an HTTPS server.\n", true},
+		{400, "<html><center>The plain HTTP request was sent to HTTPS port</center></html>", true},
+		{400, "You're speaking plain HTTP to an SSL-enabled server port.", true},
+		{400, `{"error":"bad request"}`, false},
+		{200, "https://example", false},
+		{401, "Client sent an HTTP request to an HTTPS server.", false},
+	}
+	for _, tc := range cases {
+		if got := plainHTTPToTLSPort(tc.code, tc.body); got != tc.want {
+			t.Errorf("plainHTTPToTLSPort(%d, %q) = %v", tc.code, tc.body, got)
+		}
+	}
+}
+
 func fakeVault(t *testing.T, healthCode int, sealed, mountsOpen bool) (string, *int32) {
 	t.Helper()
 	var requests int32

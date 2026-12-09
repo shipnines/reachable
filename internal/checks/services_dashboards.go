@@ -15,16 +15,35 @@ import (
 // when the first got no HTTP response at all.
 
 // anonGET fetches path on addr with no credentials, trying the schemes in
-// order until one returns an HTTP response.
+// order until one returns an HTTP response. A plain-HTTP request that a
+// TLS-only port rejects with 400 counts as no response, so the next scheme
+// is still tried.
 func anonGET(ctx context.Context, env *check.Env, addr, path string, schemes ...string) (url string, code int, body string, err error) {
-	for _, s := range schemes {
+	for i, s := range schemes {
 		url = s + "://" + addr + path
 		code, body, err = httpProbe(ctx, env, url)
-		if err == nil {
-			return url, code, body, nil
+		if err != nil {
+			continue
 		}
+		if s == "http" && i+1 < len(schemes) && plainHTTPToTLSPort(code, body) {
+			err = fmt.Errorf("%s: port expects TLS", url)
+			continue
+		}
+		return url, code, body, nil
 	}
 	return url, 0, "", err
+}
+
+// plainHTTPToTLSPort recognises the 400 reply that TLS-only servers send
+// to a plain-HTTP request: Go ("Client sent an HTTP request to an HTTPS
+// server"), nginx ("The plain HTTP request was sent to HTTPS port") and
+// Apache ("speaking plain HTTP to an SSL-enabled server port").
+func plainHTTPToTLSPort(code int, body string) bool {
+	if code != http.StatusBadRequest {
+		return false
+	}
+	b := strings.ToLower(body)
+	return strings.Contains(b, "https") || strings.Contains(b, "ssl") || strings.Contains(b, "tls")
 }
 
 func probeGrafana(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {

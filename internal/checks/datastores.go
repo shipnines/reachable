@@ -63,9 +63,12 @@ func probePostgres(ctx context.Context, env *check.Env, addr string) (*check.Fin
 	if hdr[0] != 'R' { // 'E' = error (no pg_hba entry, SSL required, ...)
 		return nil, nil
 	}
+	length := binary.BigEndian.Uint32(hdr[1:5])
 	code := binary.BigEndian.Uint32(hdr[5:9])
 	_, _ = c.Write([]byte{'X', 0, 0, 0, 4}) // Terminate, politely
-	if code != 0 {                          // 0 = AuthenticationOk; 3/5/10 = password, md5, SCRAM
+	// AuthenticationOk is exactly 'R', length 8, code 0; 3/5/10 = password,
+	// md5, SCRAM. Anything else is not a PostgreSQL trust reply.
+	if code != 0 || length != 8 {
 		return nil, nil
 	}
 	return &check.Finding{
@@ -289,6 +292,9 @@ func probeMySQL(ctx context.Context, env *check.Env, addr string) (*check.Findin
 		return nil, nil
 	}
 	version := string(payload[1 : 1+end])
+	if len(version) > 64 {
+		version = version[:64]
+	}
 	return &check.Finding{
 		ID:          "network.unauth_services.mysql",
 		Severity:    check.Info,
