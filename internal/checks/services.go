@@ -38,6 +38,9 @@ var probes = []probe{
 	{"kubelet", []int{10250}, probeKubelet},
 	{"kubelet-readonly", []int{10255}, probeKubeletReadOnly},
 	{"prometheus", []int{9090}, probePrometheus},
+	{"postgres", []int{5432}, probePostgres},
+	{"mongodb", []int{27017}, probeMongo},
+	{"mysql", []int{3306}, probeMySQL},
 }
 
 // Target is a host:port to probe, with where it came from.

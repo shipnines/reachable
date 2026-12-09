@@ -49,3 +49,10 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: temp-dir root with all file kinds and decoys, no content/temp-root in evidence, unreadable files (non-root), symlink dedup and no dir-follow, depth and entry caps.
 - Next: first unclaimed item (5 is claimed by the interactive session).
 - 2026-12-09T22:06Z loop C: in progress — PLAN item 6
+## 2026-12-10 — interactive session (data-store probes)
+
+- `network.unauth_services` now probes PostgreSQL (5432), MongoDB (27017) and MySQL (3306).
+- PostgreSQL: one StartupMessage as `postgres`, no password; `AuthenticationOk` = trust auth → critical `network.unauth_services.postgres`. Password/MD5/SCRAM requests and error replies → nothing. Sends Terminate and closes.
+- MongoDB: one OP_MSG `listDatabases {nameOnly: true}` on `admin`; `ok: 1` → critical `network.unauth_services.mongodb` with the database count only (names not recorded). Minimal BSON encoder/walker in stdlib.
+- MySQL: reads the server greeting only (never logs in) → info `network.unauth_services.mysql` with version.
+- Tests: fake servers for each protocol, assert no password field is ever sent and database names never reach evidence.

@@ -68,7 +68,7 @@ kubectl -n my-namespace logs job/reachable
 | `secrets.files` | readable credential files: ~/.aws/credentials, kubeconfig, docker config, SSH keys, .git-credentials, .netrc, .pgpass, .env, TLS keys, /run/secrets (paths only, contents never read) |
 | `cloud.metadata` | AWS IMDSv1/v2 and instance role, GCP and Azure metadata |
 | `network.egress` | outbound HTTP(S) and external DNS |
-| `network.unauth_services` | Redis, Memcached, Elasticsearch, etcd, kubelet, Prometheus answering without auth |
+| `network.unauth_services` | Redis, Memcached, Elasticsearch, etcd, kubelet, Prometheus, PostgreSQL (trust auth), MongoDB answering without auth; MySQL reachability |
 
 `reachable list` prints the current set. What is coming next is in [PLAN.md](PLAN.md).
 
