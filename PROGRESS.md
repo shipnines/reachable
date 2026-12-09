@@ -242,3 +242,9 @@ Newest entries at the bottom. One entry per iteration.
 - `CHANGELOG.md` with the v0.1.0 contents (checks, scanning, reports, packaging); release date left open — no tag was created.
 - Integration workflow prints both JSON reports to the job log (artifact downloads are not reachable from these sessions) and also keeps them as artifacts.
 - CHANGELOG 0.1.0 entry: node-local probes, node-exporter / runtime metrics and the `interrupted` note added.
+
+## 2026-12-10 — loop C (review after all items done)
+
+- `go test -race -count=4 ./...` clean (no flakes). CI `ci` and `integration` green on dev after a8bdacb.
+- Live run in a cloud sandbox whose egress is proxy-filtered reported `network.egress.direct_ip` (1.1.1.1:443 handshake accepted by the transparent proxy) — a false positive. Not fixed this session (needs a TLS-verification hook and new tests); added as PLAN item 25 for the next run.
+- Known limit, unchanged: `network.unauth_services` does not extend its per-check budget for API-discovered targets (up to 256); in big namespaces with many filtered ports some targets may go untested before the 4 × timeout budget ends. Candidate follow-up together with item 25.
