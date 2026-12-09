@@ -209,3 +209,10 @@ Newest entries at the bottom. One entry per iteration.
 - Report JSON gains `attack_paths`; Markdown an "Attack paths" section after the headline; text output lists paths with their finding chain at the top.
 - Tests: chain matching, every-step requirement, prefix semantics, rendering in all formats, and a guard that every pattern names a registered check and every exact ID is listed in the check catalog (loop A's `DocFor`).
 - 2026-12-09T22:31Z loop C: in progress — PLAN item 24
+
+## 2026-12-10 — loop A (node-local services with hostNetwork)
+
+- `Context.HostNetwork` (JSON `host_network`) set by `DetectContext` via `DetectHostNetwork`.
+- With hostNetwork, `network.unauth_services` also probes 127.0.0.1 on 10248 (kubelet healthz), 10250/10255 (kubelet), 2379 (etcd), 9100 (node-exporter), 1338/9537/9323 (containerd/CRI-O/Docker metrics); source "node localhost (hostNetwork)". Without hostNetwork the pod's own loopback is not probed.
+- New probes (one GET each, strict body markers): `network.unauth_services.kubelet_healthz` (info), `.node_exporter` (low), `.runtime_metrics` (low; `/v1/metrics` on containerd's 1338). node-exporter and runtime metrics ports are also probed on discovered/scanned targets; loopback-only 10248 is not swept by `--scan-cidr`.
+- Catalog, docs/checks.md and README updated. Tests: context flag, target discovery, probe positives/negatives, containerd path, end-to-end run with redirected dials (and no dials without hostNetwork), scan port set.

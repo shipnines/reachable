@@ -116,9 +116,11 @@ var docs = map[string]Doc{
 	"network.unauth_services": {
 		Min: check.Info, Max: check.Critical,
 		Does: "Probes targets from --targets, Kubernetes service variables, the default gateway, the Kubernetes API (when the " +
-			"ServiceAccount may list services) and opt-in --scan-cidr ranges. One harmless request per service, never with a " +
-			"password: Redis, Memcached, Elasticsearch, etcd, kubelet, Prometheus, Kafka, ZooKeeper, RabbitMQ, Consul, Docker " +
-			"API, Grafana, Argo CD, Jenkins, Kibana, Kubernetes Dashboard, Vault, PostgreSQL, MongoDB and MySQL.",
+			"ServiceAccount may list services), node-local ports on 127.0.0.1 when hostNetwork is detected, and opt-in " +
+			"--scan-cidr ranges. One harmless request per service, never with a password: Redis, Memcached, Elasticsearch, " +
+			"etcd, kubelet (API, read-only port, healthz), Prometheus, node-exporter, container runtime metrics, Kafka, " +
+			"ZooKeeper, RabbitMQ, Consul, Docker API, Grafana, Argo CD, Jenkins, Kibana, Kubernetes Dashboard, Vault, " +
+			"PostgreSQL, MongoDB and MySQL.",
 		Findings: []string{"network.unauth_services.<service>", "network.unauth_services.reachable"},
 		Fix:      "Turn on authentication on every internal service, and restrict who can reach it with NetworkPolicies; being inside the cluster is not authentication.",
 	},

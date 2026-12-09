@@ -72,12 +72,15 @@ func scanHosts(p netip.Prefix) []netip.Addr {
 	return out
 }
 
-// scanPorts returns every port a known probe understands plus extra,
-// sorted and de-duplicated.
+// scanPorts returns every port a known probe understands (except
+// loopback-only ones) plus extra, sorted and de-duplicated.
 func scanPorts(extra []int) []int {
 	set := map[int]bool{}
 	for _, p := range probes {
 		for _, port := range p.ports {
+			if localhostOnlyPorts[port] {
+				continue
+			}
 			set[port] = true
 		}
 	}

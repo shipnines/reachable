@@ -51,6 +51,7 @@ func DetectContext(env *check.Env) *check.Context {
 	if gw, ok := defaultGateway(env); ok {
 		c.DefaultGateway = gw
 	}
+	_, c.HostNetwork = DetectHostNetwork(env)
 	return c
 }
 

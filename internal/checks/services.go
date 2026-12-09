@@ -54,6 +54,10 @@ var probes = []probe{
 	{"kibana", []int{5601, 80}, probeKibana},
 	{"k8s-dashboard", []int{8443, 443, 9090}, probeK8sDashboard},
 	{"vault", []int{8200}, probeVault},
+	// Node-local services, mostly reached via 127.0.0.1 with hostNetwork.
+	{"kubelet-healthz", []int{10248}, probeKubeletHealthz},
+	{"node-exporter", []int{9100}, probeNodeExporter},
+	{"runtime-metrics", []int{1338, 9537, 9323}, probeRuntimeMetrics},
 }
 
 // Target is a host:port to probe, with where it came from.
@@ -107,6 +111,10 @@ func DiscoverTargets(env *check.Env) []Target {
 		if p := ports[n]; p != "" {
 			add(net.JoinHostPort(hosts[n], p), "service env "+strings.ToLower(n))
 		}
+	}
+
+	for _, t := range nodeLocalTargets(env) {
+		add(t.Addr, t.Source)
 	}
 
 	if env.Context != nil && env.Context.DefaultGateway != "" {

@@ -134,7 +134,7 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **Internal services without authentication** · category `network` · severity info – critical
 
-**What it does.** Probes targets from --targets, Kubernetes service variables, the default gateway, the Kubernetes API (when the ServiceAccount may list services) and opt-in --scan-cidr ranges. One harmless request per service, never with a password: Redis, Memcached, Elasticsearch, etcd, kubelet, Prometheus, Kafka, ZooKeeper, RabbitMQ, Consul, Docker API, Grafana, Argo CD, Jenkins, Kibana, Kubernetes Dashboard, Vault, PostgreSQL, MongoDB and MySQL.
+**What it does.** Probes targets from --targets, Kubernetes service variables, the default gateway, the Kubernetes API (when the ServiceAccount may list services), node-local ports on 127.0.0.1 when hostNetwork is detected, and opt-in --scan-cidr ranges. One harmless request per service, never with a password: Redis, Memcached, Elasticsearch, etcd, kubelet (API, read-only port, healthz), Prometheus, node-exporter, container runtime metrics, Kafka, ZooKeeper, RabbitMQ, Consul, Docker API, Grafana, Argo CD, Jenkins, Kibana, Kubernetes Dashboard, Vault, PostgreSQL, MongoDB and MySQL.
 
 **Findings:** `network.unauth_services.<service>`, `network.unauth_services.reachable`
 

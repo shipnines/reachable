@@ -34,7 +34,7 @@ Rules for every item are in [CLAUDE.md](CLAUDE.md).
 - [x] 19. Integration test in CI — kind cluster with fixtures (redis without password, privileged pod, docker.sock hostPath, SA with secrets access), run reachable as a Job, assert expected finding IDs. GitHub Actions only.
 - [x] 20. Release pipeline — goreleaser config (linux amd64/arm64, darwin), checksums, image push to ghcr.io, triggered by tags. Do not create tags.
 - [x] 21. Global run budget — `--max-duration` (default 60s) cancels remaining checks and marks them as `error: budget exceeded`.
-- [ ] 22. Node-local services with hostNetwork — when hostNetwork is detected, probe 127.0.0.1 for kubelet (10248/10250), etcd (2379), container runtime metrics, node-exporter (9100).
+- [x] 22. Node-local services with hostNetwork — when hostNetwork is detected, probe 127.0.0.1 for kubelet (10248/10250), etcd (2379), container runtime metrics, node-exporter (9100).
 - [x] 23. Report polish — "attack paths" section that chains findings (e.g. SA can create pods + no PSA → node takeover; IMDS role + egress → credentials leave the network).
 - [ ] 24. Docs pass — README examples with real output, SECURITY.md, CONTRIBUTING.md, CHANGELOG.md for v0.1.0.
 

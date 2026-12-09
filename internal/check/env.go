@@ -87,6 +87,9 @@ type Context struct {
 	ServiceAccountPath string `json:"service_account_path,omitempty"`
 	APIServer          string `json:"api_server,omitempty"`
 	DefaultGateway     string `json:"default_gateway,omitempty"`
+	// HostNetwork is true when the node's network namespace is shared
+	// (hostNetwork: true); node-local services are then probed on 127.0.0.1.
+	HostNetwork bool `json:"host_network,omitempty"`
 }
 
 // Path resolves an absolute in-system path against Root.

@@ -79,11 +79,13 @@ install/upgrade (`mode=job`), and writes the JSON report to the pod log.
 | `cloud.metadata` | AWS IMDSv1/v2 and instance role, GCP and Azure metadata |
 | `cloud.workload_identity` | cloud identities the workload can assume: AWS IRSA / Pod Identity / ECS task role, GCP service account or key file, Azure Workload Identity |
 | `network.egress` | outbound HTTP(S), external DNS, TCP to a bare IP (1.1.1.1:443), exfiltration ports 22/25/53/587/8443 (via portquiz.net, handshake only), proxy env vars (credentials redacted) |
-| `network.unauth_services` | Redis, Memcached, Elasticsearch, etcd, kubelet, Prometheus, Kafka, ZooKeeper, RabbitMQ management, Consul, Docker API (2375), Grafana, Argo CD, Jenkins, Kibana, Kubernetes Dashboard, Vault, PostgreSQL (trust auth), MongoDB answering without auth; MySQL reachability |
+| `network.unauth_services` | Redis, Memcached, Elasticsearch, etcd, kubelet, Prometheus, node-exporter, container runtime metrics, Kafka, ZooKeeper, RabbitMQ management, Consul, Docker API (2375), Grafana, Argo CD, Jenkins, Kibana, Kubernetes Dashboard, Vault, PostgreSQL (trust auth), MongoDB answering without auth; MySQL reachability |
 | `network.expect_deny` | segmentation check: each `--expect-deny host:port` that accepts a TCP connection is a high finding (NetworkPolicy verification) |
 
 `network.unauth_services` probes targets from `--targets`, Kubernetes service
-environment variables, the default gateway (kubelet ports) and, when the pod's
+environment variables, the default gateway (kubelet ports), node-local ports
+on 127.0.0.1 when the pod uses hostNetwork (kubelet 10248/10250/10255, etcd
+2379, node-exporter 9100, containerd/CRI-O/Docker metrics 1338/9537/9323) and, when the pod's
 ServiceAccount may list services or endpoints, the Kubernetes API (cluster-wide,
 or the pod's namespace on 403; capped at 256 targets).
 
