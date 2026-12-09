@@ -62,6 +62,7 @@ kubectl -n my-namespace logs job/reachable
 | `host.runtime_socket` | docker / containerd / CRI-O / podman sockets |
 | `k8s.sa_token` | mounted ServiceAccount token |
 | `k8s.rbac` | dangerous ServiceAccount permissions via SelfSubjectRulesReview (secrets read, pod create/exec/attach, nodes/proxy, wildcards, impersonate/escalate/bind, rolebinding create) |
+| `k8s.api_anonymous` | API server answering anonymous requests for secrets, pods or namespaces |
 | `secrets.env` | credentials in environment variables (AWS keys, tokens, connection strings) |
 | `cloud.metadata` | AWS IMDSv1/v2 and instance role, GCP and Azure metadata |
 | `network.egress` | outbound HTTP(S) and external DNS |

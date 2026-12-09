@@ -20,3 +20,11 @@ Newest entries at the bottom. One entry per iteration.
 - Next: PLAN item 2 (`k8s.api_anonymous`).
 
 - 2026-12-09T21:59Z session (interactive): in progress — PLAN item 2
+
+## 2026-12-10 — interactive session (`k8s.api_anonymous`)
+
+- New check `k8s.api_anonymous`: GETs `/version`, `/api/v1/secrets`, `/api/v1/pods`, `/api/v1/namespaces` on the in-cluster API server with no credentials. Never sends the mounted token; TLS verified against `ca.crt` when present, otherwise unverified (safe because nothing secret is sent).
+- Findings: `k8s.api_anonymous.secrets` (critical), `.pods` (high), `.namespaces` (high), `.version` (info, only when nothing else is open). Response bodies are never copied into evidence.
+- Unreachable API server / no address / `--no-network` → skipped.
+- Tests: fake TLS API server, asserts no Authorization header is ever sent and no body data leaks into evidence.
+- Next: PLAN item 3 (`secrets.files`).
