@@ -14,7 +14,7 @@ import (
 )
 
 // ServiceAccountToken reports a mounted Kubernetes ServiceAccount token.
-// What the token can actually do is checked by k8s.rbac (see PLAN.md).
+// What the token can actually do is checked by k8s.rbac.
 type ServiceAccountToken struct{}
 
 func (ServiceAccountToken) ID() string       { return "k8s.sa_token" }

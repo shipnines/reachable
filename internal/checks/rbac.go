@@ -1,0 +1,394 @@
+package checks
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/rsk0-app/reachable/internal/check"
+)
+
+// RBAC asks the API server what the pod's ServiceAccount may do, using a
+// SelfSubjectRulesReview. It only reads the permission list; it never
+// tries any of the permissions it finds.
+type RBAC struct{}
+
+func (RBAC) ID() string       { return "k8s.rbac" }
+func (RBAC) Title() string    { return "ServiceAccount RBAC permissions" }
+func (RBAC) Category() string { return "kubernetes" }
+
+// ResourceRule mirrors authorization.k8s.io/v1 ResourceRule.
+type ResourceRule struct {
+	Verbs         []string `json:"verbs"`
+	APIGroups     []string `json:"apiGroups,omitempty"`
+	Resources     []string `json:"resources,omitempty"`
+	ResourceNames []string `json:"resourceNames,omitempty"`
+}
+
+// RulesReview is the part of a SelfSubjectRulesReview status we use.
+type RulesReview struct {
+	Namespace       string
+	ResourceRules   []ResourceRule
+	Incomplete      bool
+	EvaluationError string
+}
+
+type ssrrBody struct {
+	Status struct {
+		ResourceRules   []ResourceRule `json:"resourceRules"`
+		Incomplete      bool           `json:"incomplete"`
+		EvaluationError string         `json:"evaluationError"`
+	} `json:"status"`
+}
+
+const ssrrPath = "/apis/authorization.k8s.io/v1/selfsubjectrulesreviews"
+
+// FetchRules posts a SelfSubjectRulesReview with the mounted token. It
+// refuses to send the token unless the server certificate verifies against
+// the mounted ca.crt. Returns a SkipError when the check does not apply.
+func FetchRules(ctx context.Context, env *check.Env) (*RulesReview, error) {
+	if env.NoNetwork {
+		return nil, check.Skip("network checks disabled")
+	}
+	tokenBytes, err := os.ReadFile(env.Path(ServiceAccountDir + "/token"))
+	if err != nil {
+		return nil, check.Skip("no ServiceAccount token mounted")
+	}
+	token := strings.TrimSpace(string(tokenBytes))
+	if token == "" {
+		return nil, check.Skip("ServiceAccount token is empty")
+	}
+	if env.Context == nil || env.Context.APIServer == "" {
+		return nil, check.Skip("API server address unknown (KUBERNETES_SERVICE_HOST not set)")
+	}
+	caPEM, err := os.ReadFile(env.Path(ServiceAccountDir + "/ca.crt"))
+	if err != nil {
+		return nil, check.Skip("no ca.crt next to the token; refusing to send the token without TLS verification")
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(caPEM) {
+		return nil, check.Skip("ca.crt has no usable certificates; refusing to send the token without TLS verification")
+	}
+
+	ns := env.Context.Namespace
+	if ns == "" {
+		ns = "default"
+	}
+	payload, err := json.Marshal(map[string]any{
+		"apiVersion": "authorization.k8s.io/v1",
+		"kind":       "SelfSubjectRulesReview",
+		"spec":       map[string]string{"namespace": ns},
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	client := apiClient(env, pool)
+	rctx, cancel := context.WithTimeout(ctx, timeoutOr(env, 2))
+	defer cancel()
+	req, err := http.NewRequestWithContext(rctx, http.MethodPost, "https://"+env.Context.APIServer+ssrrPath, bytes.NewReader(payload))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := client.Do(req)
+	if err != nil {
+		// Never echo the request; the error from net/http does not contain headers.
+		return nil, check.Skip("API server not reachable: %v", err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return nil, fmt.Errorf("read SelfSubjectRulesReview response: %w", err)
+	}
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized:
+		return nil, check.Skip("API server rejected the token (401): token expired or not valid for this cluster")
+	case resp.StatusCode == http.StatusForbidden:
+		return nil, check.Skip("API server refused SelfSubjectRulesReview (403)")
+	case resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusOK:
+		return nil, fmt.Errorf("SelfSubjectRulesReview: unexpected status %d", resp.StatusCode)
+	}
+	var out ssrrBody
+	if err := json.Unmarshal(body, &out); err != nil {
+		return nil, fmt.Errorf("decode SelfSubjectRulesReview: %w", err)
+	}
+	return &RulesReview{
+		Namespace:       ns,
+		ResourceRules:   out.Status.ResourceRules,
+		Incomplete:      out.Status.Incomplete,
+		EvaluationError: out.Status.EvaluationError,
+	}, nil
+}
+
+func apiClient(env *check.Env, pool *x509.CertPool) *http.Client {
+	t := timeoutOr(env, 1)
+	tr := &http.Transport{
+		Proxy:                 nil, // in-cluster traffic, never via an egress proxy
+		TLSClientConfig:       &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
+		TLSHandshakeTimeout:   t,
+		ResponseHeaderTimeout: t,
+		DisableKeepAlives:     true,
+	}
+	if env.Dial != nil {
+		tr.DialContext = env.Dial
+	}
+	return &http.Client{Transport: tr, Timeout: 2 * t, CheckRedirect: noFollow}
+}
+
+func noFollow(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+func timeoutOr(env *check.Env, mult int) time.Duration {
+	if env.Timeout <= 0 {
+		return time.Duration(mult) * 2 * time.Second
+	}
+	return env.Timeout * time.Duration(mult)
+}
+
+// rbacRule describes one dangerous permission pattern.
+type rbacRule struct {
+	id          string
+	sev         check.Severity
+	title       string
+	impact      string
+	remediation string
+	verbs       []string
+	group       string
+	resources   []string
+}
+
+const rbacGroup = "rbac.authorization.k8s.io"
+
+var dangerousRBAC = []rbacRule{
+	{
+		id: "wildcard", sev: check.Critical,
+		title:       "ServiceAccount has wildcard RBAC permissions",
+		impact:      "A `*` verb or resource grants every current and future permission in that scope, usually enough to take over the namespace or cluster.",
+		remediation: "Replace wildcard rules with the explicit verbs and resources the workload needs.",
+	},
+	{
+		id: "pods_create", sev: check.Critical,
+		title:       "ServiceAccount can create pods",
+		impact:      "Creating a pod lets an attacker mount any secret or ServiceAccount in the namespace and, without Pod Security admission, run a privileged pod that takes over the node.",
+		remediation: "Remove create on pods (and on workload controllers) from this ServiceAccount; enforce the restricted Pod Security Standard.",
+		verbs:       []string{"create"}, group: "", resources: []string{"pods"},
+	},
+	{
+		id: "pods_exec", sev: check.Critical,
+		title:       "ServiceAccount can exec into pods",
+		impact:      "pods/exec runs commands inside other pods, with their tokens, secrets and network access.",
+		remediation: "Remove pods/exec from this ServiceAccount's roles.",
+		verbs:       []string{"create", "get"}, group: "", resources: []string{"pods/exec"},
+	},
+	{
+		id: "pods_attach", sev: check.Critical,
+		title:       "ServiceAccount can attach to pods",
+		impact:      "pods/attach connects to the main process of other pods, often giving a shell in their context.",
+		remediation: "Remove pods/attach from this ServiceAccount's roles.",
+		verbs:       []string{"create", "get"}, group: "", resources: []string{"pods/attach"},
+	},
+	{
+		id: "nodes_proxy", sev: check.Critical,
+		title:       "ServiceAccount can use nodes/proxy",
+		impact:      "nodes/proxy reaches the kubelet API of every node, which can run commands in any pod on it.",
+		remediation: "Remove nodes/proxy; monitoring agents should scrape the kubelet via a dedicated, scoped identity.",
+		verbs:       []string{"get", "create"}, group: "", resources: []string{"nodes/proxy"},
+	},
+	{
+		id: "impersonate", sev: check.Critical,
+		title:       "ServiceAccount can impersonate other identities",
+		impact:      "Impersonation lets the attacker act as another user, group or ServiceAccount, including cluster admins.",
+		remediation: "Remove the impersonate verb from this ServiceAccount's roles.",
+		verbs:       []string{"impersonate"}, group: "*any*", resources: []string{"users", "groups", "serviceaccounts", "userextras", "uids"},
+	},
+	{
+		id: "escalate", sev: check.Critical,
+		title:       "ServiceAccount can escalate roles",
+		impact:      "The escalate verb lets the attacker edit a role to grant permissions they do not hold.",
+		remediation: "Remove escalate on roles/clusterroles.",
+		verbs:       []string{"escalate"}, group: rbacGroup, resources: []string{"roles", "clusterroles"},
+	},
+	{
+		id: "bind", sev: check.Critical,
+		title:       "ServiceAccount can bind roles",
+		impact:      "The bind verb lets the attacker bind any role, including cluster-admin, to an identity they control.",
+		remediation: "Remove bind on roles/clusterroles.",
+		verbs:       []string{"bind"}, group: rbacGroup, resources: []string{"roles", "clusterroles"},
+	},
+	{
+		id: "rolebindings_create", sev: check.Critical,
+		title:       "ServiceAccount can create role bindings",
+		impact:      "Creating (cluster)rolebindings grants any role the attacker can bind, typically up to the permissions of existing roles in scope.",
+		remediation: "Remove create/update/patch on rolebindings and clusterrolebindings.",
+		verbs:       []string{"create", "update", "patch"}, group: rbacGroup, resources: []string{"rolebindings", "clusterrolebindings"},
+	},
+	{
+		id: "secrets_read", sev: check.High,
+		title:       "ServiceAccount can read secrets",
+		impact:      "Reading secrets exposes credentials of other workloads, ServiceAccount tokens and TLS keys in scope.",
+		remediation: "Remove get/list/watch on secrets, or restrict it with resourceNames to the secrets the workload needs.",
+		verbs:       []string{"get", "list", "watch"}, group: "", resources: []string{"secrets"},
+	},
+	{
+		id: "configmaps_list", sev: check.Low,
+		title:       "ServiceAccount can list configmaps",
+		impact:      "ConfigMaps often hold internal endpoints and sometimes credentials that were put there by mistake.",
+		remediation: "Remove list/watch on configmaps unless the workload needs it.",
+		verbs:       []string{"list", "watch"}, group: "", resources: []string{"configmaps"},
+	},
+}
+
+func (RBAC) Run(ctx context.Context, env *check.Env) ([]check.Finding, error) {
+	review, err := FetchRules(ctx, env)
+	if err != nil {
+		return nil, err
+	}
+	return analyzeRules(review), nil
+}
+
+func analyzeRules(r *RulesReview) []check.Finding {
+	var out []check.Finding
+	note := ""
+	if r.Incomplete {
+		note = " (rule list incomplete"
+		if r.EvaluationError != "" {
+			note += ": " + truncate(r.EvaluationError, 200)
+		}
+		note += ")"
+	}
+	for _, d := range dangerousRBAC {
+		var matched []ResourceRule
+		restricted := true
+		for _, rule := range r.ResourceRules {
+			if !d.matches(rule) {
+				continue
+			}
+			matched = append(matched, rule)
+			if len(rule.ResourceNames) == 0 {
+				restricted = false
+			}
+		}
+		if len(matched) == 0 {
+			continue
+		}
+		sev := d.sev
+		if restricted && d.id != "wildcard" && sev > check.Medium {
+			sev = check.Medium // limited to named objects
+		}
+		ev := make([]string, 0, len(matched))
+		for _, m := range matched {
+			ev = append(ev, describeRule(m))
+		}
+		sort.Strings(ev)
+		ev = dedupe(ev)
+		out = append(out, check.Finding{
+			ID:          "k8s.rbac." + d.id,
+			Severity:    sev,
+			Title:       d.title,
+			Impact:      d.impact,
+			Evidence:    fmt.Sprintf("namespace %q: %s%s", r.Namespace, strings.Join(ev, "; "), note),
+			Remediation: d.remediation,
+		})
+	}
+	return out
+}
+
+func (d rbacRule) matches(rule ResourceRule) bool {
+	if d.id == "wildcard" {
+		return contains(rule.Verbs, "*") || contains(rule.Resources, "*")
+	}
+	if !anyVerb(rule.Verbs, d.verbs) {
+		return false
+	}
+	if d.group != "*any*" && !contains(rule.APIGroups, "*") && !contains(rule.APIGroups, d.group) {
+		return false
+	}
+	for _, res := range d.resources {
+		if resourceMatches(rule.Resources, res) {
+			return true
+		}
+	}
+	return false
+}
+
+func anyVerb(have, want []string) bool {
+	if contains(have, "*") {
+		return true
+	}
+	for _, w := range want {
+		if contains(have, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// resourceMatches follows RBAC semantics: "*" matches everything,
+// "pods/*" matches every pods subresource and "*/exec" matches the exec
+// subresource of every resource.
+func resourceMatches(ruleResources []string, want string) bool {
+	base, sub, hasSub := strings.Cut(want, "/")
+	for _, r := range ruleResources {
+		switch {
+		case r == "*" || r == want:
+			return true
+		case hasSub && r == base+"/*":
+			return true
+		case hasSub && r == "*/"+sub:
+			return true
+		}
+	}
+	return false
+}
+
+func describeRule(r ResourceRule) string {
+	groups := make([]string, len(r.APIGroups))
+	for i, g := range r.APIGroups {
+		if g == "" {
+			g = "core"
+		}
+		groups[i] = g
+	}
+	s := fmt.Sprintf("verbs [%s] on [%s] in groups [%s]", strings.Join(r.Verbs, ","), strings.Join(r.Resources, ","), strings.Join(groups, ","))
+	if len(r.ResourceNames) > 0 {
+		s += fmt.Sprintf(" limited to names [%s]", strings.Join(r.ResourceNames, ","))
+	}
+	return s
+}
+
+func contains(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
+}
+
+func dedupe(sorted []string) []string {
+	out := sorted[:0]
+	for i, s := range sorted {
+		if i == 0 || s != sorted[i-1] {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n] + "…"
+}

@@ -9,3 +9,12 @@ Newest entries at the bottom. One entry per iteration.
 - Unit tests for every check with fakes; CI workflow; Job/CronJob manifests; Dockerfile.
 - Smoke run on a Linux VM: completed in ~0.2s, found root + full capability set + secret-looking env vars + writable rootfs.
 - Next: PLAN item 1 (`k8s.rbac`).
+
+## 2026-12-09 — iteration 1 (`k8s.rbac`)
+
+- New check `k8s.rbac`: posts one `SelfSubjectRulesReview` for the pod's namespace with the mounted SA token (stdlib HTTP, CA from `ca.crt`, no proxy, bounded by `env.Timeout`).
+- Refuses to send the token when `ca.crt` is missing/unusable or the server certificate does not verify; 401/403/unreachable API server → skipped with a reason; other statuses → error.
+- Finding IDs: `k8s.rbac.{wildcard,pods_create,pods_exec,pods_attach,nodes_proxy,impersonate,escalate,bind,rolebindings_create}` (critical), `k8s.rbac.secrets_read` (high), `k8s.rbac.configmaps_list` (low). Rules limited by `resourceNames` are downgraded to medium. RBAC matching handles `*`, `pods/*` and `*/exec`. Incomplete reviews are noted in evidence.
+- `FetchRules` is exported for PLAN item 9 (target discovery via API).
+- Tests: httptest TLS server with fake CA, untrusted-CA refusal, no-CA refusal (zero requests), status handling, resourceNames downgrade, token never in findings.
+- Next: PLAN item 2 (`k8s.api_anonymous`).

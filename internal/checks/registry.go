@@ -15,6 +15,7 @@ func All() []check.Check {
 		RuntimeSocket{},
 		ServiceAccountToken{},
 		EnvSecrets{},
+		RBAC{},
 		CloudMetadata{},
 		Egress{},
 		UnauthServices{},

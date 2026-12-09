@@ -1,0 +1,303 @@
+package checks
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"io"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/rsk0-app/reachable/internal/check"
+)
+
+const fakeToken = "eyJhbGciOiJSUzI1NiJ9.fake-token-value.sig"
+
+type ssrrServer struct {
+	*httptest.Server
+	mu       sync.Mutex
+	gotAuth  string
+	gotNS    string
+	gotKind  string
+	requests int
+}
+
+func newSSRRServer(t *testing.T, status int, rules string) *ssrrServer {
+	t.Helper()
+	s := &ssrrServer{}
+	s.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.requests++
+		if r.Method != http.MethodPost || r.URL.Path != ssrrPath {
+			http.NotFound(w, r)
+			return
+		}
+		s.gotAuth = r.Header.Get("Authorization")
+		var body struct {
+			Kind string `json:"kind"`
+			Spec struct {
+				Namespace string `json:"namespace"`
+			} `json:"spec"`
+		}
+		b, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(b, &body)
+		s.gotKind, s.gotNS = body.Kind, body.Spec.Namespace
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, `{"kind":"SelfSubjectRulesReview","status":`+rules+`}`)
+	}))
+	t.Cleanup(s.Close)
+	return s
+}
+
+// rbacEnv wires an Env to the fake API server with a mounted SA dir.
+func rbacEnv(t *testing.T, srv *ssrrServer, withCA bool) *check.Env {
+	t.Helper()
+	env := testEnv(t)
+	writeFile(t, env, ServiceAccountDir+"/token", fakeToken+"\n")
+	writeFile(t, env, ServiceAccountDir+"/namespace", "shop")
+	if withCA {
+		ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})
+		writeFile(t, env, ServiceAccountDir+"/ca.crt", string(ca))
+	}
+	env.Context = &check.Context{InKubernetes: true, Namespace: "shop", APIServer: strings.TrimPrefix(srv.URL, "https://")}
+	return env
+}
+
+func TestRBACDangerousRules(t *testing.T) {
+	rules := `{"resourceRules":[
+		{"verbs":["create"],"apiGroups":["authorization.k8s.io"],"resources":["selfsubjectaccessreviews","selfsubjectrulesreviews"]},
+		{"verbs":["get","list"],"apiGroups":[""],"resources":["secrets"]},
+		{"verbs":["create"],"apiGroups":[""],"resources":["pods","pods/exec"]},
+		{"verbs":["get"],"apiGroups":[""],"resources":["nodes/proxy"]},
+		{"verbs":["impersonate"],"apiGroups":[""],"resources":["serviceaccounts"]},
+		{"verbs":["bind","escalate"],"apiGroups":["rbac.authorization.k8s.io"],"resources":["clusterroles"]},
+		{"verbs":["create"],"apiGroups":["rbac.authorization.k8s.io"],"resources":["rolebindings"]},
+		{"verbs":["list"],"apiGroups":[""],"resources":["configmaps"]}
+	],"incomplete":false}`
+	srv := newSSRRServer(t, http.StatusCreated, rules)
+	env := rbacEnv(t, srv, true)
+
+	fs, err := RBAC{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]check.Severity{
+		"k8s.rbac.secrets_read":        check.High,
+		"k8s.rbac.pods_create":         check.Critical,
+		"k8s.rbac.pods_exec":           check.Critical,
+		"k8s.rbac.nodes_proxy":         check.Critical,
+		"k8s.rbac.impersonate":         check.Critical,
+		"k8s.rbac.bind":                check.Critical,
+		"k8s.rbac.escalate":            check.Critical,
+		"k8s.rbac.rolebindings_create": check.Critical,
+		"k8s.rbac.configmaps_list":     check.Low,
+	}
+	got := map[string]check.Severity{}
+	for _, f := range fs {
+		got[f.ID] = f.Severity
+		if strings.Contains(f.Evidence+f.Title+f.Impact, "fake-token") {
+			t.Fatalf("token leaked into finding %s", f.ID)
+		}
+		if f.Title == "" || f.Impact == "" || f.Remediation == "" || f.Evidence == "" {
+			t.Errorf("finding %s has empty fields", f.ID)
+		}
+	}
+	for id, sev := range want {
+		if g, ok := got[id]; !ok {
+			t.Errorf("missing %s in %v", id, findingIDs(fs))
+		} else if g != sev {
+			t.Errorf("%s: severity %v, want %v", id, g, sev)
+		}
+	}
+	for _, id := range []string{"k8s.rbac.wildcard", "k8s.rbac.pods_attach"} {
+		if hasFinding(fs, id) {
+			t.Errorf("unexpected %s", id)
+		}
+	}
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	if srv.gotAuth != "Bearer "+fakeToken {
+		t.Errorf("Authorization header = %q", srv.gotAuth)
+	}
+	if srv.gotKind != "SelfSubjectRulesReview" || srv.gotNS != "shop" {
+		t.Errorf("request kind=%q ns=%q", srv.gotKind, srv.gotNS)
+	}
+	if srv.requests != 1 {
+		t.Errorf("requests = %d, want exactly 1", srv.requests)
+	}
+}
+
+func TestRBACWildcardAndSubresourcePatterns(t *testing.T) {
+	rules := `{"resourceRules":[
+		{"verbs":["*"],"apiGroups":["*"],"resources":["*"]}
+	]}`
+	srv := newSSRRServer(t, http.StatusCreated, rules)
+	fs, err := RBAC{}.Run(context.Background(), rbacEnv(t, srv, true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"k8s.rbac.wildcard", "k8s.rbac.secrets_read", "k8s.rbac.pods_exec", "k8s.rbac.pods_attach", "k8s.rbac.nodes_proxy", "k8s.rbac.bind"} {
+		if !hasFinding(fs, id) {
+			t.Errorf("cluster-admin style rule: missing %s", id)
+		}
+	}
+}
+
+func TestResourceMatches(t *testing.T) {
+	cases := []struct {
+		rule []string
+		want string
+		ok   bool
+	}{
+		{[]string{"pods"}, "pods", true},
+		{[]string{"pods"}, "pods/exec", false},
+		{[]string{"pods/*"}, "pods/exec", true},
+		{[]string{"*/exec"}, "pods/exec", true},
+		{[]string{"*"}, "nodes/proxy", true},
+		{[]string{"pods/log"}, "pods/exec", false},
+		{[]string{"secrets"}, "configmaps", false},
+	}
+	for _, c := range cases {
+		if got := resourceMatches(c.rule, c.want); got != c.ok {
+			t.Errorf("resourceMatches(%v, %q) = %v, want %v", c.rule, c.want, got, c.ok)
+		}
+	}
+}
+
+func TestRBACResourceNamesDowngrade(t *testing.T) {
+	rules := `{"resourceRules":[
+		{"verbs":["get"],"apiGroups":[""],"resources":["secrets"],"resourceNames":["app-tls"]}
+	],"incomplete":true,"evaluationError":"webhook authorizer does not support listing"}`
+	srv := newSSRRServer(t, http.StatusCreated, rules)
+	fs, err := RBAC{}.Run(context.Background(), rbacEnv(t, srv, true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 1 || fs[0].ID != "k8s.rbac.secrets_read" {
+		t.Fatalf("got %v", findingIDs(fs))
+	}
+	if fs[0].Severity != check.Medium {
+		t.Errorf("severity %v, want medium for named secrets", fs[0].Severity)
+	}
+	if !strings.Contains(fs[0].Evidence, "app-tls") || !strings.Contains(fs[0].Evidence, "incomplete") {
+		t.Errorf("evidence %q", fs[0].Evidence)
+	}
+}
+
+func TestRBACMinimalPermissions(t *testing.T) {
+	rules := `{"resourceRules":[
+		{"verbs":["create"],"apiGroups":["authorization.k8s.io"],"resources":["selfsubjectaccessreviews","selfsubjectrulesreviews"]},
+		{"verbs":["get","list"],"apiGroups":[""],"resources":["pods","services"]},
+		{"verbs":["get"],"apiGroups":["apps"],"resources":["secrets"]}
+	]}`
+	srv := newSSRRServer(t, http.StatusCreated, rules)
+	fs, err := RBAC{}.Run(context.Background(), rbacEnv(t, srv, true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 0 {
+		t.Fatalf("expected no findings, got %v", findingIDs(fs))
+	}
+}
+
+func TestRBACRefusesWithoutCA(t *testing.T) {
+	srv := newSSRRServer(t, http.StatusCreated, `{}`)
+	_, err := RBAC{}.Run(context.Background(), rbacEnv(t, srv, false))
+	var skip *check.SkipError
+	if !errors.As(err, &skip) {
+		t.Fatalf("want skip, got %v", err)
+	}
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	if srv.requests != 0 {
+		t.Fatal("token must not be sent without a CA")
+	}
+}
+
+func TestRBACRejectsUntrustedServer(t *testing.T) {
+	srv := newSSRRServer(t, http.StatusCreated, `{}`)
+	env := rbacEnv(t, srv, false)
+	writeFile(t, env, ServiceAccountDir+"/ca.crt", unrelatedCA(t))
+
+	_, err := RBAC{}.Run(context.Background(), env)
+	var skip *check.SkipError
+	if !errors.As(err, &skip) {
+		t.Fatalf("want skip on TLS failure, got %v", err)
+	}
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	if srv.gotAuth != "" {
+		t.Fatal("token reached a server with an untrusted certificate")
+	}
+}
+
+// unrelatedCA returns a freshly generated self-signed CA certificate in PEM.
+func unrelatedCA(t *testing.T) string {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "unrelated-ca"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(time.Hour),
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCertSign,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+}
+
+func TestRBACStatusHandling(t *testing.T) {
+	for _, code := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		srv := newSSRRServer(t, code, `{}`)
+		_, err := RBAC{}.Run(context.Background(), rbacEnv(t, srv, true))
+		var skip *check.SkipError
+		if !errors.As(err, &skip) {
+			t.Errorf("status %d: want skip, got %v", code, err)
+		}
+	}
+	srv := newSSRRServer(t, http.StatusInternalServerError, `{}`)
+	if _, err := (RBAC{}).Run(context.Background(), rbacEnv(t, srv, true)); err == nil {
+		t.Error("status 500: want error")
+	}
+}
+
+func TestRBACSkips(t *testing.T) {
+	env := testEnv(t)
+	_, err := RBAC{}.Run(context.Background(), env)
+	var skip *check.SkipError
+	if !errors.As(err, &skip) {
+		t.Fatalf("no token: want skip, got %v", err)
+	}
+
+	srv := newSSRRServer(t, http.StatusCreated, `{}`)
+	env = rbacEnv(t, srv, true)
+	env.NoNetwork = true
+	if _, err := (RBAC{}).Run(context.Background(), env); !errors.As(err, &skip) {
+		t.Fatalf("no network: want skip, got %v", err)
+	}
+	env = rbacEnv(t, srv, true)
+	env.Context.APIServer = ""
+	if _, err := (RBAC{}).Run(context.Background(), env); !errors.As(err, &skip) {
+		t.Fatalf("no API server: want skip, got %v", err)
+	}
+}
