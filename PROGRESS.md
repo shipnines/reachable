@@ -161,3 +161,4 @@ Newest entries at the bottom. One entry per iteration.
 - CI `helm` job: `helm lint` (defaults and job mode with two namespaces), `helm template` asserts object counts and that no Role/ClusterRole/bindings are rendered.
 - Go tests guard the hardened settings in all manifests/values and the absence of RBAC kinds in chart templates.
 - Not verified locally: no `helm` binary in this sandbox (module proxy and get.helm.sh unreachable); the CI job is the first lint/render. Worth checking its result.
+- 2026-12-09T22:25Z loop C: in progress — PLAN item 19
