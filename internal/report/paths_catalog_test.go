@@ -43,6 +43,7 @@ func TestAttackPathPatternsExist(t *testing.T) {
 	for _, rule := range pathRules {
 		for _, st := range rule.steps {
 			for _, p := range st.patterns {
+				p, _, _ = strings.Cut(p, ">=") // severity qualifier
 				if !matches(p) {
 					t.Errorf("attack path %s: pattern %q matches no finding in the check catalog", rule.id, p)
 				}

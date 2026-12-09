@@ -92,6 +92,10 @@ func TestAttackPathPatternsReferenceRegisteredChecks(t *testing.T) {
 	for _, r := range pathRules {
 		for _, st := range r.steps {
 			for _, pat := range st.patterns {
+				pat, sev, hasSev := strings.Cut(pat, ">=")
+				if _, err := check.ParseSeverity(sev); hasSev && err != nil {
+					t.Errorf("rule %s: bad severity in %q", r.id, pat)
+				}
 				ok := false
 				for _, id := range ids {
 					if strings.HasPrefix(pat, id) {
@@ -156,4 +160,17 @@ func documentedFinding(id string) bool {
 		}
 	}
 	return false
+}
+
+func TestAttackPathSeverityPatterns(t *testing.T) {
+	egress := check.Finding{ID: "network.egress.http", Severity: check.Medium}
+	gcpLow := check.Finding{ID: "cloud.metadata.gcp", Severity: check.Medium}
+	gcpSA := check.Finding{ID: "cloud.metadata.gcp", Severity: check.High}
+	azure := check.Finding{ID: "cloud.metadata.azure", Severity: check.Medium}
+	if got := AttackPaths([]check.Finding{gcpLow, azure, egress}); len(got) != 0 {
+		t.Fatalf("metadata without identity made a path: %v", pathIDs(got))
+	}
+	if got := AttackPaths([]check.Finding{gcpSA, egress}); len(got) != 1 || got[0].ID != "cloud_credentials_exfiltrated" {
+		t.Fatalf("GCP service account + egress: %v", pathIDs(got))
+	}
 }

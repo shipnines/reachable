@@ -26,7 +26,8 @@ type PathStep struct {
 }
 
 // pathRule describes a path; every step needs at least one matching
-// finding. A pattern is an exact finding ID or a prefix ending in ".".
+// finding. A pattern is an exact finding ID or a prefix ending in ".",
+// optionally followed by ">=<severity>" to require a minimum severity.
 type pathRule struct {
 	id       string
 	severity check.Severity
@@ -54,8 +55,10 @@ var (
 	}
 	cloudCreds = []string{
 		"cloud.metadata.aws_role",
-		"cloud.metadata.gcp",
-		"cloud.metadata.azure",
+		// High only when the metadata server lists service accounts, i.e.
+		// tokens can be minted. The bare Azure "IMDS reachable" finding does
+		// not prove an identity exists, so it is not a credential here.
+		"cloud.metadata.gcp>=high",
 		"cloud.workload_identity.",
 		"secrets.env.aws_access_key",
 		"secrets.files.aws_credentials",
@@ -162,6 +165,18 @@ var pathRules = []pathRule{
 	},
 }
 
+// matchFinding applies a pattern, including an optional ">=severity".
+func matchFinding(f check.Finding, pattern string) bool {
+	pat, minSev, hasMin := strings.Cut(pattern, ">=")
+	if hasMin {
+		s, err := check.ParseSeverity(minSev)
+		if err != nil || f.Severity < s {
+			return false
+		}
+	}
+	return matchPattern(f.ID, pat)
+}
+
 // matchPattern reports whether a finding ID matches an exact ID or a
 // prefix pattern ending in ".".
 func matchPattern(id, pattern string) bool {
@@ -183,7 +198,7 @@ func AttackPaths(findings []check.Finding) []AttackPath {
 				seen := map[string]bool{}
 				for _, f := range findings {
 					for _, pat := range st.patterns {
-						if matchPattern(f.ID, pat) && !seen[f.ID] {
+						if matchFinding(f, pat) && !seen[f.ID] {
 							seen[f.ID] = true
 							step.Findings = append(step.Findings, f.ID)
 						}

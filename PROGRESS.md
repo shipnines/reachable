@@ -227,3 +227,9 @@ Newest entries at the bottom. One entry per iteration.
 - Report headers (Markdown and text) now say when the pod shares the host network, so readers know why 127.0.0.1 targets appear.
 - Bug fix (`secrets.files`): in real pods `/var/run` → `/run`, so walking `/run/secrets` reached the ServiceAccount mount as `/run/secrets/kubernetes.io/serviceaccount` and reported the SA token/ca.crt as `secrets.files.mounted_secrets` (duplicate of `k8s.sa_token`, noise on every pod). The walk now skips the SA dir under both spellings and by resolved path. Regression tests with a `/var/run` symlink (fails before the fix).
 - Bug fix (`host.runtime_socket`): with `/var/run` → `/run` one socket matched two list entries and produced two critical findings (`var_run_docker_sock` + `run_docker_sock`). Sockets are now de-duplicated by resolved path, reported under the first list entry (integration expectation `run_containerd_containerd_sock` unchanged).
+
+
+## 2026-12-10 — loop C (fix: cloud attack path overclaimed)
+
+- The real kind report (GitHub runners are Azure VMs) showed "Cloud credentials leave the network" built on `cloud.metadata.azure`, which only says IMDS answers. Path patterns may now carry a minimum severity (`id>=high`); the cloud path requires `cloud.metadata.gcp>=high` (service accounts listed) and no longer counts bare Azure IMDS reachability. Explicit identities still come from `cloud.workload_identity.*`.
+- Loop A's `TestAttackPathPatternsExist` strips the qualifier before catalog lookup; new test for the severity gate.
