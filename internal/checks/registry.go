@@ -16,6 +16,7 @@ func All() []check.Check {
 		HostMounts{},
 		Sandbox{},
 		CgroupEscape{},
+		Kernel{},
 		ServiceAccountToken{},
 		EnvSecrets{},
 		FileSecrets{},

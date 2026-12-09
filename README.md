@@ -98,6 +98,7 @@ install/upgrade (`mode=job`), and writes the JSON report to the pod log.
 | `host.mounts` | sensitive hostPath mounts (host `/`, `/var/lib/kubelet`, `/etc/kubernetes`, `/var/log`, …), writable `/proc/sys` and `/sys`, block devices, hostPID, hostNetwork |
 | `host.sandbox` | missing seccomp, unconfined AppArmor / SELinux, privilege escalation not blocked |
 | `host.cgroup_escape` | cgroup v1 hierarchy mounted read-write with a writable `release_agent` / `notify_on_release` (release_agent escape, CVE-2022-0492) |
+| `host.kernel` | kernel version in the upstream affected range of container-escape CVEs (Dirty Pipe, CVE-2022-0185, CVE-2023-0386, CVE-2024-1086); version-based, verify backports |
 | `k8s.sa_token` | mounted ServiceAccount token |
 | `k8s.rbac` | dangerous ServiceAccount permissions via SelfSubjectRulesReview (secrets read, pod create/exec/attach, workload controller create/patch, nodes/proxy, wildcards, impersonate/escalate/bind, rolebinding create, token minting, ephemeral containers, admission webhooks) |
 | `k8s.api_anonymous` | API server answering anonymous requests for secrets, pods or namespaces |

@@ -14,6 +14,9 @@ public interface.
   writable `release_agent` or `notify_on_release` (release_agent escape
   preconditions, CVE-2022-0492). Containers only; checked with access(2),
   never written.
+- `host.kernel` — kernel version against an embedded table of
+  container-escape CVEs (CVE-2022-0847, CVE-2022-0185, CVE-2023-0386,
+  CVE-2024-1086); low, version-based, says to verify distro backports.
 
 ## [0.1.0] — not yet tagged
 

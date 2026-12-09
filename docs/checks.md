@@ -11,6 +11,7 @@ Every check is read-only: it never writes to the system, never guesses credentia
 | [`host.mounts`](#hostmounts) | host | high – critical | Host mounts and namespaces |
 | [`host.sandbox`](#hostsandbox) | host | low – medium | Kernel sandboxing (seccomp, AppArmor/SELinux) |
 | [`host.cgroup_escape`](#hostcgroup_escape) | host | high | cgroup v1 release_agent escape |
+| [`host.kernel`](#hostkernel) | host | low | Kernel version vs. container-escape CVEs |
 | [`k8s.sa_token`](#k8ssa_token) | kubernetes | medium | Mounted ServiceAccount token |
 | [`secrets.env`](#secretsenv) | secrets | medium – high | Credentials in environment variables |
 | [`secrets.files`](#secretsfiles) | secrets | medium – high | Readable credential files |
@@ -71,6 +72,16 @@ Every check is read-only: it never writes to the system, never guesses credentia
 **Findings:** `host.cgroup_escape.release_agent`, `host.cgroup_escape.notify_on_release`
 
 **How to fix.** Keep cgroups mounted read-only in containers (the runtime default): drop `privileged: true` and CAP_SYS_ADMIN, keep the RuntimeDefault seccomp and AppArmor profiles, patch the kernel for CVE-2022-0492, or move nodes to cgroup v2.
+
+## host.kernel
+
+**Kernel version vs. container-escape CVEs** · category `host` · severity low
+
+**What it does.** Reads the kernel release (/proc/sys/kernel/osrelease; the upstream sublevel from /proc/version_signature on Ubuntu or /proc/version on Debian) and matches it against a small table of container-escape CVEs with public exploits (Dirty Pipe CVE-2022-0847, CVE-2022-0185, CVE-2023-0386, CVE-2024-1086), using upstream mainline and stable fix versions. Version-based only: distribution backports are invisible, so every match says to verify.
+
+**Findings:** `host.kernel.cve_<year>_<number>`
+
+**How to fix.** Check the distribution's security tracker for the exact kernel build and update the node image if the fix is missing; block unprivileged user namespaces and keep the RuntimeDefault seccomp profile.
 
 ## k8s.sa_token
 

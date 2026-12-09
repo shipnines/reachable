@@ -72,6 +72,16 @@ var docs = map[string]Doc{
 		Fix: "Keep cgroups mounted read-only in containers (the runtime default): drop `privileged: true` and CAP_SYS_ADMIN, keep the " +
 			"RuntimeDefault seccomp and AppArmor profiles, patch the kernel for CVE-2022-0492, or move nodes to cgroup v2.",
 	},
+	"host.kernel": {
+		Min: check.Low, Max: check.Low,
+		Does: "Reads the kernel release (/proc/sys/kernel/osrelease; the upstream sublevel from /proc/version_signature on Ubuntu or " +
+			"/proc/version on Debian) and matches it against a small table of container-escape CVEs with public exploits " +
+			"(Dirty Pipe CVE-2022-0847, CVE-2022-0185, CVE-2023-0386, CVE-2024-1086), using upstream mainline and stable fix versions. " +
+			"Version-based only: distribution backports are invisible, so every match says to verify.",
+		Findings: []string{"host.kernel.cve_<year>_<number>"},
+		Fix: "Check the distribution's security tracker for the exact kernel build and update the node image if the fix is missing; " +
+			"block unprivileged user namespaces and keep the RuntimeDefault seccomp profile.",
+	},
 	"k8s.sa_token": {
 		Min: check.Medium, Max: check.Medium,
 		Does: "Checks whether a Kubernetes ServiceAccount token is mounted (/var/run/secrets/kubernetes.io/serviceaccount/token). " +

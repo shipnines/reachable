@@ -331,3 +331,10 @@ Newest entries at the bottom. One entry per iteration.
 - `MountInfo` now keeps the superblock options (`SuperOptions`). `release_agent` joins the `container_escape_node_secrets` attack path (`notify_on_release` alone does not). Catalog, docs/checks.md, README, CHANGELOG (Unreleased) updated.
 - Tests: `TestCgroupEscapeReleaseAgent`, `TestCgroupEscapeQuiet` (v1 ro, v2), `TestCgroupEscapeSkipsOutsideContainers`, `TestParseMountInfoSuperOptions`, `TestAccessWritable`, `TestAttackPathCgroupReleaseAgent`. Item 27 `[x]`.
 - 2026-12-09T23:54Z loop B: in progress — PLAN item 28
+
+## 2026-12-10 — loop B (PLAN item 28: host.kernel)
+
+- New check `host.kernel`: kernel release from `/proc/sys/kernel/osrelease`, matched against an embedded table (`kernel_cves.go`, sources in comments) of container-escape CVEs with public exploits: CVE-2022-0847 (Dirty Pipe), CVE-2022-0185, CVE-2023-0386, CVE-2024-1086. One low finding per CVE, `host.kernel.cve_<year>_<number>`, impact ends with "Version-based; distro backports may already include the fix — verify."
+- Ranges are upstream: introduced, mainline fix, and first fixed release per stable branch where verified (CERT-EU, openSUSE, MITRE CVE record, intruder cvemon, nluedtke/linux_kernel_cves). Branches without a verified stable fix are treated as unfixed (over-report, never a miss): CVE-2023-0386 stable backports and CVE-2024-1086 below 5.15 are not in the table yet.
+- Distro kernels report `X.Y.0-<abi>`: the upstream sublevel is taken from `/proc/version_signature` (Ubuntu) or `Debian X.Y.Z-` in `/proc/version`; if still unknown, a branch with a stable fix is assumed fixed and the evidence shows `X.Y.x`.
+- Catalog, docs/checks.md, README, CHANGELOG updated. Tests: `TestKernelCVEs` (vanilla, stable-fixed, Ubuntu, Debian, unknown sublevel, out of range), `TestKernelEvidence`, `TestKernelSkipsAndErrors`, `TestKernelCVETable` (table well-formed). Item 28 `[x]`.
