@@ -318,3 +318,4 @@ Newest entries at the bottom. One entry per iteration.
 - Reviewed without changes: `k8s.sa_token`, context detection (UID, container/Kubernetes markers, default gateway), `check.ForEach`, `network.egress` HTTP probe, `--targets`/`--expect-deny` parsing, baseline identity keys.
 - 2026-12-09T23:50Z session (interactive): added v0.2 backlog (items 26–40) to PLAN.md
 - 2026-12-09T23:50Z session (interactive): in progress — PLAN item 26
+- 2026-12-09T23:51Z loop B: in progress — PLAN item 27
