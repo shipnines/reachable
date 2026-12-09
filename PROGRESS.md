@@ -201,3 +201,4 @@ Newest entries at the bottom. One entry per iteration.
 - Runner: checks not started when the deadline passes → `error: budget exceeded`; the check in flight keeps whatever it returned, marked `budget exceeded (partial results)`; skips still win. Checks now run in a goroutine, so one that ignores its context is abandoned after a 2s grace (`did not finish within its <budget> budget`, or `budget exceeded` under the global deadline) instead of hanging the scan; panics are still caught.
 - The report is always written, so a cut-short run still produces usable output.
 - Tests: global deadline with partial and unstarted checks, abandoning a stuck check while the next one still runs, skip vs budget, CLI 1ns run and flag validation. README flag list updated.
+- 2026-12-09T22:29Z loop C: in progress — PLAN item 23
