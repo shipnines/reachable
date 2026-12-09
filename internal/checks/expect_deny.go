@@ -7,6 +7,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/rsk0-app/reachable/internal/check"
 )
@@ -14,6 +15,13 @@ import (
 // ExpectDeny verifies network segmentation: every --expect-deny target
 // is supposed to be unreachable from here, so each successful TCP
 // connection is a finding. Only a TCP handshake is made; nothing is sent.
+//
+// A transparent proxy or service-mesh sidecar (Istio, Linkerd: iptables
+// redirect to a local proxy) completes every handshake itself, so a
+// connection alone proves nothing there. For each port the check also
+// dials a documentation address that can never be reachable (RFC 5737 /
+// RFC 3849); if that connects too, the port is intercepted and the target
+// is reported as untestable instead of "segmentation not enforced".
 type ExpectDeny struct{}
 
 func (ExpectDeny) ID() string       { return "network.expect_deny" }
@@ -54,7 +62,48 @@ const (
 	denyBlocked denyResult = iota // timeout, refused, unreachable: not connected
 	denyConnected
 	denyUnresolved
+	denyIntercepted // connected, but so did the canary on that port
 )
+
+// Interception canaries: documentation addresses, never routed. Two IPv4
+// ranges are used because some proxies exempt one of them (seen in a cloud
+// sandbox: 192.0.2.0/24 passed through, 203.0.113.0/24 intercepted).
+var (
+	interceptCanariesV4 = []string{"192.0.2.1", "203.0.113.1"}
+	interceptCanariesV6 = []string{"2001:db8::1"}
+)
+
+// canariesFor returns the canary host:port addresses for target addr, or
+// nil when none apply (loopback targets are never redirected by a mesh).
+func canariesFor(addr string) []string {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil
+	}
+	ip := net.ParseIP(host)
+	if ip != nil && ip.IsLoopback() || host == "localhost" {
+		return nil
+	}
+	hosts := interceptCanariesV4
+	if ip != nil && ip.To4() == nil {
+		hosts = interceptCanariesV6
+	}
+	out := make([]string, len(hosts))
+	for i, h := range hosts {
+		out[i] = net.JoinHostPort(h, port)
+	}
+	return out
+}
+
+// Budget covers the target and canary dials in rounds of env.Concurrency.
+func (ExpectDeny) Budget(env *check.Env) time.Duration {
+	conc := env.Concurrency
+	if conc < 1 {
+		conc = 1
+	}
+	jobs := (1 + len(interceptCanariesV4)) * len(env.ExpectDeny)
+	return time.Duration((jobs+conc-1)/conc+1) * env.Timeout
+}
 
 func (ExpectDeny) Run(ctx context.Context, env *check.Env) ([]check.Finding, error) {
 	if len(env.ExpectDeny) == 0 {
@@ -72,11 +121,22 @@ func (ExpectDeny) Run(ctx context.Context, env *check.Env) ([]check.Finding, err
 		targets = append(targets, addr)
 	}
 
-	results := make([]denyResult, len(targets))
-	check.ForEach(ctx, len(targets), env.Concurrency, func(i int) {
+	// One job list: the targets, then the canaries for each distinct port.
+	jobs := append([]string{}, targets...)
+	canaryIdx := map[string]int{}
+	for _, t := range targets {
+		for _, c := range canariesFor(t) {
+			if _, ok := canaryIdx[c]; !ok {
+				canaryIdx[c] = len(jobs)
+				jobs = append(jobs, c)
+			}
+		}
+	}
+	results := make([]denyResult, len(jobs))
+	check.ForEach(ctx, len(jobs), env.Concurrency, func(i int) {
 		dctx, cancel := context.WithTimeout(ctx, env.Timeout)
 		defer cancel()
-		c, err := env.Dial(dctx, "tcp", targets[i])
+		c, err := env.Dial(dctx, "tcp", jobs[i])
 		if err == nil {
 			c.Close()
 			results[i] = denyConnected
@@ -90,9 +150,21 @@ func (ExpectDeny) Run(ctx context.Context, env *check.Env) ([]check.Finding, err
 	if ctx.Err() != nil {
 		return nil, fmt.Errorf("budget exceeded before all --expect-deny targets were tested")
 	}
+	for i, t := range targets {
+		if results[i] != denyConnected {
+			continue
+		}
+		for _, c := range canariesFor(t) {
+			if results[canaryIdx[c]] == denyConnected {
+				results[i] = denyIntercepted
+				break
+			}
+		}
+	}
+	results = results[:len(targets)]
 
 	var out []check.Finding
-	var unresolved []string
+	var unresolved, intercepted []string
 	for i, r := range results {
 		switch r {
 		case denyConnected:
@@ -107,7 +179,19 @@ func (ExpectDeny) Run(ctx context.Context, env *check.Env) ([]check.Finding, err
 			})
 		case denyUnresolved:
 			unresolved = append(unresolved, targets[i])
+		case denyIntercepted:
+			intercepted = append(intercepted, targets[i])
 		}
+	}
+	if len(intercepted) > 0 {
+		out = append(out, check.Finding{
+			ID:          "network.expect_deny.intercepted",
+			Severity:    check.Info,
+			Title:       "Some expected denials could not be tested (connections intercepted)",
+			Impact:      "A transparent proxy or service-mesh sidecar accepts every TCP connection on these ports, even to an unroutable test address, so a successful connection does not show whether the real path is blocked.",
+			Evidence:    strings.Join(intercepted, ", ") + " (an unroutable documentation address on the same port also connected)",
+			Remediation: "Test from a pod without the sidecar or proxy (e.g. Istio: sidecar.istio.io/inject: \"false\"), or verify with the mesh's own authorization policy tooling.",
+		})
 	}
 	if len(unresolved) > 0 {
 		out = append(out, check.Finding{

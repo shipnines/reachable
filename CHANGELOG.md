@@ -38,7 +38,9 @@ First release.
   PostgreSQL, MongoDB, MySQL, Kafka, ZooKeeper, RabbitMQ, Consul, Docker
   API, Grafana, Argo CD, Jenkins, Kibana, Kubernetes Dashboard and Vault
   without authentication.
-- `network.expect_deny` — segmentation check for `--expect-deny` targets.
+- `network.expect_deny` — segmentation check for `--expect-deny` targets;
+  ports intercepted by a transparent proxy or service-mesh sidecar are
+  reported as untestable (`network.expect_deny.intercepted`).
 
 ### Scanning
 

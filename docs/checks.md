@@ -144,8 +144,8 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **Expected network denials** · category `network` · severity info – high
 
-**What it does.** Opens a TCP connection to each --expect-deny host:port (no data sent). A connection means segmentation is not enforced; names that do not resolve are reported so an untested path is not mistaken for a pass.
+**What it does.** Opens a TCP connection to each --expect-deny host:port (no data sent). A connection means segmentation is not enforced; names that do not resolve are reported so an untested path is not mistaken for a pass. Per port it also dials an unroutable documentation address: if that connects too, a transparent proxy or mesh sidecar is intercepting the port and the target is reported as untestable rather than open.
 
-**Findings:** `network.expect_deny.connected`, `network.expect_deny.unresolved`
+**Findings:** `network.expect_deny.connected`, `network.expect_deny.unresolved`, `network.expect_deny.intercepted`
 
 **How to fix.** Add or fix the NetworkPolicy (or firewall rule) that should block the path, and check that the CNI enforces NetworkPolicies.
