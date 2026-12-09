@@ -35,6 +35,12 @@ func TestRunStatuses(t *testing.T) {
 			t.Errorf("%s: status %s, want %s", r.Check, r.Status, want[i])
 		}
 	}
+	if res[1].Findings[0].Key != "x" {
+		t.Errorf("finding key not filled: %+v", res[1].Findings[0])
+	}
+	if k := (Finding{ID: "a.b", Subject: "10.0.0.1:80"}).IdentityKey(); k != "a.b@10.0.0.1:80" {
+		t.Errorf("IdentityKey = %q", k)
+	}
 	if res[1].Findings[0].Check != "find" {
 		t.Errorf("finding check not filled: %+v", res[1].Findings[0])
 	}

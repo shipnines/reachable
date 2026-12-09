@@ -73,6 +73,8 @@ func scan(args []string, stdout, stderr io.Writer) int {
 	scanCIDR := fs.String("scan-cidr", "", "opt-in: probe every host in these CIDRs (each at most /22) on known service ports, comma-separated")
 	ports := fs.String("ports", "", "extra TCP ports to probe on --scan-cidr hosts, comma-separated")
 	concurrency := fs.Int("concurrency", check.DefaultConcurrency, "maximum parallel network probes (1-256)")
+	baseline := fs.String("baseline", "", "previous JSON report: mark findings as new / unchanged / fixed")
+	failOnNew := fs.String("fail-on-new", "", "with --baseline: exit 2 if a NEW finding is at or above this severity")
 	failOn := fs.String("fail-on", "", "exit 2 if any finding is at or above this severity (info|low|medium|high|critical)")
 	if err := fs.Parse(args); err != nil {
 		return 64
@@ -110,6 +112,28 @@ func scan(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "--ports only applies to --scan-cidr")
 		return 64
 	}
+	var newThreshold check.Severity
+	if *failOnNew != "" {
+		if *baseline == "" {
+			fmt.Fprintln(stderr, "--fail-on-new needs --baseline")
+			return 64
+		}
+		s, err := check.ParseSeverity(*failOnNew)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 64
+		}
+		newThreshold = s
+	}
+	var base *report.Report
+	if *baseline != "" {
+		b, err := report.LoadBaseline(*baseline)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 64
+		}
+		base = b
+	}
 	if *concurrency < 1 || *concurrency > 256 {
 		fmt.Fprintf(stderr, "--concurrency must be between 1 and 256, got %d\n", *concurrency)
 		return 64
@@ -138,6 +162,9 @@ func scan(args []string, stdout, stderr io.Writer) int {
 	defer stop()
 	results := check.Run(ctx, env, selected)
 	rep := report.New(version, env.Context, results, time.Now())
+	if base != nil {
+		rep.ApplyBaseline(base)
+	}
 
 	w := stdout
 	if *out != "" {
@@ -160,6 +187,9 @@ func scan(args []string, stdout, stderr io.Writer) int {
 	}
 
 	if *failOn != "" && rep.Summary.Total > 0 && rep.Summary.Worst >= threshold {
+		return 2
+	}
+	if *failOnNew != "" && rep.NewAtOrAbove(newThreshold) {
 		return 2
 	}
 	return 0

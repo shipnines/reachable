@@ -20,6 +20,9 @@ type Report struct {
 	Context     *check.Context `json:"context"`
 	Summary     Summary        `json:"summary"`
 	Results     []check.Result `json:"results"`
+	// Baseline and Fixed are set by ApplyBaseline.
+	Baseline *BaselineSummary `json:"baseline,omitempty"`
+	Fixed    []check.Finding  `json:"fixed,omitempty"`
 }
 
 // Summary counts findings by severity.
@@ -90,11 +93,29 @@ func (r *Report) WriteMarkdown(w io.Writer) error {
 	p("| Default gateway | %s |\n\n", orDash(c.DefaultGateway))
 
 	findings := r.Findings()
+	if r.Baseline != nil {
+		bs := r.Baseline
+		p("## Changes since baseline\n\n")
+		if bs.GeneratedAt != "" {
+			p("Compared with the report from %s: ", bs.GeneratedAt)
+		}
+		p("**%d new**, %d unchanged, **%d fixed**", bs.New, bs.Unchanged, bs.Fixed)
+		if bs.NotRechecked > 0 {
+			p(", %d not re-checked (check skipped or failed this run)", bs.NotRechecked)
+		}
+		p(".\n\n")
+		for _, f := range r.Fixed {
+			p("- fixed: **[%s]** %s (`%s`)\n", strings.ToUpper(f.Severity.String()), f.Title, f.IdentityKey())
+		}
+		if len(r.Fixed) > 0 {
+			p("\n")
+		}
+	}
 	p("## From this foothold an attacker gets\n\n")
 	serious := 0
 	for _, f := range findings {
 		if f.Severity >= check.High {
-			p("- **[%s]** %s — %s\n", strings.ToUpper(f.Severity.String()), f.Title, f.Impact)
+			p("- **[%s]**%s %s — %s\n", strings.ToUpper(f.Severity.String()), newTag(f), f.Title, f.Impact)
 			serious++
 		}
 	}
@@ -112,7 +133,7 @@ func (r *Report) WriteMarkdown(w io.Writer) error {
 		p("No findings.\n\n")
 	}
 	for _, f := range findings {
-		p("### [%s] %s\n\n", strings.ToUpper(f.Severity.String()), f.Title)
+		p("### [%s]%s %s\n\n", strings.ToUpper(f.Severity.String()), newTag(f), f.Title)
 		p("- **ID:** `%s`\n", f.ID)
 		p("- **Impact:** %s\n", f.Impact)
 		if f.Evidence != "" {
@@ -130,6 +151,13 @@ func (r *Report) WriteMarkdown(w io.Writer) error {
 	}
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+func newTag(f check.Finding) string {
+	if f.Diff == DiffNew {
+		return " NEW"
+	}
+	return ""
 }
 
 func orDash(s string) string {

@@ -93,7 +93,26 @@ or the pod's namespace on 403; capped at 256 targets).
 --ports p,...        extra TCP ports for --scan-cidr hosts
 --only / --skip      run or skip checks by ID or prefix (e.g. --only network)
 --fail-on SEVERITY   exit 2 if a finding is at or above SEVERITY
+--baseline FILE      compare with a previous JSON report (new / unchanged / fixed)
+--fail-on-new SEV    with --baseline: exit 2 only for NEW findings at or above SEV
 ```
+
+## Comparing runs (`--baseline`)
+
+Save a JSON report and pass it to the next run:
+
+```sh
+reachable --format json --out baseline.json
+reachable --baseline baseline.json --fail-on-new high
+```
+
+Each finding gets a `diff` of `new` or `unchanged`, and findings that are gone
+are listed under `fixed`. Findings are matched by `key` — the finding ID, plus
+the target (`subject`) for per-target findings such as
+`network.unauth_services.redis@10.0.4.7:6379` — never by evidence, so a
+changed version string does not make a finding "new". Baseline findings from
+checks that were skipped or failed this run are counted as "not re-checked",
+not as fixed.
 
 ## Scanning a range (`--scan-cidr`)
 

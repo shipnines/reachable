@@ -127,3 +127,10 @@ Newest entries at the bottom. One entry per iteration.
 - `network.egress` implements `check.Budgeter` so filtered egress (every step timing out) no longer starves later steps of the default 4 × timeout budget.
 - Tests: open/blocked/partially configured dial fakes, port-to-index alignment, proxy redaction, budget.
 - 2026-12-09T22:18Z loop C: in progress — PLAN item 14
+
+## 2026-12-10 — loop C (baseline diff)
+
+- `Finding` gains `subject` (what a per-target finding is about, e.g. `host:port`), `key` (evidence-independent identity: `id` or `id@subject`, filled by the runner) and `diff`. Existing IDs unchanged. `network.unauth_services` and `network.expect_deny` set `subject` to the target.
+- `report.ApplyBaseline`: matches by key (repeats paired one-to-one via occurrence numbering), marks `new` / `unchanged`, lists vanished findings under `fixed`; baseline findings of checks that were skipped / errored / not selected count as `not_rechecked` instead of fixed. JSON gets `baseline` summary + `fixed`; Markdown gets a "Changes since baseline" section and NEW tags.
+- CLI: `--baseline FILE` (must be a reachable JSON report; bad file → exit 64) and `--fail-on-new SEVERITY` (requires `--baseline`).
+- Tests: evidence change stays unchanged, new/fixed/not-rechecked counts, duplicate keys, foreign JSON rejected, no diff fields without baseline, CLI flow, runner fills keys.

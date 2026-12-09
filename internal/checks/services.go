@@ -158,6 +158,7 @@ func (UnauthServices) Run(ctx context.Context, env *check.Env) ([]check.Finding,
 			f, err := p.run(ctx, env, t.Addr)
 			if err == nil && f != nil {
 				f.Evidence = strings.TrimSpace(f.Evidence + " (target from " + t.Source + ")")
+				f.Subject = t.Addr
 				results[i].findings = append(results[i].findings, *f)
 			}
 		}

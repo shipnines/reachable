@@ -68,6 +68,24 @@ type Finding struct {
 	Impact      string   `json:"impact"`
 	Evidence    string   `json:"evidence,omitempty"`
 	Remediation string   `json:"remediation,omitempty"`
+	// Subject distinguishes findings that share an ID, such as the same
+	// probe on two targets (usually host:port). It must not depend on
+	// volatile evidence so that baseline comparison stays stable.
+	Subject string `json:"subject,omitempty"`
+	// Key is the evidence-independent identity used for baseline diffs:
+	// ID, or ID@Subject. Filled in by the runner.
+	Key string `json:"key,omitempty"`
+	// Diff is "new" or "unchanged" when the report was compared with a
+	// baseline.
+	Diff string `json:"diff,omitempty"`
+}
+
+// IdentityKey returns the finding's evidence-independent identity.
+func (f Finding) IdentityKey() string {
+	if f.Subject == "" {
+		return f.ID
+	}
+	return f.ID + "@" + f.Subject
 }
 
 // Status describes how a check run ended.
@@ -171,6 +189,7 @@ func runOne(ctx context.Context, env *Env, c Check) (res Result) {
 		if res.Findings[i].Check == "" {
 			res.Findings[i].Check = c.ID()
 		}
+		res.Findings[i].Key = res.Findings[i].IdentityKey()
 	}
 	return res
 }
