@@ -164,3 +164,51 @@ func TestFileSecretsWalkBounded(t *testing.T) {
 		t.Errorf("shown %d paths, want %d", n, fileSecretsShowPaths)
 	}
 }
+
+// In real pods /var/run is a symlink to /run, so walking /run/secrets
+// reaches the ServiceAccount mount too; it must still be skipped.
+func TestFileSecretsSkipsSATokenViaRun(t *testing.T) {
+	env := testEnv(t, "HOME=/root")
+	writeFile(t, env, "/run/secrets/kubernetes.io/serviceaccount/token", "x")
+	writeFile(t, env, "/run/secrets/kubernetes.io/serviceaccount/ca.crt", "x")
+	if err := os.MkdirAll(env.Path("/var"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(env.Path("/run"), env.Path("/var/run")); err != nil {
+		t.Fatal(err)
+	}
+	fs, err := FileSecrets{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 0 {
+		t.Fatalf("ServiceAccount token reported as mounted secret: %v %v", findingIDs(fs), fs)
+	}
+
+	// A real mounted secret next to it is still found, under /run.
+	writeFile(t, env, "/run/secrets/db/password", "x")
+	fs, _ = FileSecrets{}.Run(context.Background(), env)
+	if len(fs) != 1 || fs[0].ID != "secrets.files.mounted_secrets" || !strings.Contains(fs[0].Evidence, "/run/secrets/db/password") {
+		t.Fatalf("mounted secret not found: %v", fs)
+	}
+}
+
+// The ServiceAccount dir is skipped even when only its resolved path
+// matches (another symlinked alias of the mount).
+func TestFileSecretsSkipsSATokenByRealPath(t *testing.T) {
+	env := testEnv(t, "HOME=/root")
+	writeFile(t, env, "/var/run/secrets/kubernetes.io/serviceaccount/token", "x")
+	if err := os.MkdirAll(env.Path("/run/secrets/alias"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(env.Path("/var/run/secrets/kubernetes.io"), env.Path("/run/secrets/alias/kubernetes.io")); err != nil {
+		t.Fatal(err)
+	}
+	s := &fileScan{env: env, seen: map[string]bool{}}
+	if !s.isSATokenDir("/run/secrets/alias/kubernetes.io/serviceaccount", env.Path("/run/secrets/alias/kubernetes.io/serviceaccount")) {
+		t.Fatal("aliased ServiceAccount dir not recognised")
+	}
+	if s.isSATokenDir("/run/secrets/db", env.Path("/run/secrets/db")) {
+		t.Fatal("unrelated dir treated as ServiceAccount dir")
+	}
+}

@@ -128,6 +128,7 @@ type fileScan struct {
 	hits      []fileHit
 	entries   int
 	truncated bool
+	saReal    string // resolved ServiceAccount dir; "-" when absent
 }
 
 // readable reports whether p (an in-system absolute path) is a non-empty
@@ -198,7 +199,7 @@ func (s *fileScan) walk(ctx context.Context, dir string, maxDepth int, classify 
 			return nil
 		}
 		if d.IsDir() {
-			if inSystem == saTokenDir || (rel != "." && strings.Count(rel, "/")+1 >= maxDepth) {
+			if s.isSATokenDir(inSystem, full) || (rel != "." && strings.Count(rel, "/")+1 >= maxDepth) {
 				return fs.SkipDir
 			}
 			return nil
@@ -208,6 +209,23 @@ func (s *fileScan) walk(ctx context.Context, dir string, maxDepth int, classify 
 		}
 		return nil
 	})
+}
+
+// isSATokenDir reports whether a directory is the ServiceAccount mount,
+// which k8s.sa_token reports. /var/run is usually a symlink to /run, so the
+// mount is also reached as /run/secrets/kubernetes.io/serviceaccount.
+func (s *fileScan) isSATokenDir(inSystem, full string) bool {
+	if inSystem == saTokenDir || inSystem == strings.TrimPrefix(saTokenDir, "/var") {
+		return true
+	}
+	if s.saReal == "" {
+		s.saReal = "-"
+		if real, err := filepath.EvalSymlinks(s.env.Path(saTokenDir)); err == nil {
+			s.saReal = real
+		}
+	}
+	real, err := filepath.EvalSymlinks(full)
+	return err == nil && real == s.saReal
 }
 
 func (s *fileScan) findings() []check.Finding {
