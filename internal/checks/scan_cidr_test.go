@@ -143,3 +143,23 @@ type refusedErr struct{}
 func (refusedErr) Error() string { return "connection refused" }
 
 var errRefused = refusedErr{}
+
+// Known and API-discovered targets also extend the budget, so a pod with
+// hostNetwork or a ServiceAccount that may list services is not cut short
+// after 4 × Timeout.
+func TestUnauthServicesBudgetForKnownTargets(t *testing.T) {
+	env := testEnv(t)
+	env.Timeout = time.Second
+	env.Concurrency = 1
+	env.Context.HostNetwork = true
+	if b, want := (UnauthServices{}).Budget(env), time.Duration(len(nodeLocalPorts))*3*time.Second; b < want {
+		t.Fatalf("hostNetwork budget = %v, want >= %v", b, want)
+	}
+	env.Context.HostNetwork = false
+	env.Concurrency = 16
+	env.Context.ServiceAccountPath = ServiceAccountDir
+	env.Context.APIServer = "10.96.0.1:443"
+	if b, want := (UnauthServices{}).Budget(env), time.Duration(maxAPITargets/16)*3*time.Second; b < want {
+		t.Fatalf("API discovery budget = %v, want >= %v", b, want)
+	}
+}

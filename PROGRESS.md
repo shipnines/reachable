@@ -258,3 +258,4 @@ Newest entries at the bottom. One entry per iteration.
 - Live check in this sandbox: before, `direct_ip` fired; now only `network.egress.proxy` is reported, which matches reality.
 - Tests: fake TLS server with an IP-SAN certificate for the positive case; plain-TCP "transparent proxy" for the negative case.
 - Left for the next run (item stays `[~]`): `network.egress.ports` still trusts a bare TCP handshake to portquiz.net. Idea: send one `GET /` and require portquiz's HTTP response, or treat an immediate close/RST after accept as blocked.
+- Fix for loop C's "known limit": `network.unauth_services` budget only grew for `--scan-cidr`, so API-discovered targets (up to 256), hostNetwork node-local targets or a long `--targets` list were cut off after 4 × timeout. `Budget` now also counts known targets (~3 × timeout per round of `--concurrency`) and, with a ServiceAccount, API discovery plus up to 256 targets; still capped at 15m and by `--max-duration`. Test added.

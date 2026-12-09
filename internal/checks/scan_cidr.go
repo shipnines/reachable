@@ -118,20 +118,33 @@ func ScanTargets(env *check.Env) ([]Target, error) {
 	return out, nil
 }
 
-// Budget extends the per-check budget of network.unauth_services when an
-// opt-in scan is requested: every dial may take a full timeout and each
-// open port gets a protocol probe.
+// Budget sizes the per-check budget of network.unauth_services from the
+// work it may do, instead of the default 4 × Timeout that a handful of
+// targets can already exhaust:
+//   - known targets (flags, service env, gateway, node-local): each round of
+//     Concurrency targets is a dial plus a probe, about 3 × Timeout;
+//   - with a ServiceAccount, API discovery (a few requests) and up to
+//     maxAPITargets more targets;
+//   - an opt-in scan: mostly closed ports, about 2 × Timeout per round.
+//
+// It is an upper bound: the check returns as soon as probing is done, and
+// --max-duration still caps the whole run.
 func (UnauthServices) Budget(env *check.Env) time.Duration {
-	ts, err := ScanTargets(env)
-	if err != nil || len(ts) == 0 {
-		return 0
-	}
 	conc := env.Concurrency
 	if conc <= 0 {
 		conc = check.DefaultConcurrency
 	}
-	rounds := (len(ts) + conc - 1) / conc
-	d := time.Duration(rounds)*2*env.Timeout + 4*env.Timeout
+	rounds := func(n int) time.Duration { return time.Duration((n + conc - 1) / conc) }
+	var d time.Duration
+	if n := len(DiscoverTargets(env)); n > 0 {
+		d += rounds(n) * 3 * env.Timeout
+	}
+	if env.Context != nil && env.Context.ServiceAccountPath != "" && env.Context.APIServer != "" {
+		d += 6*env.Timeout + rounds(maxAPITargets)*3*env.Timeout
+	}
+	if ts, err := ScanTargets(env); err == nil && len(ts) > 0 {
+		d += rounds(len(ts))*2*env.Timeout + 4*env.Timeout
+	}
 	if d > maxScanBudget {
 		d = maxScanBudget
 	}
