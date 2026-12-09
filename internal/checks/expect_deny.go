@@ -33,6 +33,21 @@ func ParseExpectDeny(s string) (string, error) {
 	return net.JoinHostPort(host, port), nil
 }
 
+// ParseTarget validates one --targets entry (host:port) and returns it
+// normalised. Invalid entries would otherwise be dialled, fail, and look
+// like a clean result.
+func ParseTarget(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	host, port, err := net.SplitHostPort(s)
+	if err != nil || host == "" {
+		return "", fmt.Errorf("--targets %q: want host:port", s)
+	}
+	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+		return "", fmt.Errorf("--targets %q: invalid port", s)
+	}
+	return net.JoinHostPort(host, port), nil
+}
+
 type denyResult int
 
 const (

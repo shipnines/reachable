@@ -101,3 +101,17 @@ func (w *writeCounter) Write(b []byte) (int, error) {
 	*w.n += len(b)
 	return w.Conn.Write(b)
 }
+
+func TestParseTarget(t *testing.T) {
+	for in, want := range map[string]string{"db:5432": "db:5432", " 10.0.0.1:6379 ": "10.0.0.1:6379", "[::1]:2379": "[::1]:2379"} {
+		got, err := ParseTarget(in)
+		if err != nil || got != want {
+			t.Errorf("ParseTarget(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{"db", ":6379", "db:0", "db:65536", "db:http", "::1:2379"} {
+		if _, err := ParseTarget(bad); err == nil {
+			t.Errorf("ParseTarget(%q): want error", bad)
+		}
+	}
+}

@@ -109,6 +109,10 @@ func scan(args []string, stdout, stderr io.Writer) int {
 	if err := fs.Parse(args); err != nil {
 		return 64
 	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "scan: unexpected argument %q (flags go before it; lists are comma-separated)\n", fs.Arg(0))
+		return 64
+	}
 
 	var threshold check.Severity
 	if *failOn != "" {
@@ -125,6 +129,15 @@ func scan(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, err)
 			return 64
 		}
+	}
+	extraTargets := splitList(*targets)
+	for i, t := range extraTargets {
+		n, err := checks.ParseTarget(t)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 64
+		}
+		extraTargets[i] = n
 	}
 	cidrs := splitList(*scanCIDR)
 	for _, c := range cidrs {
@@ -198,7 +211,7 @@ func scan(args []string, stdout, stderr io.Writer) int {
 	env.ScanCIDRs = cidrs
 	env.ExpectDeny = denies
 	env.ScanPorts = scanPorts
-	env.Targets = splitList(*targets)
+	env.Targets = extraTargets
 	checks.DetectContext(env)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
