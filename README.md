@@ -71,6 +71,11 @@ kubectl -n my-namespace logs job/reachable
 | `network.egress` | outbound HTTP(S) and external DNS |
 | `network.unauth_services` | Redis, Memcached, Elasticsearch, etcd, kubelet, Prometheus, Kafka, ZooKeeper, RabbitMQ management, Consul, Docker API (2375), Grafana, Argo CD, Jenkins, Kibana, Kubernetes Dashboard, Vault, PostgreSQL (trust auth), MongoDB answering without auth; MySQL reachability |
 
+`network.unauth_services` probes targets from `--targets`, Kubernetes service
+environment variables, the default gateway (kubelet ports) and, when the pod's
+ServiceAccount may list services or endpoints, the Kubernetes API (cluster-wide,
+or the pod's namespace on 403; capped at 256 targets).
+
 `reachable list` prints the current set. What is coming next is in [PLAN.md](PLAN.md).
 
 ## Flags

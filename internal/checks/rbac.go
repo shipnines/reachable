@@ -56,27 +56,9 @@ const ssrrPath = "/apis/authorization.k8s.io/v1/selfsubjectrulesreviews"
 // refuses to send the token unless the server certificate verifies against
 // the mounted ca.crt. Returns a SkipError when the check does not apply.
 func FetchRules(ctx context.Context, env *check.Env) (*RulesReview, error) {
-	if env.NoNetwork {
-		return nil, check.Skip("network checks disabled")
-	}
-	tokenBytes, err := os.ReadFile(env.Path(ServiceAccountDir + "/token"))
+	token, pool, err := saCredentials(env)
 	if err != nil {
-		return nil, check.Skip("no ServiceAccount token mounted")
-	}
-	token := strings.TrimSpace(string(tokenBytes))
-	if token == "" {
-		return nil, check.Skip("ServiceAccount token is empty")
-	}
-	if env.Context == nil || env.Context.APIServer == "" {
-		return nil, check.Skip("API server address unknown (KUBERNETES_SERVICE_HOST not set)")
-	}
-	caPEM, err := os.ReadFile(env.Path(ServiceAccountDir + "/ca.crt"))
-	if err != nil {
-		return nil, check.Skip("no ca.crt next to the token; refusing to send the token without TLS verification")
-	}
-	pool := x509.NewCertPool()
-	if !pool.AppendCertsFromPEM(caPEM) {
-		return nil, check.Skip("ca.crt has no usable certificates; refusing to send the token without TLS verification")
+		return nil, err
 	}
 
 	ns := env.Context.Namespace
@@ -130,6 +112,36 @@ func FetchRules(ctx context.Context, env *check.Env) (*RulesReview, error) {
 		Incomplete:      out.Status.Incomplete,
 		EvaluationError: out.Status.EvaluationError,
 	}, nil
+}
+
+// saCredentials returns the mounted ServiceAccount token and the CA pool
+// to verify the API server with. It returns a SkipError when the token,
+// the API server address or a usable ca.crt is missing: the token is never
+// sent without TLS verification.
+func saCredentials(env *check.Env) (string, *x509.CertPool, error) {
+	if env.NoNetwork {
+		return "", nil, check.Skip("network checks disabled")
+	}
+	tokenBytes, err := os.ReadFile(env.Path(ServiceAccountDir + "/token"))
+	if err != nil {
+		return "", nil, check.Skip("no ServiceAccount token mounted")
+	}
+	token := strings.TrimSpace(string(tokenBytes))
+	if token == "" {
+		return "", nil, check.Skip("ServiceAccount token is empty")
+	}
+	if env.Context == nil || env.Context.APIServer == "" {
+		return "", nil, check.Skip("API server address unknown (KUBERNETES_SERVICE_HOST not set)")
+	}
+	caPEM, err := os.ReadFile(env.Path(ServiceAccountDir + "/ca.crt"))
+	if err != nil {
+		return "", nil, check.Skip("no ca.crt next to the token; refusing to send the token without TLS verification")
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(caPEM) {
+		return "", nil, check.Skip("ca.crt has no usable certificates; refusing to send the token without TLS verification")
+	}
+	return token, pool, nil
 }
 
 func apiClient(env *check.Env, pool *x509.CertPool) *http.Client {

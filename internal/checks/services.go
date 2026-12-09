@@ -122,6 +122,8 @@ func (UnauthServices) Run(ctx context.Context, env *check.Env) ([]check.Finding,
 		return nil, check.Skip("network checks disabled")
 	}
 	targets := DiscoverTargets(env)
+	apiTargets, apiNote := APITargets(ctx, env)
+	targets = mergeTargets(targets, apiTargets)
 	if len(targets) == 0 {
 		return nil, check.Skip("no targets discovered; pass --targets host:port")
 	}
@@ -170,10 +172,17 @@ func (UnauthServices) Run(ctx context.Context, env *check.Env) ([]check.Finding,
 			Severity: check.Info,
 			Title:    "Reachable internal endpoints",
 			Impact:   "These endpoints accept TCP connections from this workload; each is a potential lateral-movement target.",
-			Evidence: strings.Join(open, ", "),
+			Evidence: strings.Join(open, ", ") + noteSuffix(apiNote),
 		})
 	}
 	return out, nil
+}
+
+func noteSuffix(note string) string {
+	if note == "" {
+		return ""
+	}
+	return " (" + note + ")"
 }
 
 func containsInt(xs []int, x int) bool {

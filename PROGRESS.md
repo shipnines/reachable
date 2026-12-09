@@ -90,3 +90,11 @@ Newest entries at the bottom. One entry per iteration.
 - `Env.Concurrency` + `--concurrency N` flag (1–256, validated; default 16); README flag list updated.
 - Tests: pool bound/visit-once/cancel/defaults, 24 slow fake Redis targets at concurrency 1 and 6 (client-side connection count never exceeds the bound, order deterministic, parallel run measurably faster), CLI rejects 0 and 1000. All under `-race`.
 - 2026-12-09T22:11Z loop C: in progress — PLAN item 9
+
+## 2026-12-10 — loop C (target discovery via API)
+
+- `APITargets`: when the SelfSubjectRulesReview allows `list` on core `services` and/or `endpoints` (rules restricted by `resourceNames` don't count), lists them with the SA token — cluster-wide first, the pod's namespace on 403 — and adds TCP ports as targets with source `k8s api (<scope>, service|endpoints ns/name)`. Skips headless services, UDP ports and `default/kubernetes`. One page (`limit=500`) per list, capped at 256 targets; list errors and the cap are noted in the `reachable` finding's evidence.
+- Same token safety as `k8s.rbac`: `saCredentials` (extracted from `FetchRules`) refuses to send the token without a verifying `ca.crt`; no proxy.
+- `network.unauth_services` merges API targets after flag/env/gateway targets (dedup by address). README explains target sources.
+- Tests: fake TLS API (cluster-wide list, 403 → namespace fallback, no permission → only the review is sent, no CA → zero requests, cap + 500 error note), end-to-end probe of an API-discovered Redis, `rulesAllow` semantics.
+- Known limit: the per-check budget (4 × `--timeout`) can cut probing of many API targets short; PLAN item 21 (global run budget) is the place to rework it.
