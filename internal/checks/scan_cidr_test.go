@@ -70,6 +70,16 @@ func TestScanTargets(t *testing.T) {
 		}
 	}
 
+	// The limit covers the whole scan, not each range on its own.
+	env.ScanCIDRs = []string{"10.0.0.0/22", "10.0.8.0/24"}
+	if _, err := ScanTargets(env); err == nil {
+		t.Fatal("ranges adding up to more than MaxScanAddresses accepted")
+	}
+	env.ScanCIDRs = []string{"10.0.0.0/23", "10.0.8.0/23", "10.0.8.0/23"}
+	if _, err := ScanTargets(env); err != nil {
+		t.Fatalf("two /23 (one repeated) rejected: %v", err)
+	}
+
 	env.ScanCIDRs = []string{"10.0.0.0/20"}
 	if _, err := ScanTargets(env); err == nil {
 		t.Fatal("oversized range accepted by ScanTargets")

@@ -99,7 +99,7 @@ func scan(args []string, stdout, stderr io.Writer) int {
 	only := fs.String("only", "", "run only these checks (IDs or prefixes, comma-separated)")
 	skip := fs.String("skip", "", "skip these checks (IDs or prefixes, comma-separated)")
 	expectDeny := fs.String("expect-deny", "", "host:port targets that must be unreachable; each that connects is a high finding, comma-separated")
-	scanCIDR := fs.String("scan-cidr", "", "opt-in: probe every host in these CIDRs (each at most /22) on known service ports, comma-separated")
+	scanCIDR := fs.String("scan-cidr", "", "opt-in: probe every host in these CIDRs (at most 1024 addresses in total, e.g. one /22) on known service ports, comma-separated")
 	ports := fs.String("ports", "", "extra TCP ports to probe on --scan-cidr hosts, comma-separated")
 	maxDuration := fs.Duration("max-duration", defaultMaxDuration, "stop the whole scan after this long; unfinished checks are reported as errors (0 = no limit; default 16m with --scan-cidr)")
 	concurrency := fs.Int("concurrency", check.DefaultConcurrency, "maximum parallel network probes (1-256)")
@@ -140,11 +140,9 @@ func scan(args []string, stdout, stderr io.Writer) int {
 		extraTargets[i] = n
 	}
 	cidrs := splitList(*scanCIDR)
-	for _, c := range cidrs {
-		if _, err := checks.ParseScanCIDR(c); err != nil {
-			fmt.Fprintln(stderr, err)
-			return 64
-		}
+	if _, err := checks.ParseScanCIDRs(cidrs); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 64
 	}
 	scanPorts, err := checks.ParsePorts(*ports)
 	if err != nil {

@@ -31,6 +31,7 @@ func TestBadInput(t *testing.T) {
 		{"scan", "--concurrency", "1000"},
 		{"scan", "--scan-cidr", "10.0.0.0/16"},
 		{"scan", "--scan-cidr", "nope"},
+		{"scan", "--scan-cidr", "10.0.0.0/22,10.0.4.0/22"},
 		{"scan", "--ports", "8080"},
 		{"scan", "--expect-deny", "db"},
 		{"scan", "--expect-deny", "db:0"},
