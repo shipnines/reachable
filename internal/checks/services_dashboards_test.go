@@ -1,0 +1,166 @@
+package checks
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/rsk0-app/reachable/internal/check"
+)
+
+func TestProbeDashboards(t *testing.T) {
+	type probeFn func(context.Context, *check.Env, string) (*check.Finding, error)
+	cases := []struct {
+		name   string
+		probe  probeFn
+		path   string
+		body   string
+		id     string
+		sev    check.Severity
+		secret string
+	}{
+		{"grafana", probeGrafana, "/api/datasources", `[{"id":1,"name":"prod-db","url":"postgres://secret-host:5432"}]`, "network.unauth_services.grafana", check.High, "secret-host"},
+		{"argocd", probeArgoCD, "/api/v1/applications", `{"metadata":{},"items":[{"metadata":{"name":"secret-app"}}]}`, "network.unauth_services.argocd", check.High, "secret-app"},
+		{"jenkins", probeJenkins, "/api/json", `{"_class":"hudson.model.Hudson","jobs":[{"name":"secret-job"}]}`, "network.unauth_services.jenkins", check.High, "secret-job"},
+		{"kibana", probeKibana, "/api/status", `{"name":"secret-kibana","version":{"number":"8.13.0"},"status":{"overall":{"level":"available"}}}`, "network.unauth_services.kibana", check.Medium, "secret-kibana"},
+		{"k8s-dashboard", probeK8sDashboard, "/api/v1/login/status", `{"tokenPresent":false,"headerPresent":false,"httpsMode":true,"impersonationPresent":false,"impersonatedUser":"secret-user"}`, "network.unauth_services.k8s_dashboard", check.Medium, "secret-user"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := testEnv(t)
+			addr, auth := httpFixture(t, tc.path, http.StatusOK, tc.body)
+			f, err := tc.probe(context.Background(), env, addr)
+			if err != nil || f == nil || f.ID != tc.id || f.Severity != tc.sev {
+				t.Fatalf("open: %+v %v", f, err)
+			}
+			if strings.Contains(f.Evidence, tc.secret) {
+				t.Errorf("response body leaked into evidence: %q", f.Evidence)
+			}
+			if f.Title == "" || f.Impact == "" || f.Remediation == "" {
+				t.Errorf("missing text fields: %+v", f)
+			}
+			if atomic.LoadInt32(auth) != 0 {
+				t.Errorf("probe sent credentials")
+			}
+			locked, _ := httpFixture(t, "/nothing-open", http.StatusOK, tc.body)
+			if f, _ := tc.probe(context.Background(), env, locked); f != nil {
+				t.Errorf("401 reported: %+v", f)
+			}
+			other, _ := httpFixture(t, tc.path, http.StatusOK, `<html>some other app</html>`)
+			if f, _ := tc.probe(context.Background(), env, other); f != nil {
+				t.Errorf("unrelated 200 reported: %+v", f)
+			}
+		})
+	}
+}
+
+func TestProbeGrafanaCountsDataSources(t *testing.T) {
+	env := testEnv(t)
+	addr, _ := httpFixture(t, "/api/datasources", http.StatusOK, `[{"id":1},{"id":2}]`)
+	f, _ := probeGrafana(context.Background(), env, addr)
+	if f == nil || !strings.Contains(f.Evidence, "2 data source") {
+		t.Fatalf("got %+v", f)
+	}
+}
+
+func TestProbeArgoCDOverTLS(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/applications" {
+			w.Write([]byte(`{"items":[]}`))
+			return
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+	env := testEnv(t)
+	env.InsecureHTTP = srv.Client()
+	f, err := probeArgoCD(context.Background(), env, strings.TrimPrefix(srv.URL, "https://"))
+	if err != nil || f == nil || !strings.HasPrefix(f.Evidence, "https://") {
+		t.Fatalf("got %+v %v", f, err)
+	}
+}
+
+func fakeVault(t *testing.T, healthCode int, sealed, mountsOpen bool) (string, *int32) {
+	t.Helper()
+	var requests int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&requests, 1)
+		if r.Header.Get("X-Vault-Token") != "" || r.Header.Get("Authorization") != "" {
+			t.Errorf("probe sent a token")
+		}
+		switch r.URL.Path {
+		case "/v1/sys/health":
+			w.WriteHeader(healthCode)
+			if sealed {
+				w.Write([]byte(`{"initialized":true,"sealed":true,"standby":true,"version":"1.17.2"}`))
+			} else {
+				w.Write([]byte(`{"initialized":true,"sealed":false,"standby":false,"version":"1.17.2","cluster_name":"vault-secret-cluster"}`))
+			}
+		case "/v1/sys/mounts":
+			if mountsOpen {
+				w.Write([]byte(`{"secret/":{"type":"kv","description":"secret-desc"}}`))
+				return
+			}
+			w.WriteHeader(http.StatusForbidden)
+			w.Write([]byte(`{"errors":["permission denied"]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return strings.TrimPrefix(srv.URL, "http://"), &requests
+}
+
+func TestProbeVault(t *testing.T) {
+	env := testEnv(t)
+
+	addr, _ := fakeVault(t, http.StatusOK, false, true)
+	f, err := probeVault(context.Background(), env, addr)
+	if err != nil || f == nil || f.ID != "network.unauth_services.vault" || f.Severity != check.Critical {
+		t.Fatalf("open mounts: %+v %v", f, err)
+	}
+	if strings.Contains(f.Evidence, "secret-desc") || strings.Contains(f.Evidence, "kv") {
+		t.Errorf("mount data leaked: %q", f.Evidence)
+	}
+
+	addr, n := fakeVault(t, http.StatusOK, false, false)
+	f, _ = probeVault(context.Background(), env, addr)
+	if f == nil || f.ID != "network.unauth_services.vault_reachable" || f.Severity != check.Info {
+		t.Fatalf("locked vault: %+v", f)
+	}
+	if !strings.Contains(f.Evidence, "unsealed") || !strings.Contains(f.Evidence, "1.17.2") || strings.Contains(f.Evidence, "secret-cluster") {
+		t.Errorf("evidence = %q", f.Evidence)
+	}
+	if got := atomic.LoadInt32(n); got != 2 {
+		t.Errorf("sent %d HTTP requests, want 2 (health + mounts)", got)
+	}
+
+	addr, _ = fakeVault(t, 503, true, false)
+	f, _ = probeVault(context.Background(), env, addr)
+	if f == nil || !strings.Contains(f.Evidence, "sealed") || !strings.Contains(f.Evidence, "503") {
+		t.Fatalf("sealed vault: %+v", f)
+	}
+
+	notVault, _ := httpFixture(t, "/v1/sys/health", http.StatusOK, `{"status":"ok"}`)
+	if f, _ := probeVault(context.Background(), env, notVault); f != nil {
+		t.Fatalf("non-vault reported: %+v", f)
+	}
+}
+
+func TestDashboardProbesRegistered(t *testing.T) {
+	want := map[string]int{"grafana": 3000, "argocd": 8080, "jenkins": 8080, "kibana": 5601, "k8s-dashboard": 8443, "vault": 8200}
+	for _, p := range probes {
+		if port, ok := want[p.name]; ok {
+			if !containsInt(p.ports, port) {
+				t.Errorf("%s not on port %d", p.name, port)
+			}
+			delete(want, p.name)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("probes not registered: %v", want)
+	}
+}

@@ -73,3 +73,11 @@ Newest entries at the bottom. One entry per iteration.
   - RabbitMQ management 15672 `/api/overview` → `.rabbitmq` (high); Consul 8500 `/v1/agent/self` → `.consul` (high); Docker API 2375 `/version` → `.docker_api` (critical). Each requires a body marker so unrelated 200s are not reported; bodies never copied to evidence.
 - Tests: fake Kafka (open and SASL-like), junk server, ZooKeeper open/whitelisted-out, HTTP fixtures asserting no credentials sent, no body leakage, 401 and unrelated-200 negatives, probe-table registration.
 - 2026-12-09T22:08Z loop C: in progress — PLAN item 7
+
+## 2026-12-10 — loop C (dashboard, CI and Vault probes)
+
+- New probes in `network.unauth_services` (`services_dashboards.go`), unauthenticated GETs only; a second scheme is tried only when the first got no HTTP response:
+  - Grafana `/api/datasources` (ports 3000, 80) → `.grafana` (high, data source count only); Argo CD `/api/v1/applications` (8080, 80, 443) → `.argocd` (high); Jenkins `/api/json` (8080, 80) → `.jenkins` (high); Kibana `/api/status` (5601, 80) → `.kibana` (medium); Kubernetes Dashboard `/api/v1/login/status` (8443, 443, 9090) → `.k8s_dashboard` (medium).
+  - Vault 8200: `/v1/sys/health` identifies Vault by JSON shape (any status code), then `/v1/sys/mounts` without token: 200 → `.vault` (critical), otherwise `.vault_reachable` (info, sealed state + version).
+- Each probe requires a body marker so unrelated 200s on shared ports (80/443/8080/9090) are not reported; response bodies never reach evidence.
+- Tests: per-probe positive / 401 / unrelated-200 cases, no credentials sent, no body leakage, TLS path for Argo CD, Vault open/locked/sealed/not-Vault and request count, port registration.

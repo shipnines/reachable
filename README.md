@@ -69,7 +69,7 @@ kubectl -n my-namespace logs job/reachable
 | `cloud.metadata` | AWS IMDSv1/v2 and instance role, GCP and Azure metadata |
 | `cloud.workload_identity` | cloud identities the workload can assume: AWS IRSA / Pod Identity / ECS task role, GCP service account or key file, Azure Workload Identity |
 | `network.egress` | outbound HTTP(S) and external DNS |
-| `network.unauth_services` | Redis, Memcached, Elasticsearch, etcd, kubelet, Prometheus, Kafka, ZooKeeper, RabbitMQ management, Consul, Docker API (2375), PostgreSQL (trust auth), MongoDB answering without auth; MySQL reachability |
+| `network.unauth_services` | Redis, Memcached, Elasticsearch, etcd, kubelet, Prometheus, Kafka, ZooKeeper, RabbitMQ management, Consul, Docker API (2375), Grafana, Argo CD, Jenkins, Kibana, Kubernetes Dashboard, Vault, PostgreSQL (trust auth), MongoDB answering without auth; MySQL reachability |
 
 `reachable list` prints the current set. What is coming next is in [PLAN.md](PLAN.md).
 

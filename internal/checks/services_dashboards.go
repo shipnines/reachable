@@ -1,0 +1,157 @@
+package checks
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/rsk0-app/reachable/internal/check"
+)
+
+// Probes for dashboards, CI servers and secret stores. Each sends one
+// unauthenticated GET per scheme tried; the second scheme is only tried
+// when the first got no HTTP response at all.
+
+// anonGET fetches path on addr with no credentials, trying the schemes in
+// order until one returns an HTTP response.
+func anonGET(ctx context.Context, env *check.Env, addr, path string, schemes ...string) (url string, code int, body string, err error) {
+	for _, s := range schemes {
+		url = s + "://" + addr + path
+		code, body, err = httpProbe(ctx, env, url)
+		if err == nil {
+			return url, code, body, nil
+		}
+	}
+	return url, 0, "", err
+}
+
+func probeGrafana(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/api/datasources", "http", "https")
+	if err != nil || code != http.StatusOK || !strings.HasPrefix(strings.TrimSpace(body), "[") {
+		return nil, err
+	}
+	var ds []json.RawMessage
+	n := ""
+	if json.Unmarshal([]byte(body), &ds) == nil {
+		n = fmt.Sprintf(" (%d data source(s))", len(ds))
+	}
+	return &check.Finding{
+		ID:          "network.unauth_services.grafana",
+		Severity:    check.High,
+		Title:       "Grafana lists data sources anonymously",
+		Impact:      "Anonymous users can see every data source (database and cloud endpoints) and query them through Grafana's proxy with Grafana's credentials.",
+		Evidence:    url + " -> 200 without credentials" + n,
+		Remediation: "Disable anonymous access ([auth.anonymous] enabled=false) or give the anonymous org role no data source access; restrict access with NetworkPolicy.",
+	}, nil
+}
+
+func probeArgoCD(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/api/v1/applications", "https", "http")
+	if err != nil || code != http.StatusOK || !strings.Contains(body, "\"items\"") {
+		return nil, err
+	}
+	return &check.Finding{
+		ID:          "network.unauth_services.argocd",
+		Severity:    check.High,
+		Title:       "Argo CD API lists applications anonymously",
+		Impact:      "Anonymous users can see every application, its source repositories and target clusters; with write RBAC for anonymous users they can deploy arbitrary manifests.",
+		Evidence:    url + " -> 200 without credentials",
+		Remediation: "Set users.anonymous.enabled to false in argocd-cm and review policy.default in argocd-rbac-cm.",
+	}, nil
+}
+
+func probeJenkins(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/api/json", "http", "https")
+	if err != nil || code != http.StatusOK || !strings.Contains(body, "\"_class\"") || !strings.Contains(body, "hudson") {
+		return nil, err
+	}
+	return &check.Finding{
+		ID:          "network.unauth_services.jenkins",
+		Severity:    check.High,
+		Title:       "Jenkins API readable anonymously",
+		Impact:      "Anonymous users can list jobs and builds; build logs and job configs often leak credentials and internal hostnames.",
+		Evidence:    url + " -> 200 without credentials",
+		Remediation: "Remove Overall/Read from the Anonymous user in the authorization strategy and restrict access with NetworkPolicy.",
+	}, nil
+}
+
+func probeKibana(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/api/status", "http", "https")
+	if err != nil || code != http.StatusOK || !strings.Contains(body, "\"version\"") || !strings.Contains(body, "\"status\"") {
+		return nil, err
+	}
+	return &check.Finding{
+		ID:          "network.unauth_services.kibana",
+		Severity:    check.Medium,
+		Title:       "Kibana answers without authentication",
+		Impact:      "Kibana without security usually means the Elasticsearch data behind it can be searched and changed by anyone who reaches it.",
+		Evidence:    url + " -> 200 without credentials",
+		Remediation: "Enable Elasticsearch/Kibana security (xpack.security.enabled) and restrict access with NetworkPolicy.",
+	}, nil
+}
+
+func probeK8sDashboard(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/api/v1/login/status", "https", "http")
+	if err != nil || code != http.StatusOK || !strings.Contains(body, "tokenPresent") {
+		return nil, err
+	}
+	return &check.Finding{
+		ID:          "network.unauth_services.k8s_dashboard",
+		Severity:    check.Medium,
+		Title:       "Kubernetes Dashboard reachable",
+		Impact:      "The dashboard is a web UI over the Kubernetes API; if its own ServiceAccount is privileged or login can be skipped, anyone reaching it controls the cluster.",
+		Evidence:    url + " -> 200",
+		Remediation: "Do not expose the dashboard inside the cluster network; keep its ServiceAccount unprivileged, disable --enable-skip-login and use kubectl proxy for access.",
+	}, nil
+}
+
+// probeVault checks the unauthenticated health endpoint first (to confirm
+// it is Vault) and then whether secret engine mounts are listable without
+// a token.
+func probeVault(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	healthURL, code, body, err := anonGET(ctx, env, addr, "/v1/sys/health", "https", "http")
+	if err != nil {
+		return nil, err
+	}
+	var h struct {
+		Initialized *bool  `json:"initialized"`
+		Sealed      bool   `json:"sealed"`
+		Version     string `json:"version"`
+	}
+	// Vault answers health with 200/429/472/473/501/503 depending on state;
+	// the JSON shape, not the status, identifies it.
+	if json.Unmarshal([]byte(body), &h) != nil || h.Initialized == nil {
+		return nil, nil
+	}
+	scheme, _, _ := strings.Cut(healthURL, "://")
+	mountsURL := scheme + "://" + addr + "/v1/sys/mounts"
+	mcode, mbody, merr := httpProbe(ctx, env, mountsURL)
+	if merr == nil && mcode == http.StatusOK && strings.Contains(mbody, "\"type\"") {
+		return &check.Finding{
+			ID:          "network.unauth_services.vault",
+			Severity:    check.Critical,
+			Title:       "Vault lists secret engines without a token",
+			Impact:      "Vault policy allows unauthenticated access to sys/mounts; the same misconfiguration usually exposes secrets themselves.",
+			Evidence:    mountsURL + " -> 200 without token",
+			Remediation: "Remove any policy that grants access to unauthenticated requests and audit the default policy; restrict access with NetworkPolicy.",
+		}, nil
+	}
+	state := "unsealed"
+	if h.Sealed {
+		state = "sealed"
+	}
+	version := h.Version
+	if len(version) > 40 {
+		version = version[:40]
+	}
+	return &check.Finding{
+		ID:          "network.unauth_services.vault_reachable",
+		Severity:    check.Info,
+		Title:       "Vault reachable",
+		Impact:      "Vault is reachable from this workload; its security rests entirely on token and auth method configuration.",
+		Evidence:    fmt.Sprintf("%s -> %d (%s, version %s); sys/mounts requires a token", healthURL, code, state, version),
+		Remediation: "Confirm this workload needs Vault; otherwise restrict access with NetworkPolicy.",
+	}, nil
+}

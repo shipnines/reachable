@@ -46,6 +46,14 @@ var probes = []probe{
 	{"rabbitmq", []int{15672}, probeRabbitMQ},
 	{"consul", []int{8500}, probeConsul},
 	{"docker-api", []int{2375}, probeDockerAPI},
+	// Helm charts usually expose these UIs on 80/443, so those ports get
+	// the dashboard probes too (one GET each, strict body markers).
+	{"grafana", []int{3000, 80}, probeGrafana},
+	{"argocd", []int{8080, 80, 443}, probeArgoCD},
+	{"jenkins", []int{8080, 80}, probeJenkins},
+	{"kibana", []int{5601, 80}, probeKibana},
+	{"k8s-dashboard", []int{8443, 443, 9090}, probeK8sDashboard},
+	{"vault", []int{8200}, probeVault},
 }
 
 // Target is a host:port to probe, with where it came from.
