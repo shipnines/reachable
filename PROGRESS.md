@@ -248,3 +248,4 @@ Newest entries at the bottom. One entry per iteration.
 - `go test -race -count=4 ./...` clean (no flakes). CI `ci` and `integration` green on dev after a8bdacb.
 - Live run in a cloud sandbox whose egress is proxy-filtered reported `network.egress.direct_ip` (1.1.1.1:443 handshake accepted by the transparent proxy) — a false positive. Not fixed this session (needs a TLS-verification hook and new tests); added as PLAN item 25 for the next run.
 - Known limit, unchanged: `network.unauth_services` does not extend its per-check budget for API-discovered targets (up to 256); in big namespaces with many filtered ports some targets may go untested before the 4 × timeout budget ends. Candidate follow-up together with item 25.
+- 2026-12-09T22:41Z loop C: in progress — PLAN item 25
