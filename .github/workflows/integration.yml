@@ -52,6 +52,18 @@ jobs:
           kubectl -n reachable-it logs job/reachable > restricted.json
           test/integration/assert.sh restricted.json test/integration/expect-restricted.txt test/integration/forbid-restricted.txt
 
+      - name: print reports
+        if: always()
+        run: |
+          for f in insecure.json restricted.json; do
+            [ -f "$f" ] || continue
+            echo "::group::$f"
+            echo "REPORT-BEGIN $f"
+            jq -c . "$f"
+            echo "REPORT-END $f"
+            echo "::endgroup::"
+          done
+
       - name: keep reports
         if: always()
         uses: actions/upload-artifact@v4
