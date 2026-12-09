@@ -1,0 +1,63 @@
+name: integration
+
+# End-to-end: build the image, run it inside a kind cluster next to
+# deliberately insecure fixtures, and assert the expected finding IDs.
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: build image
+        run: docker build --build-arg VERSION=it -t reachable:it .
+
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: reachable-it
+
+      - name: load image into kind
+        run: kind load docker-image reachable:it --name reachable-it
+
+      - name: fixtures
+        run: |
+          kubectl apply -f test/integration/fixtures.yaml
+          kubectl -n reachable-it rollout status deploy/redis --timeout=180s
+
+      - name: insecure scanner pod (privileged, root, runtime socket, secrets RBAC)
+        run: |
+          kubectl apply -f test/integration/scanner-insecure.yaml
+          kubectl -n reachable-it wait --for=condition=complete job/reachable-insecure --timeout=240s
+          kubectl -n reachable-it logs job/reachable-insecure > insecure.json
+          test/integration/assert.sh insecure.json test/integration/expect-insecure.txt
+
+      - name: restricted scanner pod (shipped deploy/job.yaml)
+        run: |
+          sed -e 's#image: ghcr.io/rsk0-app/reachable:dev#image: reachable:it#' \
+              -e 's#"--format", "md"#"--format", "json"#' deploy/job.yaml > job.yaml
+          grep -q 'image: reachable:it' job.yaml
+          grep -q '"--format", "json"' job.yaml
+          kubectl -n reachable-it apply -f job.yaml
+          kubectl -n reachable-it wait --for=condition=complete job/reachable --timeout=240s
+          kubectl -n reachable-it logs job/reachable > restricted.json
+          test/integration/assert.sh restricted.json test/integration/expect-restricted.txt test/integration/forbid-restricted.txt
+
+      - name: diagnostics
+        if: failure()
+        run: |
+          kubectl get all -n reachable-it -o wide || true
+          kubectl -n reachable-it describe jobs || true
+          for j in reachable-insecure reachable; do
+            echo "--- logs job/$j"
+            kubectl -n reachable-it logs "job/$j" --tail=300 || true
+          done

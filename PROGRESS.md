@@ -162,3 +162,12 @@ Newest entries at the bottom. One entry per iteration.
 - Go tests guard the hardened settings in all manifests/values and the absence of RBAC kinds in chart templates.
 - Not verified locally: no `helm` binary in this sandbox (module proxy and get.helm.sh unreachable); the CI job is the first lint/render. Worth checking its result.
 - 2026-12-09T22:25Z loop C: in progress — PLAN item 19
+
+## 2026-12-10 — loop C (integration test in CI)
+
+- New workflow `integration.yml` (push to dev/main, PRs, manual): builds `reachable:it`, creates a kind cluster (`helm/kind-action`), loads the image, applies `test/integration/fixtures.yaml` (namespace `reachable-it`, password-less Redis + Service, ServiceAccount with get/list secrets and list services/endpoints).
+- Insecure scanner Job (privileged, root, containerd socket hostPath, over-privileged SA) must report `host.privileges.{root,privileged}`, `host.runtime_socket.run_containerd_containerd_sock`, `k8s.sa_token.mounted`, `k8s.rbac.secrets_read`, `network.unauth_services.{redis,reachable}`.
+- The shipped `deploy/job.yaml` (image and format swapped by sed, both asserted) must report the token and open Redis but none of root / capabilities / rootfs_rw / secrets_read — a regression test for the restricted manifest.
+- `test/integration/assert.sh` (jq): prints findings and check statuses, fails on missing expected or present forbidden IDs; exercised locally on pass, missing and forbidden paths. Diagnostics step dumps pods, jobs and logs on failure.
+- `TestIntegrationExpectationsUseKnownChecks` ties expectation files to registered check IDs and pins the socket-derived ID.
+- Not run locally (no Docker daemon / kind here): the first CI run is the real test. Worth checking.

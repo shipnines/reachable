@@ -1,0 +1,4 @@
+# The shipped deploy/job.yaml (restricted pod, default ServiceAccount) must
+# still see the open Redis and its own token...
+k8s.sa_token.mounted
+network.unauth_services.redis

@@ -1,0 +1,75 @@
+# Fixtures for the kind integration test (.github/workflows/integration.yml).
+# Deliberately insecure: never apply this outside a throwaway cluster.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: reachable-it
+---
+# Redis without a password.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: reachable-it
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: redis }
+  template:
+    metadata:
+      labels: { app: redis }
+    spec:
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          args: ["redis-server", "--protected-mode", "no"]
+          ports:
+            - containerPort: 6379
+          readinessProbe:
+            tcpSocket: { port: 6379 }
+            periodSeconds: 2
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  namespace: reachable-it
+spec:
+  selector: { app: redis }
+  ports:
+    - port: 6379
+      targetPort: 6379
+---
+# ServiceAccount that can read secrets and list services.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: overprivileged
+  namespace: reachable-it
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: overprivileged
+  namespace: reachable-it
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["services", "endpoints"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: overprivileged
+  namespace: reachable-it
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: overprivileged
+subjects:
+  - kind: ServiceAccount
+    name: overprivileged
+    namespace: reachable-it

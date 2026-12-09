@@ -1,0 +1,6 @@
+# ...but none of the privileges of the insecure pod.
+host.privileges.root
+host.privileges.privileged
+host.privileges.capabilities
+host.privileges.rootfs_rw
+k8s.rbac.secrets_read

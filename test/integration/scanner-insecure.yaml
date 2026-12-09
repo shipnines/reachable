@@ -1,0 +1,31 @@
+# reachable running in the worst kind of pod: privileged, as root, with the
+# node's container runtime socket and an over-privileged ServiceAccount.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: reachable-insecure
+  namespace: reachable-it
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  template:
+    spec:
+      restartPolicy: Never
+      serviceAccountName: overprivileged
+      containers:
+        - name: reachable
+          image: reachable:it
+          imagePullPolicy: IfNotPresent
+          args: ["scan", "--format", "json"]
+          securityContext:
+            privileged: true
+            runAsUser: 0
+            runAsGroup: 0
+          volumeMounts:
+            - name: runtime-sock
+              mountPath: /run/containerd/containerd.sock
+      volumes:
+        - name: runtime-sock
+          hostPath:
+            path: /run/containerd/containerd.sock
+            type: Socket

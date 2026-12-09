@@ -153,6 +153,15 @@ go build -o reachable ./cmd/reachable
 go test ./...
 ```
 
+### Integration test
+
+`.github/workflows/integration.yml` builds the image, starts a kind cluster
+with the deliberately insecure fixtures in `test/integration/` (Redis without
+a password, an over-privileged ServiceAccount, a privileged root pod with the
+containerd socket) and asserts the expected finding IDs. It also runs the
+shipped `deploy/job.yaml` and asserts that the restricted pod does **not**
+report root, capabilities or secrets access.
+
 ### Container image
 
 ```sh
