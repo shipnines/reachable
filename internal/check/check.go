@@ -139,6 +139,18 @@ func Skip(format string, args ...any) error {
 // the run-wide deadline (--max-duration) passed.
 const BudgetExceeded = "budget exceeded"
 
+// Interrupted is the note on checks cut short or never started because the
+// run was cancelled (for example with Ctrl-C) before its deadline.
+const Interrupted = "interrupted"
+
+// stopNote explains why the run-wide context ended.
+func stopNote(ctx context.Context) string {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return BudgetExceeded
+	}
+	return Interrupted
+}
+
 // abandonGrace is how long the runner waits, after a check's context is
 // done, for the check to return before giving up on it.
 var abandonGrace = 2 * time.Second
@@ -154,7 +166,7 @@ func Run(ctx context.Context, env *Env, checks []Check) []Result {
 		if ctx.Err() != nil {
 			results = append(results, Result{
 				Check: c.ID(), Title: c.Title(), Category: c.Category(),
-				Status: StatusError, Note: BudgetExceeded,
+				Status: StatusError, Note: stopNote(ctx),
 			})
 			continue
 		}
@@ -210,7 +222,7 @@ func runOne(ctx context.Context, env *Env, c Check) (res Result) {
 		case <-time.After(abandonGrace):
 			res.Status = StatusError
 			if ctx.Err() != nil {
-				res.Note = BudgetExceeded
+				res.Note = stopNote(ctx)
 			} else {
 				res.Note = fmt.Sprintf("did not finish within its %s budget", budget)
 			}
@@ -230,7 +242,7 @@ func runOne(ctx context.Context, env *Env, c Check) (res Result) {
 		// The run-wide budget ran out while this check was running: keep
 		// what it found but mark the result incomplete.
 		res.Status = StatusError
-		res.Note = BudgetExceeded
+		res.Note = stopNote(ctx)
 		if len(findings) > 0 {
 			res.Note += " (partial results)"
 		}

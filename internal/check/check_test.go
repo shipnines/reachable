@@ -164,3 +164,25 @@ func TestRunSkipWinsOverBudget(t *testing.T) {
 		t.Errorf("got %+v", res[0])
 	}
 }
+
+// A cancelled run (Ctrl-C) is reported as interrupted, not as an exhausted
+// budget, so users do not raise --max-duration for no reason.
+func TestRunInterrupted(t *testing.T) {
+	env := &Env{Timeout: 10 * time.Second}
+	ctx, cancel := context.WithCancel(context.Background())
+	started := false
+	res := Run(ctx, env, []Check{
+		ctxCheck{"running", func(ctx context.Context) ([]Finding, error) {
+			cancel()
+			<-ctx.Done()
+			return []Finding{{ID: "running.partial"}}, nil
+		}},
+		ctxCheck{"never", func(context.Context) ([]Finding, error) { started = true; return nil, nil }},
+	})
+	if res[0].Status != StatusError || res[0].Note != Interrupted+" (partial results)" || len(res[0].Findings) != 1 {
+		t.Errorf("running: %+v", res[0])
+	}
+	if res[1].Status != StatusError || res[1].Note != Interrupted || started {
+		t.Errorf("never: %+v started=%v", res[1], started)
+	}
+}
