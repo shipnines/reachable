@@ -1,0 +1,149 @@
+package checks
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"net/url"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/rsk0-app/reachable/internal/check"
+)
+
+// exfilPorts are outbound TCP ports commonly used to move data out or to
+// reach attacker infrastructure when 80/443 are filtered.
+var exfilPorts = []struct {
+	port int
+	what string
+}{
+	{22, "ssh"},
+	{25, "smtp"},
+	{53, "dns over tcp"},
+	{587, "smtp submission"},
+	{8443, "alt https"},
+}
+
+var proxyVars = []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"}
+
+// egressDepth runs the direct-IP, exfiltration-port and proxy checks.
+// Production defaults (check.NewEnv): 1.1.1.1:443 tests outbound TCP to a
+// bare IP with no DNS involved; portquiz.net accepts TCP on every port, so
+// a completed handshake there means the port is open outbound. Only
+// handshakes are made; nothing is sent.
+func egressDepth(ctx context.Context, env *check.Env) []check.Finding {
+	var out []check.Finding
+
+	direct := env.EgressDirectIP
+	portHost := env.EgressPortHost
+	type attempt struct {
+		addr string
+		ok   bool
+	}
+	var attempts []attempt
+	if direct != "" {
+		attempts = append(attempts, attempt{addr: direct})
+	}
+	if portHost != "" {
+		for _, p := range exfilPorts {
+			attempts = append(attempts, attempt{addr: net.JoinHostPort(portHost, strconv.Itoa(p.port))})
+		}
+	}
+	check.ForEach(ctx, len(attempts), env.Concurrency, func(i int) {
+		attempts[i].ok = tcpOpen(ctx, env, attempts[i].addr)
+	})
+
+	offset := 0
+	if direct != "" {
+		offset = 1
+	}
+	if direct != "" && attempts[0].ok {
+		out = append(out, check.Finding{
+			ID:          "network.egress.direct_ip",
+			Severity:    check.Medium,
+			Title:       "Outbound TCP to bare IP addresses",
+			Impact:      "Connections to IP literals skip DNS-based egress filtering, so tooling and exfiltration can target attacker IPs directly.",
+			Evidence:    direct + ": TCP connection succeeded",
+			Remediation: "Enforce egress by destination IP/CIDR (NetworkPolicy, security groups, egress gateway) rather than only by DNS name.",
+		})
+	}
+
+	var open []string
+	for i, a := range attempts[offset:] {
+		if a.ok {
+			open = append(open, fmt.Sprintf("%d/%s", exfilPorts[i].port, exfilPorts[i].what))
+		}
+	}
+	if len(open) > 0 {
+		out = append(out, check.Finding{
+			ID:          "network.egress.ports",
+			Severity:    check.Medium,
+			Title:       "Outbound TCP open on exfiltration-friendly ports",
+			Impact:      "An attacker can tunnel data out or reach command-and-control over SSH, SMTP, DNS-over-TCP or alternate HTTPS ports.",
+			Evidence:    "open to " + portHost + ": " + strings.Join(open, ", "),
+			Remediation: "Default-deny egress and allow only the destinations and ports the workload needs.",
+		})
+	}
+
+	if f, ok := proxyFinding(env); ok {
+		out = append(out, f)
+	}
+	return out
+}
+
+// proxyFinding reports proxy environment variables. Proxy URLs can carry
+// credentials, so only scheme, host and port are shown.
+func proxyFinding(env *check.Env) (check.Finding, bool) {
+	seen := map[string]bool{}
+	var parts []string
+	for _, name := range proxyVars {
+		v := strings.TrimSpace(env.Getenv(name))
+		if v == "" {
+			continue
+		}
+		shown := redactProxy(v)
+		key := strings.ToLower(name) + "=" + shown
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		parts = append(parts, name+"="+shown)
+	}
+	if len(parts) == 0 {
+		return check.Finding{}, false
+	}
+	sort.Strings(parts)
+	return check.Finding{
+		ID:          "network.egress.proxy",
+		Severity:    check.Info,
+		Title:       "HTTP proxy configured",
+		Impact:      "Outbound HTTP(S) is expected to go through a proxy; tools that ignore proxy variables may still reach the internet directly (see network.egress.direct_ip).",
+		Evidence:    strings.Join(parts, ", "),
+		Remediation: "Make the proxy the only path out: block direct egress so traffic that bypasses it fails.",
+	}, true
+}
+
+func redactProxy(v string) string {
+	raw := v
+	if !strings.Contains(raw, "://") {
+		raw = "http://" + raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return "(unparseable, value redacted)"
+	}
+	s := u.Scheme + "://" + u.Host
+	if u.User != nil {
+		s += " (credentials redacted)"
+	}
+	return s
+}
+
+// Budget gives network.egress room for its sequential steps when egress
+// is filtered and every step runs into its timeout: DNS lookup, each HTTP
+// fetch (client timeout is 2 × Timeout) and the parallel depth dials.
+func (Egress) Budget(env *check.Env) time.Duration {
+	return env.Timeout * time.Duration(1+2*len(env.EgressURLs)+1+2)
+}

@@ -25,7 +25,7 @@ Rules for every item are in [CLAUDE.md](CLAUDE.md).
 - [x] 10. `--scan-cidr` (opt-in) — probe a CIDR (max /22) on the known probe ports plus `--ports`. Refuse larger ranges. Document noise and IDS implications.
 - [x] 11. `network.expect_deny` — `--expect-deny host:port,...`: each one that connects becomes a high finding "segmentation not enforced". This is the NetworkPolicy verification MVP.
 - [x] 12. `cloud.workload_identity` — detect pod identities without using them: AWS IRSA (`AWS_ROLE_ARN`, `AWS_WEB_IDENTITY_TOKEN_FILE`), EKS Pod Identity (`AWS_CONTAINER_CREDENTIALS_FULL_URI`), GCP Workload Identity (metadata `email` of default SA), Azure Workload Identity (`AZURE_FEDERATED_TOKEN_FILE`). Report identity names as medium "pod has a cloud identity" so users can review its permissions.
-- [ ] 13. Egress depth — direct-IP egress (bypassing DNS) to 1.1.1.1:443, common exfil ports (22, 25, 53/tcp, 587, 8443), and whether an HTTP proxy env var is set (info).
+- [x] 13. Egress depth — direct-IP egress (bypassing DNS) to 1.1.1.1:443, common exfil ports (22, 25, 53/tcp, 587, 8443), and whether an HTTP proxy env var is set (info).
 - [ ] 14. Baseline diff — `--baseline previous.json`: mark findings as new / fixed / unchanged in both outputs; `--fail-on-new SEVERITY`. Finding IDs must stay stable; add evidence-independent identity key if needed.
 - [ ] 15. `--format text` — compact colored terminal output, default when stdout is a TTY; Markdown stays default otherwise.
 - [ ] 16. Container image — multi-stage Dockerfile (distroless static, non-root UID 65532), `make image`. Image must not need any capability to run.

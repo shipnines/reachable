@@ -65,6 +65,11 @@ type Env struct {
 	EgressURLs []string
 	// EgressDNSName is resolved to test outbound DNS.
 	EgressDNSName string
+	// EgressDirectIP is an ip:port dialled to test egress without DNS.
+	EgressDirectIP string
+	// EgressPortHost accepts TCP on every port; it is dialled on common
+	// exfiltration ports.
+	EgressPortHost string
 
 	IMDS IMDSEndpoints
 
@@ -113,17 +118,19 @@ func NewEnv(timeout time.Duration) *Env {
 
 	hostname, _ := os.Hostname()
 	return &Env{
-		Root:          "/",
-		Getenv:        os.Getenv,
-		Environ:       os.Environ,
-		HTTP:          &http.Client{Transport: base, Timeout: timeout * 2, CheckRedirect: noRedirect},
-		InsecureHTTP:  &http.Client{Transport: insecure, Timeout: timeout * 2, CheckRedirect: noRedirect},
-		Dial:          dialer.DialContext,
-		Resolver:      net.DefaultResolver,
-		Timeout:       timeout,
-		Concurrency:   DefaultConcurrency,
-		EgressURLs:    []string{"https://example.com/", "http://example.com/"},
-		EgressDNSName: "example.com",
+		Root:           "/",
+		Getenv:         os.Getenv,
+		Environ:        os.Environ,
+		HTTP:           &http.Client{Transport: base, Timeout: timeout * 2, CheckRedirect: noRedirect},
+		InsecureHTTP:   &http.Client{Transport: insecure, Timeout: timeout * 2, CheckRedirect: noRedirect},
+		Dial:           dialer.DialContext,
+		Resolver:       net.DefaultResolver,
+		Timeout:        timeout,
+		Concurrency:    DefaultConcurrency,
+		EgressURLs:     []string{"https://example.com/", "http://example.com/"},
+		EgressDNSName:  "example.com",
+		EgressDirectIP: "1.1.1.1:443",
+		EgressPortHost: "portquiz.net",
 		IMDS: IMDSEndpoints{
 			AWS:   "http://169.254.169.254",
 			GCP:   "http://metadata.google.internal",

@@ -55,5 +55,6 @@ func (Egress) Run(ctx context.Context, env *check.Env) ([]check.Finding, error) 
 			Remediation: "Default-deny egress (NetworkPolicy / security groups) and allow only the destinations the workload needs.",
 		})
 	}
+	out = append(out, egressDepth(ctx, env)...)
 	return out, nil
 }

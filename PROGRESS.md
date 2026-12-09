@@ -116,3 +116,13 @@ Newest entries at the bottom. One entry per iteration.
 - Skipped when no targets are given or with `--no-network`. Registered after `network.unauth_services`; README table and flags updated.
 - Tests: parsing, connected/filtered/unresolved mix with deterministic order and zero bytes written, all-blocked → no findings, skip reasons, CLI rejections.
 - 2026-12-09T22:17Z loop C: in progress — PLAN item 13
+
+## 2026-12-10 — loop C (egress depth)
+
+- `network.egress` now also tests, with TCP handshakes only (no data sent), in parallel:
+  - direct-IP egress to `1.1.1.1:443` → `network.egress.direct_ip` (medium);
+  - exfiltration-friendly ports 22, 25, 53/tcp, 587, 8443 on `portquiz.net` (accepts every port, so a handshake = port open outbound) → `network.egress.ports` (medium, lists open ports);
+  - proxy variables (`HTTP(S)_PROXY`, `ALL_PROXY`, lower-case too) → `network.egress.proxy` (info). Only scheme://host:port is shown; userinfo is replaced by "(credentials redacted)".
+- Targets live in `Env.EgressDirectIP` / `Env.EgressPortHost` (defaults in `NewEnv`; empty disables).
+- `network.egress` implements `check.Budgeter` so filtered egress (every step timing out) no longer starves later steps of the default 4 × timeout budget.
+- Tests: open/blocked/partially configured dial fakes, port-to-index alignment, proxy redaction, budget.

@@ -68,7 +68,7 @@ kubectl -n my-namespace logs job/reachable
 | `secrets.files` | readable credential files: ~/.aws/credentials, kubeconfig, docker config, SSH keys, .git-credentials, .netrc, .pgpass, .env, TLS keys, /run/secrets (paths only, contents never read) |
 | `cloud.metadata` | AWS IMDSv1/v2 and instance role, GCP and Azure metadata |
 | `cloud.workload_identity` | cloud identities the workload can assume: AWS IRSA / Pod Identity / ECS task role, GCP service account or key file, Azure Workload Identity |
-| `network.egress` | outbound HTTP(S) and external DNS |
+| `network.egress` | outbound HTTP(S), external DNS, TCP to a bare IP (1.1.1.1:443), exfiltration ports 22/25/53/587/8443 (via portquiz.net, handshake only), proxy env vars (credentials redacted) |
 | `network.unauth_services` | Redis, Memcached, Elasticsearch, etcd, kubelet, Prometheus, Kafka, ZooKeeper, RabbitMQ management, Consul, Docker API (2375), Grafana, Argo CD, Jenkins, Kibana, Kubernetes Dashboard, Vault, PostgreSQL (trust auth), MongoDB answering without auth; MySQL reachability |
 | `network.expect_deny` | segmentation check: each `--expect-deny host:port` that accepts a TCP connection is a high finding (NetworkPolicy verification) |
 
