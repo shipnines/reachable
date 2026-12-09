@@ -40,3 +40,11 @@ Newest entries at the bottom. One entry per iteration.
 - Fix: `host.privileges` no longer reports capability/privileged findings outside containers (root on a host has all capabilities by design). Found by a smoke run on a Firecracker VM.
 - Next: PLAN item 3 if not already taken, then 5.
 - 2026-12-09T22:05Z session (interactive): in progress — PLAN item 5
+
+## 2026-12-10 — loop C (`secrets.files`)
+
+- New check `secrets.files`: finds credential files this process can open, without reading them. Homes: `$HOME`, `/root`, `/home/*` (capped at 32) → `.aws/credentials`, `.kube/config`, `.docker/config.json`, `.ssh/id_*` (not `.pub`), `.git-credentials`, `.netrc`, `.pgpass`. Also `.env` in `$PWD` and `/app`, `*.pem`/`*.key` under `/etc/ssl/private`, every file under `/run/secrets` and `/var/run/secrets` except the SA token dir.
+- Readability = non-empty regular file that `os.Open` succeeds on; closed immediately, never read. Walk depth capped at 4, 2000 entries; symlinked dirs not followed, Kubernetes `..data` entries skipped, `/var/run` → `/run` duplicates collapsed via `EvalSymlinks`. Evidence lists at most 15 paths per finding.
+- Finding IDs: `secrets.files.{aws_credentials,kubeconfig,ssh_private_key,git_credentials,netrc,pgpass,tls_private_key}` (high), `.{docker_config,dotenv,mounted_secrets}` (medium).
+- Tests: temp-dir root with all file kinds and decoys, no content/temp-root in evidence, unreadable files (non-root), symlink dedup and no dir-follow, depth and entry caps.
+- Next: first unclaimed item (5 is claimed by the interactive session).

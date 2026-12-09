@@ -16,6 +16,7 @@ func All() []check.Check {
 		HostMounts{},
 		ServiceAccountToken{},
 		EnvSecrets{},
+		FileSecrets{},
 		RBAC{},
 		APIAnonymous{},
 		CloudMetadata{},

@@ -65,6 +65,7 @@ kubectl -n my-namespace logs job/reachable
 | `k8s.rbac` | dangerous ServiceAccount permissions via SelfSubjectRulesReview (secrets read, pod create/exec/attach, nodes/proxy, wildcards, impersonate/escalate/bind, rolebinding create) |
 | `k8s.api_anonymous` | API server answering anonymous requests for secrets, pods or namespaces |
 | `secrets.env` | credentials in environment variables (AWS keys, tokens, connection strings) |
+| `secrets.files` | readable credential files: ~/.aws/credentials, kubeconfig, docker config, SSH keys, .git-credentials, .netrc, .pgpass, .env, TLS keys, /run/secrets (paths only, contents never read) |
 | `cloud.metadata` | AWS IMDSv1/v2 and instance role, GCP and Azure metadata |
 | `network.egress` | outbound HTTP(S) and external DNS |
 | `network.unauth_services` | Redis, Memcached, Elasticsearch, etcd, kubelet, Prometheus answering without auth |

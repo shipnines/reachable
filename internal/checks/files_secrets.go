@@ -1,0 +1,291 @@
+package checks
+
+import (
+	"context"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/rsk0-app/reachable/internal/check"
+)
+
+// FileSecrets looks for credential files that this process can read.
+// It opens candidates read-only to test access and never reads their
+// content; only paths end up in findings.
+type FileSecrets struct{}
+
+func (FileSecrets) ID() string       { return "secrets.files" }
+func (FileSecrets) Title() string    { return "Readable credential files" }
+func (FileSecrets) Category() string { return "secrets" }
+
+// Walk limits keep the check fast and bounded on large mounts.
+const (
+	fileSecretsMaxDepth   = 4
+	fileSecretsMaxEntries = 2000
+	fileSecretsMaxHomes   = 32
+	fileSecretsShowPaths  = 15
+)
+
+// saTokenDir is the Kubernetes ServiceAccount mount, reported by k8s.sa_token.
+const saTokenDir = "/var/run/secrets/kubernetes.io/serviceaccount"
+
+type fileKind struct {
+	id          string
+	severity    check.Severity
+	title       string
+	impact      string
+	remediation string
+}
+
+var (
+	kindAWS = fileKind{"aws_credentials", check.High, "AWS credentials file readable",
+		"Static AWS access keys can be used from anywhere until they are rotated.",
+		"Use an instance/pod role (IRSA, Pod Identity) instead of static keys; never bake ~/.aws/credentials into images."}
+	kindKubeconfig = fileKind{"kubeconfig", check.High, "kubeconfig readable",
+		"A kubeconfig usually carries cluster credentials (token, client certificate or exec plugin) for a user other than this pod.",
+		"Remove kubeconfig files from workloads; use the pod's own ServiceAccount with minimal RBAC."}
+	kindDocker = fileKind{"docker_config", check.Medium, "Docker client config readable",
+		"docker config.json often stores registry credentials that allow pulling or pushing images.",
+		"Use imagePullSecrets on the node/ServiceAccount instead of a docker config inside the container."}
+	kindSSH = fileKind{"ssh_private_key", check.High, "SSH private key readable",
+		"An SSH private key may open other hosts or git remotes.",
+		"Do not ship SSH keys in images or volumes; use deploy keys mounted only where needed, or short-lived certificates."}
+	kindGit = fileKind{"git_credentials", check.High, "git credential store readable",
+		".git-credentials stores git hosting tokens in plain text.",
+		"Remove the credential store; use a credential helper with short-lived tokens."}
+	kindNetrc = fileKind{"netrc", check.High, ".netrc readable",
+		".netrc stores plain-text logins for HTTP/FTP hosts.",
+		"Remove .netrc from the workload; inject credentials at runtime from a secret manager."}
+	kindPgpass = fileKind{"pgpass", check.High, ".pgpass readable",
+		".pgpass stores PostgreSQL passwords in plain text.",
+		"Remove .pgpass; use a secret manager or IAM database authentication."}
+	kindDotenv = fileKind{"dotenv", check.Medium, ".env file readable",
+		".env files commonly hold database passwords and API keys for the application.",
+		"Do not ship .env files in images; inject configuration from Secrets at runtime and keep secrets out of the image."}
+	kindTLSKey = fileKind{"tls_private_key", check.High, "TLS private key readable",
+		"A TLS private key lets an attacker impersonate the service or decrypt captured traffic.",
+		"Restrict key files to the owning user (0600) and run the workload as a different, unprivileged user where possible."}
+	kindMounted = fileKind{"mounted_secrets", check.Medium, "Mounted secret files readable",
+		"Secrets mounted into the container are readable by any code running as this user.",
+		"Mount only the secrets this workload needs, with defaultMode 0400 and a non-root user; prefer short-lived credentials."}
+)
+
+type fileHit struct {
+	kind fileKind
+	path string
+}
+
+func (FileSecrets) Run(ctx context.Context, env *check.Env) ([]check.Finding, error) {
+	s := &fileScan{env: env, seen: map[string]bool{}}
+
+	for _, home := range homeDirs(env) {
+		if ctx.Err() != nil {
+			break
+		}
+		s.try(kindAWS, path.Join(home, ".aws/credentials"))
+		s.try(kindKubeconfig, path.Join(home, ".kube/config"))
+		s.try(kindDocker, path.Join(home, ".docker/config.json"))
+		s.try(kindGit, path.Join(home, ".git-credentials"))
+		s.try(kindNetrc, path.Join(home, ".netrc"))
+		s.try(kindPgpass, path.Join(home, ".pgpass"))
+		s.walk(ctx, path.Join(home, ".ssh"), 1, func(rel string) (fileKind, bool) {
+			base := path.Base(rel)
+			if strings.HasPrefix(base, "id_") && !strings.HasSuffix(base, ".pub") {
+				return kindSSH, true
+			}
+			return fileKind{}, false
+		})
+	}
+
+	dotenvDirs := []string{"/app"}
+	if wd := workDir(env); wd != "" {
+		dotenvDirs = append([]string{wd}, dotenvDirs...)
+	}
+	for _, d := range dotenvDirs {
+		s.try(kindDotenv, path.Join(d, ".env"))
+	}
+
+	s.walk(ctx, "/etc/ssl/private", fileSecretsMaxDepth, func(rel string) (fileKind, bool) {
+		if strings.HasSuffix(rel, ".pem") || strings.HasSuffix(rel, ".key") {
+			return kindTLSKey, true
+		}
+		return fileKind{}, false
+	})
+	for _, d := range []string{"/run/secrets", "/var/run/secrets"} {
+		s.walk(ctx, d, fileSecretsMaxDepth, func(string) (fileKind, bool) { return kindMounted, true })
+	}
+
+	return s.findings(), nil
+}
+
+type fileScan struct {
+	env       *check.Env
+	seen      map[string]bool // resolved host paths already reported
+	hits      []fileHit
+	entries   int
+	truncated bool
+}
+
+// readable reports whether p (an in-system absolute path) is a non-empty
+// regular file this process can open for reading. Content is never read.
+func (s *fileScan) readable(p string) bool {
+	full := s.env.Path(p)
+	st, err := os.Stat(full)
+	if err != nil || !st.Mode().IsRegular() || st.Size() == 0 {
+		return false
+	}
+	f, err := os.Open(full)
+	if err != nil {
+		return false
+	}
+	_ = f.Close()
+	return true
+}
+
+func (s *fileScan) try(k fileKind, p string) {
+	if !s.readable(p) {
+		return
+	}
+	key := s.env.Path(p)
+	if real, err := filepath.EvalSymlinks(key); err == nil {
+		key = real
+	}
+	if s.seen[key] {
+		return
+	}
+	s.seen[key] = true
+	s.hits = append(s.hits, fileHit{kind: k, path: p})
+}
+
+// walk visits files under dir (in-system path) up to maxDepth levels deep
+// and reports the ones classify accepts. It does not descend into symlinked
+// directories, skips Kubernetes "..data" bookkeeping entries and the
+// ServiceAccount token directory, and stops after fileSecretsMaxEntries.
+func (s *fileScan) walk(ctx context.Context, dir string, maxDepth int, classify func(rel string) (fileKind, bool)) {
+	root := s.env.Path(dir)
+	if st, err := os.Stat(root); err != nil || !st.IsDir() {
+		return
+	}
+	_ = filepath.WalkDir(root, func(full string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if d != nil && d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if ctx.Err() != nil {
+			return fs.SkipAll
+		}
+		if s.entries >= fileSecretsMaxEntries {
+			s.truncated = true
+			return fs.SkipAll
+		}
+		s.entries++
+		rel, rerr := filepath.Rel(root, full)
+		if rerr != nil {
+			return nil
+		}
+		rel = filepath.ToSlash(rel)
+		inSystem := path.Join(dir, rel)
+		if rel != "." && strings.HasPrefix(path.Base(rel), "..") {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() {
+			if inSystem == saTokenDir || (rel != "." && strings.Count(rel, "/")+1 >= maxDepth) {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if k, ok := classify(rel); ok {
+			s.try(k, inSystem)
+		}
+		return nil
+	})
+}
+
+func (s *fileScan) findings() []check.Finding {
+	byKind := map[string][]string{}
+	kinds := map[string]fileKind{}
+	for _, h := range s.hits {
+		byKind[h.kind.id] = append(byKind[h.kind.id], h.path)
+		kinds[h.kind.id] = h.kind
+	}
+	ids := make([]string, 0, len(byKind))
+	for id := range byKind {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+
+	var out []check.Finding
+	for _, id := range ids {
+		k := kinds[id]
+		paths := byKind[id]
+		sort.Strings(paths)
+		shown := paths
+		extra := ""
+		if len(shown) > fileSecretsShowPaths {
+			extra = fmt.Sprintf(" (+%d more)", len(shown)-fileSecretsShowPaths)
+			shown = shown[:fileSecretsShowPaths]
+		}
+		ev := "readable: " + strings.Join(shown, ", ") + extra + " (contents not read)"
+		if s.truncated {
+			ev += fmt.Sprintf("; walk stopped after %d entries", fileSecretsMaxEntries)
+		}
+		out = append(out, check.Finding{
+			ID:          "secrets.files." + k.id,
+			Severity:    k.severity,
+			Title:       k.title,
+			Impact:      k.impact,
+			Evidence:    ev,
+			Remediation: k.remediation,
+		})
+	}
+	return out
+}
+
+// homeDirs returns candidate home directories as in-system paths: $HOME,
+// /root and every directory under /home (capped).
+func homeDirs(env *check.Env) []string {
+	seen := map[string]bool{}
+	var out []string
+	add := func(p string) {
+		p = path.Clean(p)
+		if p == "" || p == "." || p == "/" || seen[p] || len(out) >= fileSecretsMaxHomes {
+			return
+		}
+		seen[p] = true
+		out = append(out, p)
+	}
+	if h := env.Getenv("HOME"); strings.HasPrefix(h, "/") {
+		add(h)
+	}
+	add("/root")
+	if entries, err := os.ReadDir(env.Path("/home")); err == nil {
+		for _, e := range entries {
+			if e.IsDir() {
+				add(path.Join("/home", e.Name()))
+			}
+		}
+	}
+	return out
+}
+
+// workDir returns the current working directory as an in-system path.
+func workDir(env *check.Env) string {
+	if wd := env.Getenv("PWD"); strings.HasPrefix(wd, "/") {
+		return path.Clean(wd)
+	}
+	if env.Root == "" || env.Root == "/" {
+		if wd, err := os.Getwd(); err == nil {
+			return wd
+		}
+	}
+	return ""
+}
