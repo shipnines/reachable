@@ -178,7 +178,12 @@ type rbacRule struct {
 	verbs       []string
 	group       string
 	resources   []string
+	// groupResources, when set, replaces group/resources: each entry is
+	// matched with its own API group.
+	groupResources []groupResource
 }
+
+type groupResource struct{ group, resource string }
 
 const rbacGroup = "rbac.authorization.k8s.io"
 
@@ -195,6 +200,17 @@ var dangerousRBAC = []rbacRule{
 		impact:      "Creating a pod lets an attacker mount any secret or ServiceAccount in the namespace and, without Pod Security admission, run a privileged pod that takes over the node.",
 		remediation: "Remove create on pods (and on workload controllers) from this ServiceAccount; enforce the restricted Pod Security Standard.",
 		verbs:       []string{"create"}, group: "", resources: []string{"pods"},
+	},
+	{
+		id: "workloads_create", sev: check.Critical,
+		title:       "ServiceAccount can create or modify workload controllers",
+		impact:      "Creating or patching a Deployment, DaemonSet, StatefulSet, ReplicaSet, Job or CronJob makes the controller create pods from an attacker-chosen template: the same as creating pods, including privileged pods and any ServiceAccount or Secret in the namespace.",
+		remediation: "Remove create/update/patch on workload controllers from this ServiceAccount (leave deployment to CI/GitOps identities outside the workload); enforce the restricted Pod Security Standard.",
+		verbs:       []string{"create", "update", "patch"},
+		groupResources: []groupResource{
+			{"apps", "deployments"}, {"apps", "daemonsets"}, {"apps", "statefulsets"}, {"apps", "replicasets"},
+			{"batch", "jobs"}, {"batch", "cronjobs"}, {"", "replicationcontrollers"},
+		},
 	},
 	{
 		id: "pods_exec", sev: check.Critical,
@@ -321,6 +337,14 @@ func (d rbacRule) matches(rule ResourceRule) bool {
 		return contains(rule.Verbs, "*") || contains(rule.Resources, "*")
 	}
 	if !anyVerb(rule.Verbs, d.verbs) {
+		return false
+	}
+	if len(d.groupResources) > 0 {
+		for _, gr := range d.groupResources {
+			if (contains(rule.APIGroups, "*") || contains(rule.APIGroups, gr.group)) && resourceMatches(rule.Resources, gr.resource) {
+				return true
+			}
+		}
 		return false
 	}
 	if d.group != "*any*" && !contains(rule.APIGroups, "*") && !contains(rule.APIGroups, d.group) {

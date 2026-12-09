@@ -148,11 +148,50 @@ func TestRBACWildcardAndSubresourcePatterns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"k8s.rbac.wildcard", "k8s.rbac.secrets_read", "k8s.rbac.pods_exec", "k8s.rbac.pods_attach", "k8s.rbac.nodes_proxy", "k8s.rbac.bind"} {
+	for _, id := range []string{"k8s.rbac.wildcard", "k8s.rbac.secrets_read", "k8s.rbac.pods_exec", "k8s.rbac.pods_attach", "k8s.rbac.nodes_proxy", "k8s.rbac.bind", "k8s.rbac.workloads_create"} {
 		if !hasFinding(fs, id) {
 			t.Errorf("cluster-admin style rule: missing %s", id)
 		}
 	}
+}
+
+// Creating or patching a workload controller is pod creation by proxy; the
+// API group must match per resource (deployments are apps, jobs are batch).
+func TestRBACWorkloadControllers(t *testing.T) {
+	cases := []struct {
+		name string
+		rule string
+		want bool
+	}{
+		{"create deployments", `{"verbs":["create"],"apiGroups":["apps"],"resources":["deployments"]}`, true},
+		{"patch daemonsets", `{"verbs":["patch"],"apiGroups":["apps"],"resources":["daemonsets"]}`, true},
+		{"create cronjobs", `{"verbs":["create"],"apiGroups":["batch"],"resources":["cronjobs"]}`, true},
+		{"update rc core", `{"verbs":["update"],"apiGroups":[""],"resources":["replicationcontrollers"]}`, true},
+		{"any group jobs", `{"verbs":["create"],"apiGroups":["*"],"resources":["jobs"]}`, true},
+		{"wrong group", `{"verbs":["create"],"apiGroups":["batch"],"resources":["deployments"]}`, false},
+		{"read only", `{"verbs":["get","list","watch"],"apiGroups":["apps"],"resources":["deployments"]}`, false},
+		{"scale subresource", `{"verbs":["patch"],"apiGroups":["apps"],"resources":["deployments/scale"]}`, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := analyzeRules(&RulesReview{Namespace: "app", ResourceRules: mustRules(t, tc.rule)})
+			if got := hasFinding(fs, "k8s.rbac.workloads_create"); got != tc.want {
+				t.Fatalf("workloads_create = %v, want %v (%v)", got, tc.want, findingIDs(fs))
+			}
+			if tc.want && hasFinding(fs, "k8s.rbac.pods_create") {
+				t.Error("controller rule must not be reported as pods_create")
+			}
+		})
+	}
+}
+
+func mustRules(t *testing.T, rules ...string) []ResourceRule {
+	t.Helper()
+	var out []ResourceRule
+	if err := json.Unmarshal([]byte("["+strings.Join(rules, ",")+"]"), &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
 
 func TestResourceMatches(t *testing.T) {

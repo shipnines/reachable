@@ -62,6 +62,13 @@ func TestAttackPathsChains(t *testing.T) {
 	}
 }
 
+func TestAttackPathWorkloadControllers(t *testing.T) {
+	got := pathIDs(AttackPaths(fs("k8s.sa_token.mounted", "k8s.rbac.workloads_create")))
+	if strings.Join(got, ",") != "pod_create_node_takeover" {
+		t.Fatalf("got %v, want pod_create_node_takeover", got)
+	}
+}
+
 func TestAttackPathsNeedEveryStep(t *testing.T) {
 	// Cloud credentials without egress, pods create without a token: nothing.
 	if got := AttackPaths(fs("cloud.metadata.aws_role", "k8s.rbac.pods_create")); len(got) != 0 {
