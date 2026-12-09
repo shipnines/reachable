@@ -151,3 +151,4 @@ Newest entries at the bottom. One entry per iteration.
 - CI: new `image` job builds the image and runs the same no-capabilities smoke test.
 - `TestDockerfileRequirements` guards multi-stage, distroless nonroot, UID 65532, static build, no setcap/setuid, no RUN in the final stage.
 - Not verified locally: this sandbox has no Docker daemon; the CI image job is the first real build. arm64 cross-compile checked with `go build`.
+- 2026-12-09T22:23Z loop C: in progress — PLAN item 17
