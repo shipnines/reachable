@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/rsk0-app/reachable/internal/check"
 )
@@ -48,6 +49,12 @@ var anonProbes = []anonProbe{
 const anonListQuery = "?limit=1&fieldSelector=metadata.name%3Dreachable-probe-no-such-object"
 
 const anonRemediation = "Remove RoleBindings/ClusterRoleBindings that grant permissions to system:anonymous or system:unauthenticated, and consider --anonymous-auth=false on the API server."
+
+// Budget covers /version plus every list probe timing out after connecting
+// (2 × Timeout each, the HTTP client limit).
+func (APIAnonymous) Budget(env *check.Env) time.Duration {
+	return env.Timeout * time.Duration(2*(1+len(anonProbes))+1)
+}
 
 func (APIAnonymous) Run(ctx context.Context, env *check.Env) ([]check.Finding, error) {
 	if env.NoNetwork {

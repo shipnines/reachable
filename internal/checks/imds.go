@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/rsk0-app/reachable/internal/check"
 )
@@ -19,6 +20,18 @@ type CloudMetadata struct{}
 func (CloudMetadata) ID() string       { return "cloud.metadata" }
 func (CloudMetadata) Title() string    { return "Cloud instance metadata service" }
 func (CloudMetadata) Category() string { return "cloud" }
+
+// imdsRequests is the most metadata requests one run makes in sequence:
+// AWS IMDSv1 listing, IMDSv2 token, role listing, then GCP and Azure.
+const imdsRequests = 5
+
+// Budget covers every request timing out after connecting (2 × Timeout
+// each, the HTTP client limit). The default 4 × Timeout was used up by a
+// blackholed 169.254.169.254 — the hardened setup — before Azure was asked,
+// and the run then looked complete.
+func (CloudMetadata) Budget(env *check.Env) time.Duration {
+	return env.Timeout * (2*imdsRequests + 1)
+}
 
 func (CloudMetadata) Run(ctx context.Context, env *check.Env) ([]check.Finding, error) {
 	if env.NoNetwork {

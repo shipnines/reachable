@@ -247,6 +247,19 @@ func runOne(ctx context.Context, env *Env, c Check) (res Result) {
 			res.Note += " (partial results)"
 		}
 		res.Findings = findings
+	case cctx.Err() != nil && !errors.As(err, &skip):
+		// The check's own budget ran out. Its probes failed with timeouts
+		// rather than "unreachable", so an empty result is not a clean one
+		// (and must not turn baseline findings into "fixed").
+		res.Status = StatusError
+		res.Note = fmt.Sprintf("did not finish within its %s budget", budget)
+		if len(findings) > 0 {
+			res.Note += " (partial results)"
+		}
+		if err != nil {
+			res.Note += ": " + err.Error()
+		}
+		res.Findings = findings
 	case errors.As(err, &skip):
 		res.Status = StatusSkipped
 		res.Note = skip.Reason

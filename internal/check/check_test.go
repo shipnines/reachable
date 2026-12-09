@@ -186,3 +186,27 @@ func TestRunInterrupted(t *testing.T) {
 		t.Errorf("never: %+v started=%v", res[1], started)
 	}
 }
+
+// A check that honours its context and returns nothing once its own budget
+// is spent did not finish: it must not be reported as ok (clean), or a
+// baseline diff would mark its earlier findings as fixed.
+func TestRunPerCheckBudgetIsNotClean(t *testing.T) {
+	env := &Env{Timeout: 5 * time.Millisecond} // per-check budget 20ms
+	res := Run(context.Background(), env, []Check{
+		ctxCheck{"empty", func(ctx context.Context) ([]Finding, error) { <-ctx.Done(); return nil, nil }},
+		ctxCheck{"partial", func(ctx context.Context) ([]Finding, error) {
+			<-ctx.Done()
+			return []Finding{{ID: "partial.x"}}, nil
+		}},
+		ctxCheck{"skip", func(ctx context.Context) ([]Finding, error) { <-ctx.Done(); return nil, Skip("n/a") }},
+	})
+	if res[0].Status != StatusError || !strings.Contains(res[0].Note, "did not finish within its 20ms budget") {
+		t.Errorf("empty: %+v", res[0])
+	}
+	if res[1].Status != StatusError || !strings.HasSuffix(res[1].Note, "(partial results)") || len(res[1].Findings) != 1 || res[1].Findings[0].Key == "" {
+		t.Errorf("partial: %+v", res[1])
+	}
+	if res[2].Status != StatusSkipped {
+		t.Errorf("skip: %+v", res[2])
+	}
+}
