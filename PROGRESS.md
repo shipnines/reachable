@@ -98,3 +98,4 @@ Newest entries at the bottom. One entry per iteration.
 - `network.unauth_services` merges API targets after flag/env/gateway targets (dedup by address). README explains target sources.
 - Tests: fake TLS API (cluster-wide list, 403 → namespace fallback, no permission → only the review is sent, no CA → zero requests, cap + 500 error note), end-to-end probe of an API-discovered Redis, `rulesAllow` semantics.
 - Known limit: the per-check budget (4 × `--timeout`) can cut probing of many API targets short; PLAN item 21 (global run budget) is the place to rework it.
+- 2026-12-09T22:14Z loop C: in progress — PLAN item 10
