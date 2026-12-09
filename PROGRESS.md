@@ -134,3 +134,4 @@ Newest entries at the bottom. One entry per iteration.
 - `report.ApplyBaseline`: matches by key (repeats paired one-to-one via occurrence numbering), marks `new` / `unchanged`, lists vanished findings under `fixed`; baseline findings of checks that were skipped / errored / not selected count as `not_rechecked` instead of fixed. JSON gets `baseline` summary + `fixed`; Markdown gets a "Changes since baseline" section and NEW tags.
 - CLI: `--baseline FILE` (must be a reachable JSON report; bad file → exit 64) and `--fail-on-new SEVERITY` (requires `--baseline`).
 - Tests: evidence change stays unchanged, new/fixed/not-rechecked counts, duplicate keys, foreign JSON rejected, no diff fields without baseline, CLI flow, runner fills keys.
+- 2026-12-09T22:20Z loop C: in progress — PLAN item 15
