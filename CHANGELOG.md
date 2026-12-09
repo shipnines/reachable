@@ -10,6 +10,10 @@ public interface.
 ### Added
 
 - `host.sandbox`: no seccomp filter, unconfined or complain-mode AppArmor, unconfined SELinux type (spc_t, unconfined_t, …), privilege escalation left enabled for non-root processes.
+- `host.cgroup_escape` — cgroup v1 hierarchy mounted read-write with a
+  writable `release_agent` or `notify_on_release` (release_agent escape
+  preconditions, CVE-2022-0492). Containers only; checked with access(2),
+  never written.
 
 ## [0.1.0] — not yet tagged
 

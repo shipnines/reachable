@@ -324,3 +324,9 @@ Newest entries at the bottom. One entry per iteration.
 
 - Added the v0.2 backlog to PLAN.md (items 26–40): sandboxing, cgroup escape, kernel CVEs, AI/ML infra probes (Ollama, vLLM, Jupyter, Ray, MLflow), storage/analytics, proxy/mesh admin endpoints, CI/CD and registries, `serve` mode with Prometheus metrics, `--fix` snippets, `merge` + reachability matrix, `explain`, demo lab, webhook notifications, fuzzing, v0.2 release prep.
 - New check `host.sandbox` (containers only): `Seccomp: 0` → medium `no_seccomp`; AppArmor `unconfined` / complain mode → medium; SELinux `spc_t`, `unconfined_t`, `kernel_t`, … → medium; `NoNewPrivs: 0` for a non-root process → low `privilege_escalation` (deviation from the plan text: for root it adds nothing, the process is already root). Catalog, docs/checks.md, README, CHANGELOG updated.
+
+## 2026-12-10 — loop B (PLAN item 27: host.cgroup_escape)
+
+- New check `host.cgroup_escape` (containers only): cgroup v1 hierarchies mounted read-write (per-mount and superblock options from mountinfo) whose `release_agent` → `host.cgroup_escape.release_agent` (high) or, failing that, `notify_on_release` → `host.cgroup_escape.notify_on_release` (high) this process may write. Writability comes from access(2) W_OK (also EROFS for read-only mounts); nothing is opened for writing. cgroup v2 and read-only mounts stay quiet; evidence lists mount points with their controllers.
+- `MountInfo` now keeps the superblock options (`SuperOptions`). `release_agent` joins the `container_escape_node_secrets` attack path (`notify_on_release` alone does not). Catalog, docs/checks.md, README, CHANGELOG (Unreleased) updated.
+- Tests: `TestCgroupEscapeReleaseAgent`, `TestCgroupEscapeQuiet` (v1 ro, v2), `TestCgroupEscapeSkipsOutsideContainers`, `TestParseMountInfoSuperOptions`, `TestAccessWritable`, `TestAttackPathCgroupReleaseAgent`. Item 27 `[x]`.

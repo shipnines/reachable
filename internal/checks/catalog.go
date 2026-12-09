@@ -63,6 +63,15 @@ var docs = map[string]Doc{
 		Fix: "Set `seccompProfile.type: RuntimeDefault`, keep the runtime's default AppArmor/SELinux confinement and set " +
 			"`allowPrivilegeEscalation: false`. Pod Security Admission `restricted` enforces all three.",
 	},
+	"host.cgroup_escape": {
+		Min: check.High, Max: check.High,
+		Does: "Containers only. Looks for cgroup v1 hierarchies mounted read-write (in /proc/self/mountinfo) whose `release_agent` or " +
+			"`notify_on_release` file this process may write — the preconditions of the release_agent escape (CVE-2022-0492). " +
+			"Writability is asked of the kernel with access(2); nothing is opened for writing. cgroup v2 and read-only mounts are not reported.",
+		Findings: []string{"host.cgroup_escape.release_agent", "host.cgroup_escape.notify_on_release"},
+		Fix: "Keep cgroups mounted read-only in containers (the runtime default): drop `privileged: true` and CAP_SYS_ADMIN, keep the " +
+			"RuntimeDefault seccomp and AppArmor profiles, patch the kernel for CVE-2022-0492, or move nodes to cgroup v2.",
+	},
 	"k8s.sa_token": {
 		Min: check.Medium, Max: check.Medium,
 		Does: "Checks whether a Kubernetes ServiceAccount token is mounted (/var/run/secrets/kubernetes.io/serviceaccount/token). " +

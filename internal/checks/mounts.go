@@ -26,6 +26,9 @@ type MountInfo struct {
 	Options    []string
 	FSType     string
 	Source     string
+	// SuperOptions are the filesystem's own options (after " - "), e.g.
+	// "rw,memory" for a cgroup v1 hierarchy.
+	SuperOptions []string
 }
 
 // ReadOnly reports whether the mount is read-only.
@@ -142,13 +145,17 @@ func parseMountInfoLine(line string) (MountInfo, bool) {
 	if len(a) < 6 || len(b) < 2 {
 		return MountInfo{}, false
 	}
-	return MountInfo{
+	m := MountInfo{
 		Root:       unescapeMount(a[3]),
 		MountPoint: unescapeMount(a[4]),
 		Options:    strings.Split(a[5], ","),
 		FSType:     b[0],
 		Source:     b[1],
-	}, true
+	}
+	if len(b) >= 3 {
+		m.SuperOptions = strings.Split(b[2], ",")
+	}
+	return m, true
 }
 
 // unescapeMount decodes the octal escapes the kernel uses for spaces etc.

@@ -209,3 +209,13 @@ func TestAttackPathNewRBACFindings(t *testing.T) {
 		t.Fatalf("admission webhooks: got %v, want token_to_cluster_admin", got)
 	}
 }
+
+func TestAttackPathCgroupReleaseAgent(t *testing.T) {
+	got := pathIDs(AttackPaths(fs("host.cgroup_escape.release_agent")))
+	if strings.Join(got, ",") != "container_escape_node_secrets" {
+		t.Fatalf("got %v, want container_escape_node_secrets", got)
+	}
+	if got := AttackPaths(fs("host.cgroup_escape.notify_on_release")); len(got) != 0 {
+		t.Fatalf("notify_on_release alone is not an escape: %v", pathIDs(got))
+	}
+}

@@ -10,6 +10,7 @@ Every check is read-only: it never writes to the system, never guesses credentia
 | [`host.runtime_socket`](#hostruntime_socket) | host | critical | Container runtime socket |
 | [`host.mounts`](#hostmounts) | host | high – critical | Host mounts and namespaces |
 | [`host.sandbox`](#hostsandbox) | host | low – medium | Kernel sandboxing (seccomp, AppArmor/SELinux) |
+| [`host.cgroup_escape`](#hostcgroup_escape) | host | high | cgroup v1 release_agent escape |
 | [`k8s.sa_token`](#k8ssa_token) | kubernetes | medium | Mounted ServiceAccount token |
 | [`secrets.env`](#secretsenv) | secrets | medium – high | Credentials in environment variables |
 | [`secrets.files`](#secretsfiles) | secrets | medium – high | Readable credential files |
@@ -60,6 +61,16 @@ Every check is read-only: it never writes to the system, never guesses credentia
 **Findings:** `host.sandbox.no_seccomp`, `host.sandbox.apparmor_unconfined`, `host.sandbox.selinux_unconfined`, `host.sandbox.privilege_escalation`
 
 **How to fix.** Set `seccompProfile.type: RuntimeDefault`, keep the runtime's default AppArmor/SELinux confinement and set `allowPrivilegeEscalation: false`. Pod Security Admission `restricted` enforces all three.
+
+## host.cgroup_escape
+
+**cgroup v1 release_agent escape** · category `host` · severity high
+
+**What it does.** Containers only. Looks for cgroup v1 hierarchies mounted read-write (in /proc/self/mountinfo) whose `release_agent` or `notify_on_release` file this process may write — the preconditions of the release_agent escape (CVE-2022-0492). Writability is asked of the kernel with access(2); nothing is opened for writing. cgroup v2 and read-only mounts are not reported.
+
+**Findings:** `host.cgroup_escape.release_agent`, `host.cgroup_escape.notify_on_release`
+
+**How to fix.** Keep cgroups mounted read-only in containers (the runtime default): drop `privileged: true` and CAP_SYS_ADMIN, keep the RuntimeDefault seccomp and AppArmor profiles, patch the kernel for CVE-2022-0492, or move nodes to cgroup v2.
 
 ## k8s.sa_token
 

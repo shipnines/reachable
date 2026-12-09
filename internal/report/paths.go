@@ -46,6 +46,7 @@ var (
 		"host.privileges.privileged",
 		"host.runtime_socket.",
 		"host.mounts.hostpath_root",
+		"host.cgroup_escape.release_agent",
 		"network.unauth_services.docker_api",
 	}
 	// Host paths that hand over the node's credentials without a full
