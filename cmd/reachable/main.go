@@ -69,6 +69,7 @@ func scan(args []string, stdout, stderr io.Writer) int {
 	targets := fs.String("targets", "", "extra host:port targets to probe, comma-separated")
 	only := fs.String("only", "", "run only these checks (IDs or prefixes, comma-separated)")
 	skip := fs.String("skip", "", "skip these checks (IDs or prefixes, comma-separated)")
+	expectDeny := fs.String("expect-deny", "", "host:port targets that must be unreachable; each that connects is a high finding, comma-separated")
 	scanCIDR := fs.String("scan-cidr", "", "opt-in: probe every host in these CIDRs (each at most /22) on known service ports, comma-separated")
 	ports := fs.String("ports", "", "extra TCP ports to probe on --scan-cidr hosts, comma-separated")
 	concurrency := fs.Int("concurrency", check.DefaultConcurrency, "maximum parallel network probes (1-256)")
@@ -85,6 +86,13 @@ func scan(args []string, stdout, stderr io.Writer) int {
 			return 64
 		}
 		threshold = s
+	}
+	denies := splitList(*expectDeny)
+	for _, d := range denies {
+		if _, err := checks.ParseExpectDeny(d); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 64
+		}
 	}
 	cidrs := splitList(*scanCIDR)
 	for _, c := range cidrs {
@@ -121,6 +129,7 @@ func scan(args []string, stdout, stderr io.Writer) int {
 	env.NoNetwork = *noNetwork
 	env.Concurrency = *concurrency
 	env.ScanCIDRs = cidrs
+	env.ExpectDeny = denies
 	env.ScanPorts = scanPorts
 	env.Targets = splitList(*targets)
 	checks.DetectContext(env)

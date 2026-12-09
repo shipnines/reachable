@@ -108,3 +108,10 @@ Newest entries at the bottom. One entry per iteration.
 - README: flags and a "Scanning a range" section on connection counts, IDS/flow-log detection and time budget.
 - Tests: CIDR/port parsing limits, host expansion (/32, /31, /22, IPv6), target order and sources, budget, end-to-end scan finding a fake Redis, runner honours `Budgeter`, CLI rejections.
 - 2026-12-09T22:15Z loop C: in progress — PLAN item 11
+
+## 2026-12-10 — loop C (`network.expect_deny`)
+
+- New check `network.expect_deny` with `--expect-deny host:port[,…]` (validated in the CLI, exit 64 on bad input). Each target gets one TCP handshake (no bytes sent), in parallel via `check.ForEach`, bounded by `--timeout`.
+- Connected → `network.expect_deny.connected` (high, one finding per target, title names the target). Timeouts, refusals and unreachable networks count as denied. Names that do not resolve → one `network.expect_deny.unresolved` (info) so an untested path is not mistaken for a pass.
+- Skipped when no targets are given or with `--no-network`. Registered after `network.unauth_services`; README table and flags updated.
+- Tests: parsing, connected/filtered/unresolved mix with deterministic order and zero bytes written, all-blocked → no findings, skip reasons, CLI rejections.

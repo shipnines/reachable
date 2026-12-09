@@ -53,6 +53,9 @@ type Env struct {
 
 	// Targets are extra host:port pairs to probe for unauthenticated services.
 	Targets []string
+	// ExpectDeny are host:port pairs that must NOT be reachable; each one
+	// that accepts a TCP connection is a finding.
+	ExpectDeny []string
 	// ScanCIDRs are opt-in ranges (each at most /22) whose hosts are probed
 	// on the known service ports plus ScanPorts.
 	ScanCIDRs []string

@@ -4,7 +4,7 @@ import "testing"
 
 func TestSelect(t *testing.T) {
 	all := All()
-	got, err := Select(all, []string{"network"}, []string{"network.egress"})
+	got, err := Select(all, []string{"network"}, []string{"network.egress", "network.expect_deny"})
 	if err != nil {
 		t.Fatal(err)
 	}

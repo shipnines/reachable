@@ -30,6 +30,8 @@ func TestBadInput(t *testing.T) {
 		{"scan", "--scan-cidr", "10.0.0.0/16"},
 		{"scan", "--scan-cidr", "nope"},
 		{"scan", "--ports", "8080"},
+		{"scan", "--expect-deny", "db"},
+		{"scan", "--expect-deny", "db:0"},
 		{"scan", "--scan-cidr", "10.0.0.0/24", "--ports", "99999"},
 	} {
 		if code := run(args, &out, &errb); code != 64 {

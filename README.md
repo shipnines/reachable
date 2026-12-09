@@ -70,6 +70,7 @@ kubectl -n my-namespace logs job/reachable
 | `cloud.workload_identity` | cloud identities the workload can assume: AWS IRSA / Pod Identity / ECS task role, GCP service account or key file, Azure Workload Identity |
 | `network.egress` | outbound HTTP(S) and external DNS |
 | `network.unauth_services` | Redis, Memcached, Elasticsearch, etcd, kubelet, Prometheus, Kafka, ZooKeeper, RabbitMQ management, Consul, Docker API (2375), Grafana, Argo CD, Jenkins, Kibana, Kubernetes Dashboard, Vault, PostgreSQL (trust auth), MongoDB answering without auth; MySQL reachability |
+| `network.expect_deny` | segmentation check: each `--expect-deny host:port` that accepts a TCP connection is a high finding (NetworkPolicy verification) |
 
 `network.unauth_services` probes targets from `--targets`, Kubernetes service
 environment variables, the default gateway (kubelet ports) and, when the pod's
@@ -87,6 +88,7 @@ or the pod's namespace on 403; capped at 256 targets).
 --no-network         only local checks
 --targets h:p,...    extra host:port targets to probe
 --concurrency 16     maximum parallel network probes (1-256)
+--expect-deny h:p,.. targets that must be unreachable (segmentation check)
 --scan-cidr CIDR,... opt-in: probe every host in these ranges (each at most /22)
 --ports p,...        extra TCP ports for --scan-cidr hosts
 --only / --skip      run or skip checks by ID or prefix (e.g. --only network)

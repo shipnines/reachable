@@ -23,6 +23,7 @@ func All() []check.Check {
 		WorkloadIdentity{},
 		Egress{},
 		UnauthServices{},
+		ExpectDeny{},
 	}
 }
 
