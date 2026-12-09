@@ -5,3 +5,4 @@ reachable
 *.md
 !README.md
 deploy
+dist

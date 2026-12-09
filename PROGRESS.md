@@ -184,3 +184,11 @@ Newest entries at the bottom. One entry per iteration.
 - CI `test` job failed from 7d53dca on: `TestScanWithBaseline` used `--fail-on-new critical`, and GitHub runners have a real `/var/run/docker.sock`, so `host.runtime_socket` produced a new critical finding → exit 2. Locally the sandbox has no socket, so it passed.
 - Fix: the baseline CLI test no longer depends on what the machine has (asserts only `not_rechecked`), and `--fail-on-new` is covered by a run compared with its own report (no new findings on any machine).
 - 2026-12-09T22:27Z loop C: in progress — PLAN item 21
+
+## 2026-12-10 — loop A (release pipeline)
+
+- `.goreleaser.yaml` (v2): static `CGO_ENABLED=0` builds for linux/darwin × amd64/arm64, `-trimpath`, version in `main.version`, reproducible mtimes, tar.gz archives with LICENSE/README/docs/checks.md, sha256 `checksums.txt`, **draft** GitHub release, changelog without chore/docs/test commits. Before-hooks: `go mod tidy -diff`, `go test ./...`.
+- `.github/workflows/release.yml`: only on `v*` tags; read-only default token, `contents: write` for the goreleaser job, `packages: write` for the image job; image job runs the no-capability smoke test, then buildx pushes linux/amd64+arm64 to `ghcr.io/<repo>` with semver tags (metadata-action) and provenance.
+- CI `release-config` job: `goreleaser check` + snapshot build without publishing; `make snapshot` locally. `dist/` ignored.
+- `TestReleaseConfig` guards targets, checksums, ldflags, tag-only trigger, ghcr push, read-only default permissions and that nothing creates tags or pushes.
+- Not verified locally: goreleaser cannot be installed here (module proxy unreachable); all four targets cross-compile with `go build`. The CI `release-config` job is the first real `goreleaser check`. No tags were created.

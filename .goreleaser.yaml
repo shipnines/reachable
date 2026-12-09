@@ -1,0 +1,57 @@
+# goreleaser v2 config. Releases are cut only by pushing a v* tag
+# (see .github/workflows/release.yml); this repository's automation never
+# creates tags itself.
+version: 2
+
+project_name: reachable
+
+before:
+  hooks:
+    - go mod tidy -diff
+    - go test ./...
+
+builds:
+  - id: reachable
+    main: ./cmd/reachable
+    binary: reachable
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: reachable
+    formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+      - docs/checks.md
+
+checksum:
+  name_template: "checksums.txt"
+  algorithm: sha256
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^chore:"
+      - "^docs:"
+      - "^test:"
+
+release:
+  github:
+    owner: rsk0-app
+    name: reachable
+  draft: true
+  prerelease: auto

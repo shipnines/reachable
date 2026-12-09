@@ -22,6 +22,29 @@ jobs:
       - run: go test -race ./...
       - run: go build ./cmd/reachable
 
+  release-config:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: check
+      - name: snapshot build (no publish)
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: release --snapshot --clean --skip=publish
+      - run: test -s dist/checksums.txt && ls dist/*.tar.gz
+
   image:
     runs-on: ubuntu-latest
     needs: test

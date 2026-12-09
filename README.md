@@ -175,6 +175,16 @@ make image-multiarch       # linux/amd64 + linux/arm64 via buildx
 The image is distroless `static` with a single static binary, runs as UID
 65532, and needs no Linux capabilities, no shell and no writable filesystem.
 
+### Releases
+
+Pushing a `v*` tag runs `.github/workflows/release.yml`: tests, then
+[goreleaser](.goreleaser.yaml) builds static binaries for linux and darwin
+(amd64, arm64) with `checksums.txt` into a **draft** GitHub release, and the
+image is pushed to `ghcr.io/rsk0-app/reachable:<version>` (linux/amd64 +
+linux/arm64) after the same no-capability smoke test. CI checks the
+goreleaser config and does a snapshot build on every push; `make snapshot`
+does the same locally.
+
 ## License
 
 Apache-2.0

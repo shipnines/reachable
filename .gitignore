@@ -1,3 +1,4 @@
 bin/
 /reachable
 *.json.out
+dist/

@@ -1,7 +1,7 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 IMAGE   ?= ghcr.io/rsk0-app/reachable:$(VERSION)
 
-.PHONY: build test lint docs image image-test image-multiarch clean
+.PHONY: build test lint docs snapshot image image-test image-multiarch clean
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o bin/reachable ./cmd/reachable
@@ -32,5 +32,9 @@ image-test: image
 	docker run --rm --cap-drop=ALL --security-opt no-new-privileges --read-only --user 65532:65532 $(IMAGE) version
 	docker run --rm --cap-drop=ALL --security-opt no-new-privileges --read-only --user 12345:12345 --network none $(IMAGE) scan --no-network --format json > /dev/null
 
+# Local dry run of the release (needs goreleaser v2); publishes nothing.
+snapshot:
+	goreleaser release --snapshot --clean --skip=publish
+
 clean:
-	rm -rf bin
+	rm -rf bin dist
