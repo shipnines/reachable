@@ -237,3 +237,45 @@ func TestRulesAllow(t *testing.T) {
 		t.Error("nil review allowed")
 	}
 }
+
+// Many Services must not crowd out the endpoints (container ports), and a
+// list with a continue token is reported as truncated.
+func TestAPITargetsEndpointsShareCap(t *testing.T) {
+	var svc, ep strings.Builder
+	svc.WriteString(`{"metadata":{"continue":"abc"},"items":[`)
+	ep.WriteString(`{"items":[`)
+	for i := 0; i < maxAPITargets; i++ {
+		if i > 0 {
+			svc.WriteString(",")
+			ep.WriteString(",")
+		}
+		fmt.Fprintf(&svc, `{"metadata":{"name":"s%d","namespace":"x"},"spec":{"clusterIP":"10.96.%d.%d","ports":[{"port":80}]}}`, i, i/250, i%250+1)
+		fmt.Fprintf(&ep, `{"metadata":{"name":"s%d","namespace":"x"},"subsets":[{"addresses":[{"ip":"10.244.%d.%d"}],"ports":[{"port":6379}]}]}`, i, i/250, i%250+1)
+	}
+	svc.WriteString("]}")
+	ep.WriteString("]}")
+	rules := `{"resourceRules":[{"verbs":["list"],"apiGroups":[""],"resources":["services","endpoints"]}]}`
+	srv := newFakeListAPI(t, rules, map[string]struct {
+		code int
+		body string
+	}{
+		"/api/v1/services":  {200, svc.String()},
+		"/api/v1/endpoints": {200, ep.String()},
+	})
+	got, note := APITargets(context.Background(), fakeListAPIEnv(t, srv, true))
+	if len(got) != maxAPITargets {
+		t.Fatalf("got %d targets, want %d", len(got), maxAPITargets)
+	}
+	nEp := 0
+	for _, tg := range got {
+		if strings.HasSuffix(tg.Addr, ":6379") {
+			nEp++
+		}
+	}
+	if nEp != maxAPITargets/2 {
+		t.Errorf("endpoint targets = %d, want %d", nEp, maxAPITargets/2)
+	}
+	if !strings.Contains(note, "capped") || !strings.Contains(note, "services: only the first 500 listed") {
+		t.Errorf("note = %q", note)
+	}
+}

@@ -65,14 +65,23 @@ func APITargets(ctx context.Context, env *check.Env) ([]Target, string) {
 	}
 	client := apiClient(env, pool)
 
-	var out []Target
+	// Services and endpoints are collected separately and merged under the
+	// cap at the end, so a cluster with many Services cannot crowd out the
+	// endpoints: those carry the container ports (a Service on :80 in
+	// front of Redis on :6379), which is what the probes match on.
 	seen := map[string]bool{}
-	add := func(addr, src string) {
-		if len(out) >= maxAPITargets || seen[addr] {
+	var svcTargets, epTargets []Target
+	capped := false
+	add := func(into *[]Target, addr, src string) {
+		if seen[addr] {
+			return
+		}
+		if len(*into) >= maxAPITargets {
+			capped = true
 			return
 		}
 		seen[addr] = true
-		out = append(out, Target{Addr: addr, Source: src})
+		*into = append(*into, Target{Addr: addr, Source: src})
 	}
 	var notes []string
 	if canServices {
@@ -80,6 +89,8 @@ func APITargets(ctx context.Context, env *check.Env) ([]Target, string) {
 		scope, err := apiList(ctx, env, client, token, review.Namespace, "services", &list)
 		if err != nil {
 			notes = append(notes, "services: "+err.Error())
+		} else if list.Metadata.Continue != "" {
+			notes = append(notes, fmt.Sprintf("services: only the first %d listed", apiListLimit))
 		}
 		for _, svc := range list.Items {
 			ip := svc.Spec.ClusterIP
@@ -88,7 +99,7 @@ func APITargets(ctx context.Context, env *check.Env) ([]Target, string) {
 			}
 			for _, p := range svc.Spec.Ports {
 				if p.Protocol == "" || p.Protocol == "TCP" {
-					add(net.JoinHostPort(ip, strconv.Itoa(p.Port)), fmt.Sprintf("k8s api (%s, service %s/%s)", scope, svc.Metadata.Namespace, svc.Metadata.Name))
+					add(&svcTargets, net.JoinHostPort(ip, strconv.Itoa(p.Port)), fmt.Sprintf("k8s api (%s, service %s/%s)", scope, svc.Metadata.Namespace, svc.Metadata.Name))
 				}
 			}
 		}
@@ -98,6 +109,8 @@ func APITargets(ctx context.Context, env *check.Env) ([]Target, string) {
 		scope, err := apiList(ctx, env, client, token, review.Namespace, "endpoints", &list)
 		if err != nil {
 			notes = append(notes, "endpoints: "+err.Error())
+		} else if list.Metadata.Continue != "" {
+			notes = append(notes, fmt.Sprintf("endpoints: only the first %d listed", apiListLimit))
 		}
 		for _, ep := range list.Items {
 			if ep.Metadata.Namespace == "default" && ep.Metadata.Name == "kubernetes" {
@@ -107,14 +120,19 @@ func APITargets(ctx context.Context, env *check.Env) ([]Target, string) {
 				for _, a := range sub.Addresses {
 					for _, p := range sub.Ports {
 						if p.Protocol == "" || p.Protocol == "TCP" {
-							add(net.JoinHostPort(a.IP, strconv.Itoa(p.Port)), fmt.Sprintf("k8s api (%s, endpoints %s/%s)", scope, ep.Metadata.Namespace, ep.Metadata.Name))
+							add(&epTargets, net.JoinHostPort(a.IP, strconv.Itoa(p.Port)), fmt.Sprintf("k8s api (%s, endpoints %s/%s)", scope, ep.Metadata.Namespace, ep.Metadata.Name))
 						}
 					}
 				}
 			}
 		}
 	}
-	if len(out) >= maxAPITargets {
+	// Services keep at least half the cap when endpoints compete for it,
+	// and any part endpoints do not need.
+	nSvc := min(len(svcTargets), max(maxAPITargets/2, maxAPITargets-len(epTargets)))
+	nEp := min(len(epTargets), maxAPITargets-nSvc)
+	out := append(svcTargets[:nSvc:nSvc], epTargets[:nEp]...)
+	if capped || nSvc < len(svcTargets) || nEp < len(epTargets) {
 		notes = append(notes, fmt.Sprintf("capped at %d targets", maxAPITargets))
 	}
 	note := ""
@@ -129,8 +147,14 @@ type objectMeta struct {
 	Namespace string `json:"namespace"`
 }
 
+// listMeta is the list metadata; Continue is set when more pages exist.
+type listMeta struct {
+	Continue string `json:"continue"`
+}
+
 type serviceList struct {
-	Items []struct {
+	Metadata listMeta `json:"metadata"`
+	Items    []struct {
 		Metadata objectMeta `json:"metadata"`
 		Spec     struct {
 			ClusterIP string `json:"clusterIP"`
@@ -143,7 +167,8 @@ type serviceList struct {
 }
 
 type endpointsList struct {
-	Items []struct {
+	Metadata listMeta `json:"metadata"`
+	Items    []struct {
 		Metadata objectMeta `json:"metadata"`
 		Subsets  []struct {
 			Addresses []struct {
