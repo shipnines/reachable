@@ -1,13 +1,17 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 IMAGE   ?= ghcr.io/rsk0-app/reachable:$(VERSION)
 
-.PHONY: build test lint image image-test image-multiarch clean
+.PHONY: build test lint docs image image-test image-multiarch clean
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o bin/reachable ./cmd/reachable
 
 test:
 	go test -race ./...
+
+# Regenerate the check catalog; TestChecksDocUpToDate fails when it is stale.
+docs:
+	go run ./cmd/reachable list --format md > docs/checks.md
 
 lint:
 	@test -z "$$(gofmt -l .)" || (gofmt -l . && echo "gofmt needed" && exit 1)

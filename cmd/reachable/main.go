@@ -25,7 +25,7 @@ const usage = `reachable — what can an attacker reach from here?
 Usage:
   reachable [flags]            run all checks (same as "reachable scan")
   reachable scan [flags]
-  reachable list               list available checks
+  reachable list [--format md] list available checks (md: the catalog in docs/checks.md)
   reachable version
 
 Flags:
@@ -45,16 +45,45 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "reachable", version)
 		return 0
 	case "list":
-		for _, c := range checks.All() {
-			fmt.Fprintf(stdout, "%-28s %-11s %s\n", c.ID(), c.Category(), c.Title())
-		}
-		return 0
+		return list(args, stdout, stderr)
 	case "scan":
 		return scan(args, stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "unknown command %q\n\n%s", cmd, usage)
 		return 64
 	}
+}
+
+func list(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("list", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	format := fs.String("format", "text", "output format: text or md (the check catalog, docs/checks.md)")
+	if err := fs.Parse(args); err != nil {
+		return 64
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "list takes no arguments, got %q\n", fs.Args())
+		return 64
+	}
+	switch *format {
+	case "text":
+		for _, c := range checks.All() {
+			sev := ""
+			if d, ok := checks.DocFor(c.ID()); ok {
+				sev = d.SeverityRange()
+			}
+			fmt.Fprintf(stdout, "%-28s %-11s %-18s %s\n", c.ID(), c.Category(), sev, c.Title())
+		}
+	case "md":
+		if err := checks.WriteCatalogMarkdown(stdout, checks.All()); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+	default:
+		fmt.Fprintf(stderr, "unknown list format %q (want text or md)\n", *format)
+		return 64
+	}
+	return 0
 }
 
 func scan(args []string, stdout, stderr io.Writer) int {

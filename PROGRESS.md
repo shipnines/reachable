@@ -171,3 +171,9 @@ Newest entries at the bottom. One entry per iteration.
 - `test/integration/assert.sh` (jq): prints findings and check statuses, fails on missing expected or present forbidden IDs; exercised locally on pass, missing and forbidden paths. Diagnostics step dumps pods, jobs and logs on failure.
 - `TestIntegrationExpectationsUseKnownChecks` ties expectation files to registered check IDs and pins the socket-derived ID.
 - Not run locally (no Docker daemon / kind here): the first CI run is the real test. Worth checking.
+
+## 2026-12-10 — loop A (check catalog)
+
+- `internal/checks/catalog.go`: per-check doc entry (severity range, what it does, finding IDs incl. families such as `k8s.rbac.<permission>`, how to fix) for all 13 checks.
+- `reachable list --format md` writes the catalog; `docs/checks.md` generated from it (`make docs`). Plain `reachable list` now also shows the severity range; bad list format/args → exit 64.
+- Staleness guards: `TestChecksDocUpToDate` (docs/checks.md must equal the generated output), `TestCatalogComplete` (every registered check documented, no orphan entries), `TestCatalogListsSourceFindingIDs` (every `ID: "..."` literal in the checks source is in the catalog and every documented concrete ID is still emitted).

@@ -30,7 +30,7 @@ Rules for every item are in [CLAUDE.md](CLAUDE.md).
 - [x] 15. `--format text` — compact colored terminal output, default when stdout is a TTY; Markdown stays default otherwise.
 - [x] 16. Container image — multi-stage Dockerfile (distroless static, non-root UID 65532), `make image`. Image must not need any capability to run.
 - [x] 17. Deploy — `deploy/job.yaml` and `deploy/cronjob.yaml` reviewed; Helm chart `deploy/helm/reachable` (Job or CronJob, optional per-namespace list, SA with no RBAC by default, results to logs). `helm lint` in CI.
-- [ ] 18. Check catalog — `reachable list --format md` generates `docs/checks.md` (ID, category, severity range, what it does, how to fix). Add a test that fails when docs are stale.
+- [x] 18. Check catalog — `reachable list --format md` generates `docs/checks.md` (ID, category, severity range, what it does, how to fix). Add a test that fails when docs are stale.
 - [x] 19. Integration test in CI — kind cluster with fixtures (redis without password, privileged pod, docker.sock hostPath, SA with secrets access), run reachable as a Job, assert expected finding IDs. GitHub Actions only.
 - [ ] 20. Release pipeline — goreleaser config (linux amd64/arm64, darwin), checksums, image push to ghcr.io, triggered by tags. Do not create tags.
 - [ ] 21. Global run budget — `--max-duration` (default 60s) cancels remaining checks and marks them as `error: budget exceeded`.

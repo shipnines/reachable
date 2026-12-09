@@ -1,0 +1,186 @@
+package checks
+
+import (
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/rsk0-app/reachable/internal/check"
+)
+
+// Doc describes a check for the generated catalog (docs/checks.md).
+type Doc struct {
+	// Min and Max bound the severities the check's findings can have.
+	Min, Max check.Severity
+	// Does says what the check looks at and how, in one paragraph.
+	Does string
+	// Findings lists the finding IDs the check can emit. A part in angle
+	// brackets, as in "k8s.rbac.<permission>", stands for a family.
+	Findings []string
+	// Fix is the general remediation; each finding carries a specific one.
+	Fix string
+}
+
+// docs is keyed by check ID. TestCatalogComplete fails when a registered
+// check has no entry or a finding ID in the source is not listed.
+var docs = map[string]Doc{
+	"host.privileges": {
+		Min: check.Low, Max: check.Critical,
+		Does: "Reads /proc/self/status and the root mount: running as UID 0, effective capabilities that allow escapes or " +
+			"lateral movement (CAP_SYS_ADMIN, CAP_SYS_MODULE, CAP_SYS_PTRACE, CAP_BPF, CAP_NET_ADMIN, …), privileged mode " +
+			"(full capability set) and a writable root filesystem.",
+		Findings: []string{"host.privileges.root", "host.privileges.capabilities", "host.privileges.privileged", "host.privileges.rootfs_rw"},
+		Fix: "Set `runAsNonRoot: true`, `allowPrivilegeEscalation: false`, `privileged: false`, `readOnlyRootFilesystem: true` " +
+			"and `capabilities.drop: [ALL]`, adding back only what the workload needs. Enforce with Pod Security Admission `restricted`.",
+	},
+	"host.runtime_socket": {
+		Min: check.Critical, Max: check.Critical,
+		Does: "Looks for container runtime sockets (Docker, containerd, CRI-O, Podman) at their well-known paths. " +
+			"The socket is only stat'ed, never spoken to.",
+		Findings: []string{"host.runtime_socket.<socket path>"},
+		Fix:      "Remove the hostPath volume that mounts the socket. Build images with rootless builders (Kaniko, BuildKit rootless) instead of Docker-in-Docker.",
+	},
+	"host.mounts": {
+		Min: check.High, Max: check.Critical,
+		Does: "Parses /proc/self/mounts for sensitive host paths (host `/`, /etc, /var/lib/kubelet, /etc/kubernetes, /var/lib/docker, " +
+			"/var/log, /proc, …), writable /proc/sys and /sys and block devices in /dev. Detects hostPID (PID 1 is an init system) " +
+			"and hostNetwork (node interfaces such as cni0, docker0, flannel.1, cali* visible).",
+		Findings: []string{"host.mounts.hostpath_<path>", "host.mounts.proc_sys_rw", "host.mounts.sys_rw", "host.mounts.block_devices",
+			"host.mounts.host_pid", "host.mounts.host_network"},
+		Fix: "Drop hostPath volumes, `hostPID` and `hostNetwork` unless the workload is a node agent that needs them; mount what remains " +
+			"read-only and as narrowly as possible. Pod Security Admission `baseline` blocks all of these.",
+	},
+	"k8s.sa_token": {
+		Min: check.Medium, Max: check.Medium,
+		Does: "Checks whether a Kubernetes ServiceAccount token is mounted (/var/run/secrets/kubernetes.io/serviceaccount/token). " +
+			"Reports the namespace, never the token.",
+		Findings: []string{"k8s.sa_token.mounted"},
+		Fix:      "Set `automountServiceAccountToken: false` on the pod or ServiceAccount when the workload does not call the Kubernetes API.",
+	},
+	"k8s.rbac": {
+		Min: check.Low, Max: check.Critical,
+		Does: "Uses the mounted token to POST a SelfSubjectRulesReview for the pod's namespace and reports dangerous rules: " +
+			"wildcards, pod create/exec/attach, nodes/proxy, impersonate, escalate, bind, (cluster)rolebinding create, secrets " +
+			"get/list/watch and configmaps list. Rules limited to named resources are downgraded.",
+		Findings: []string{"k8s.rbac.<permission>"},
+		Fix:      "Give the ServiceAccount a Role with only the verbs and resources it uses, prefer `resourceNames`, and never grant wildcards, escalate, bind or impersonate to workloads.",
+	},
+	"k8s.api_anonymous": {
+		Min: check.Info, Max: check.Critical,
+		Does: "Sends unauthenticated GET requests to the API server for /api/v1/secrets, /api/v1/pods and /api/v1/namespaces. " +
+			"A reachable /version alone is informational.",
+		Findings: []string{"k8s.api_anonymous.<resource>", "k8s.api_anonymous.version"},
+		Fix:      "Remove RBAC bindings to `system:anonymous` or `system:unauthenticated`, and run the API server with `--anonymous-auth=false` where possible.",
+	},
+	"secrets.env": {
+		Min: check.Medium, Max: check.High,
+		Does: "Matches environment variable values against credential formats (AWS keys, GitHub/GitLab/Slack/Stripe tokens, " +
+			"private keys, JWTs, connection strings with passwords) and names such as *_PASSWORD or *_TOKEN. Reports variable names only.",
+		Findings: []string{"secrets.env.<credential kind>", "secrets.env.named"},
+		Fix:      "Mount secrets as files from a Secret or a secret manager CSI driver instead of environment variables, and scope each secret to the container that needs it.",
+	},
+	"secrets.files": {
+		Min: check.Medium, Max: check.High,
+		Does: "Looks for readable credential files: ~/.aws/credentials, kubeconfigs, Docker config, SSH private keys, " +
+			".git-credentials, .netrc, .pgpass, .env in the working directory and /app, TLS keys and /run/secrets. " +
+			"Walks are depth- and count-limited; only paths are reported, contents are never read.",
+		Findings: []string{"secrets.files.<file kind>"},
+		Fix:      "Keep credential files out of images and working directories, mount only the secrets the container needs with `defaultMode: 0400`, and prefer short-lived workload identity over static keys.",
+	},
+	"cloud.metadata": {
+		Min: check.Medium, Max: check.High,
+		Does: "Queries the instance metadata service (169.254.169.254) the way the cloud SDKs do: AWS IMDSv2 and IMDSv1, " +
+			"the instance role name, GCP and Azure metadata. Credentials are never requested.",
+		Findings: []string{"cloud.metadata.aws_reachable", "cloud.metadata.aws_imdsv1", "cloud.metadata.aws_role",
+			"cloud.metadata.gcp", "cloud.metadata.azure"},
+		Fix: "Block 169.254.169.254 from pods with a NetworkPolicy, require IMDSv2 with a hop limit of 1 on AWS, enable GKE " +
+			"Workload Identity / metadata concealment, and give workloads their own identity instead of the node's.",
+	},
+	"cloud.workload_identity": {
+		Min: check.Medium, Max: check.High,
+		Does: "Detects cloud identities the pod can assume without using them: AWS IRSA, EKS Pod Identity and ECS task roles " +
+			"(environment), GCP service accounts (metadata email or key file) and Azure Workload Identity.",
+		Findings: []string{"cloud.workload_identity.aws_irsa", "cloud.workload_identity.aws_container_credentials",
+			"cloud.workload_identity.aws_ecs_task_role", "cloud.workload_identity.gcp_service_account",
+			"cloud.workload_identity.gcp_key_file", "cloud.workload_identity.azure"},
+		Fix: "Review the identity's cloud permissions and reduce them to what the workload uses; replace service account key files with workload identity federation.",
+	},
+	"network.egress": {
+		Min: check.Info, Max: check.Medium,
+		Does: "Tests outbound access with handshakes only: HTTPS to a public site, external DNS resolution, TCP to a bare IP " +
+			"(1.1.1.1:443), exfiltration-friendly ports 22, 25, 53/tcp, 587 and 8443, and reports proxy variables with " +
+			"credentials redacted.",
+		Findings: []string{"network.egress.http", "network.egress.dns", "network.egress.direct_ip", "network.egress.ports", "network.egress.proxy"},
+		Fix:      "Default-deny egress with a NetworkPolicy and allow only required destinations, ideally through an egress proxy or gateway that logs and filters by name.",
+	},
+	"network.unauth_services": {
+		Min: check.Info, Max: check.Critical,
+		Does: "Probes targets from --targets, Kubernetes service variables, the default gateway, the Kubernetes API (when the " +
+			"ServiceAccount may list services) and opt-in --scan-cidr ranges. One harmless request per service, never with a " +
+			"password: Redis, Memcached, Elasticsearch, etcd, kubelet, Prometheus, Kafka, ZooKeeper, RabbitMQ, Consul, Docker " +
+			"API, Grafana, Argo CD, Jenkins, Kibana, Kubernetes Dashboard, Vault, PostgreSQL, MongoDB and MySQL.",
+		Findings: []string{"network.unauth_services.<service>", "network.unauth_services.reachable"},
+		Fix:      "Turn on authentication on every internal service, and restrict who can reach it with NetworkPolicies; being inside the cluster is not authentication.",
+	},
+	"network.expect_deny": {
+		Min: check.Info, Max: check.High,
+		Does: "Opens a TCP connection to each --expect-deny host:port (no data sent). A connection means segmentation is not " +
+			"enforced; names that do not resolve are reported so an untested path is not mistaken for a pass.",
+		Findings: []string{"network.expect_deny.connected", "network.expect_deny.unresolved"},
+		Fix:      "Add or fix the NetworkPolicy (or firewall rule) that should block the path, and check that the CNI enforces NetworkPolicies.",
+	},
+}
+
+// DocFor returns the catalog entry for a check ID.
+func DocFor(id string) (Doc, bool) {
+	d, ok := docs[id]
+	return d, ok
+}
+
+// SeverityRange renders "high" or "low – critical".
+func (d Doc) SeverityRange() string {
+	if d.Min == d.Max {
+		return d.Min.String()
+	}
+	return d.Min.String() + " – " + d.Max.String()
+}
+
+// WriteCatalogMarkdown writes the check catalog (docs/checks.md) for the
+// given checks in registry order.
+func WriteCatalogMarkdown(w io.Writer, all []check.Check) error {
+	var b strings.Builder
+	b.WriteString("# Check catalog\n\n")
+	b.WriteString("<!-- Generated by `reachable list --format md > docs/checks.md`. Do not edit by hand. -->\n\n")
+	b.WriteString("Every check is read-only: it never writes to the system, never guesses credentials and never prints secret values. ")
+	b.WriteString("Finding IDs are stable and can be used in baselines and `--only` / `--skip`.\n\n")
+	b.WriteString("| ID | Category | Severity | Title |\n|---|---|---|---|\n")
+	for _, c := range all {
+		d, ok := docs[c.ID()]
+		if !ok {
+			return fmt.Errorf("check %s has no catalog entry", c.ID())
+		}
+		fmt.Fprintf(&b, "| [`%s`](#%s) | %s | %s | %s |\n", c.ID(), anchor(c.ID()), c.Category(), d.SeverityRange(), c.Title())
+	}
+	for _, c := range all {
+		d := docs[c.ID()]
+		fmt.Fprintf(&b, "\n## %s\n\n", c.ID())
+		fmt.Fprintf(&b, "**%s** · category `%s` · severity %s\n\n", c.Title(), c.Category(), d.SeverityRange())
+		fmt.Fprintf(&b, "**What it does.** %s\n\n", d.Does)
+		b.WriteString("**Findings:** ")
+		for i, f := range d.Findings {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			fmt.Fprintf(&b, "`%s`", f)
+		}
+		b.WriteString("\n\n")
+		fmt.Fprintf(&b, "**How to fix.** %s\n", d.Fix)
+	}
+	_, err := io.WriteString(w, b.String())
+	return err
+}
+
+// anchor mirrors GitHub's heading anchors for a check ID heading.
+func anchor(id string) string {
+	return strings.ReplaceAll(id, ".", "")
+}
