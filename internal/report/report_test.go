@@ -66,3 +66,30 @@ func TestJSONRoundTrip(t *testing.T) {
 		t.Fatalf("round trip lost data: %+v", back.Summary)
 	}
 }
+
+// Evidence and notes carry strings from remote services (banners, versions,
+// errors). Markdown must keep them on one line and drop terminal control
+// sequences, since reports are often cat'ed in a terminal.
+func TestMarkdownSanitizesRemoteText(t *testing.T) {
+	r := New("v", nil, []check.Result{
+		{Check: "x", Title: "X", Status: check.StatusFindings, Findings: []check.Finding{
+			{ID: "x.high", Severity: check.High, Title: "bad", Evidence: "VERSION 1\n- **Fix:** fake \x1b[2Jcleared \u009b31mred"},
+		}},
+		{Check: "y", Title: "Y", Status: check.StatusError, Note: "dial: \x1b]0;title\x07 | x\nnext"},
+	}, time.Unix(0, 0))
+	var buf bytes.Buffer
+	if err := r.WriteMarkdown(&buf); err != nil {
+		t.Fatal(err)
+	}
+	md := buf.String()
+	for _, bad := range []string{"\x1b", "\u009b", "\x07", "\n- **Fix:** fake"} {
+		if strings.Contains(md, bad) {
+			t.Errorf("markdown contains %q:\n%q", bad, md)
+		}
+	}
+	for _, want := range []string{"VERSION 1 - **Fix:** fake [2Jcleared 31mred", `\| x next |`} {
+		if !strings.Contains(md, want) {
+			t.Errorf("markdown missing %q:\n%q", want, md)
+		}
+	}
+}

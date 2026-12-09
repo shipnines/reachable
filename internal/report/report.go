@@ -161,7 +161,7 @@ func (r *Report) WriteMarkdown(w io.Writer) error {
 		p("- **ID:** `%s`\n", f.ID)
 		p("- **Impact:** %s\n", f.Impact)
 		if f.Evidence != "" {
-			p("- **Evidence:** `%s`\n", strings.ReplaceAll(f.Evidence, "`", "'"))
+			p("- **Evidence:** `%s`\n", strings.ReplaceAll(oneLine(f.Evidence), "`", "'"))
 		}
 		if f.Remediation != "" {
 			p("- **Fix:** %s\n", f.Remediation)
@@ -171,7 +171,7 @@ func (r *Report) WriteMarkdown(w io.Writer) error {
 
 	p("## Checks\n\n| Check | Status | Note |\n|---|---|---|\n")
 	for _, res := range r.Results {
-		p("| `%s` %s | %s | %s |\n", res.Check, res.Title, res.Status, strings.ReplaceAll(res.Note, "|", "\\|"))
+		p("| `%s` %s | %s | %s |\n", res.Check, res.Title, res.Status, strings.ReplaceAll(oneLine(res.Note), "|", "\\|"))
 	}
 	_, err := io.WriteString(w, b.String())
 	return err

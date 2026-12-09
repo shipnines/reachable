@@ -143,7 +143,7 @@ func oneLine(s string) string {
 	s = strings.ReplaceAll(s, "\n", " ")
 	// Never pass terminal control sequences from evidence through.
 	return strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f {
+		if r < 0x20 || (r >= 0x7f && r <= 0x9f) { // C0, DEL, C1 (incl. 8-bit CSI)
 			return -1
 		}
 		return r
