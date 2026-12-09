@@ -142,3 +142,4 @@ Newest entries at the bottom. One entry per iteration.
 - ANSI colour by severity only when writing to a TTY, `NO_COLOR` unset and `TERM` != dumb. Evidence is flattened to one line and stripped of control characters so findings cannot inject terminal escapes.
 - `--format` now defaults to `text` when stdout is a terminal and no `--out` is given; Markdown stays the default otherwise (pipes, files, CI logs).
 - Tests: plain/colour output, ordering, escape stripping, empty report, CLI text and non-TTY default.
+- 2026-12-09T22:22Z loop C: in progress — PLAN item 16
