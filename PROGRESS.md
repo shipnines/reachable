@@ -266,3 +266,8 @@ Newest entries at the bottom. One entry per iteration.
 - `network.egress.ports` now sends one `GET / HTTP/1.0` per port to portquiz.net (which answers HTTP on every port) and counts the port as open only on an `HTTP/` reply. A transparent proxy that accepts and closes, or stalls until the timeout, no longer counts.
 - Tests: transparent-proxy negative case, request shape; fake port server answers like portquiz. README egress row updated. Item 25 `[x]`.
 - 2026-12-09T22:44Z loop B: in progress — review: network.egress.http counts proxy denials (403/407) as egress
+
+## 2026-12-10 — loop B (review: egress HTTP behind proxies, bounded line reads)
+
+- Bug: `network.egress.http` counted any status below 500 as "reached", so a forward proxy (`HTTP_PROXY`) or transparent proxy that denies example.com with 403/407/451 produced "Unrestricted outbound HTTP(S)". Now only a 2xx, or a redirect that stays on the requested host (http → https), counts; block-page redirects to another host and proxy denials do not. Table test `TestEgressHTTPProxyDenial` (fails before the fix).
+- Hardening: `exchange` (line-based probes: redis, memcached, zookeeper, portquiz…) read until newline with no size cap, so a peer streaming bytes without `\n` grew memory until the timeout. Reads are now capped at 4 KiB. `TestExchangeBoundsReply`.

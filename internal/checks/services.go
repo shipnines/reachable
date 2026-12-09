@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"sort"
@@ -243,7 +244,7 @@ func exchange(ctx context.Context, env *check.Env, addr, send string) (string, e
 	if _, err := c.Write([]byte(send)); err != nil {
 		return "", err
 	}
-	line, err := bufio.NewReader(c).ReadString('\n')
+	line, err := bufio.NewReader(io.LimitReader(c, 4096)).ReadString('\n')
 	if err != nil && line == "" {
 		return "", err
 	}

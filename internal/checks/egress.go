@@ -2,7 +2,9 @@ package checks
 
 import (
 	"context"
+	"io"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/rsk0-app/reachable/internal/check"
@@ -40,8 +42,7 @@ func (Egress) Run(ctx context.Context, env *check.Env) ([]check.Finding, error) 
 
 	var reached []string
 	for _, u := range env.EgressURLs {
-		code, _, err := get(ctx, env.HTTP, http.MethodGet, u, nil)
-		if err == nil && code > 0 && code < 500 {
+		if egressReached(ctx, env, u) {
 			reached = append(reached, u)
 		}
 	}
@@ -57,4 +58,33 @@ func (Egress) Run(ctx context.Context, env *check.Env) ([]check.Finding, error) 
 	}
 	out = append(out, egressDepth(ctx, env)...)
 	return out, nil
+}
+
+// egressReached fetches u and reports whether the destination itself
+// answered. Egress proxies (forward or transparent) deny with 403, 407 or
+// 451, or redirect to a block page, so only a 2xx, or a redirect that stays
+// on the requested host (e.g. http -> https), counts as reaching it.
+func egressReached(ctx context.Context, env *check.Env, u string) bool {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return false
+	}
+	resp, err := env.HTTP.Do(req)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+	switch {
+	case resp.StatusCode >= 200 && resp.StatusCode < 300:
+		return true
+	case resp.StatusCode >= 300 && resp.StatusCode < 400:
+		loc, err := url.Parse(resp.Header.Get("Location"))
+		if err != nil {
+			return false
+		}
+		loc = req.URL.ResolveReference(loc)
+		return strings.EqualFold(loc.Hostname(), req.URL.Hostname())
+	}
+	return false
 }

@@ -101,6 +101,45 @@ func TestEgress(t *testing.T) {
 	}
 }
 
+// An egress proxy that denies the destination must not count as egress:
+// only 2xx or a same-host redirect means the site itself answered.
+func TestEgressHTTPProxyDenial(t *testing.T) {
+	cases := []struct {
+		name string
+		h    http.HandlerFunc
+		want bool
+	}{
+		{"ok", func(w http.ResponseWriter, _ *http.Request) {}, true},
+		{"proxy forbidden", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) }, false},
+		{"proxy auth", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusProxyAuthRequired) }, false},
+		{"legal block", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnavailableForLegalReasons) }, false},
+		{"block page redirect", func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "http://blocked.proxy.corp/denied", http.StatusFound)
+		}, false},
+		{"same host upgrade", func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "https://127.0.0.1/", http.StatusMovedPermanently)
+		}, true},
+		{"relative redirect", func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "/elsewhere", http.StatusFound)
+		}, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(tc.h)
+			defer srv.Close()
+			env := testEnv(t)
+			env.EgressURLs = []string{srv.URL + "/"}
+			fs, err := Egress{}.Run(context.Background(), env)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := hasFinding(fs, "network.egress.http"); got != tc.want {
+				t.Fatalf("network.egress.http = %v, want %v (%v)", got, tc.want, findingIDs(fs))
+			}
+		})
+	}
+}
+
 // fakeLineServer answers each received line with reply.
 func fakeLineServer(t *testing.T, reply string) string {
 	t.Helper()
@@ -200,5 +239,39 @@ func TestUnauthServicesEndToEnd(t *testing.T) {
 	}
 	if !hasFinding(fs, "network.unauth_services.redis") || !hasFinding(fs, "network.unauth_services.reachable") {
 		t.Fatalf("got %v", findingIDs(fs))
+	}
+}
+
+// A service that streams bytes without a newline must not make exchange
+// buffer without bound: the read stops at a small cap.
+func TestExchangeBoundsReply(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		chunk := make([]byte, 1<<16)
+		for i := range chunk {
+			chunk[i] = 'A'
+		}
+		for i := 0; i < 64; i++ {
+			if _, err := c.Write(chunk); err != nil {
+				return
+			}
+		}
+	}()
+	env := testEnv(t)
+	resp, err := exchange(context.Background(), env, ln.Addr().String(), "PING\r\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resp) > 4096 {
+		t.Fatalf("reply not bounded: %d bytes", len(resp))
 	}
 }
