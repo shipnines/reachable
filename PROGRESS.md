@@ -56,3 +56,4 @@ Newest entries at the bottom. One entry per iteration.
 - MongoDB: one OP_MSG `listDatabases {nameOnly: true}` on `admin`; `ok: 1` → critical `network.unauth_services.mongodb` with the database count only (names not recorded). Minimal BSON encoder/walker in stdlib.
 - MySQL: reads the server greeting only (never logs in) → info `network.unauth_services.mysql` with version.
 - Tests: fake servers for each protocol, assert no password field is ever sent and database names never reach evidence.
+- 2026-12-09T22:06Z session (interactive): in progress — PLAN item 12
