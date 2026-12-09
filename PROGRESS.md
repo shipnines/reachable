@@ -192,3 +192,4 @@ Newest entries at the bottom. One entry per iteration.
 - CI `release-config` job: `goreleaser check` + snapshot build without publishing; `make snapshot` locally. `dist/` ignored.
 - `TestReleaseConfig` guards targets, checksums, ldflags, tag-only trigger, ghcr push, read-only default permissions and that nothing creates tags or pushes.
 - Not verified locally: goreleaser cannot be installed here (module proxy unreachable); all four targets cross-compile with `go build`. The CI `release-config` job is the first real `goreleaser check`. No tags were created.
+- 2026-12-09T22:29Z loop A: in progress — PLAN item 22
