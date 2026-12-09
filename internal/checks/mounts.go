@@ -159,12 +159,17 @@ func unescapeMount(s string) string {
 
 func hostPathFindings(mounts []MountInfo) []check.Finding {
 	type hit struct {
-		m   MountInfo
-		sp  sensitiveHostPath
-		key string
+		m    MountInfo
+		sp   sensitiveHostPath
+		key  string
+		host string // host path shown in title and evidence
 	}
 	var hits []hit
 	for _, m := range mounts {
+		if sp, ok := pseudoHostFS(m); ok {
+			hits = append(hits, hit{m, sp, slug(sp.path), sp.path})
+			continue
+		}
 		if benignMountPoints[m.MountPoint] || !diskFSTypes[m.FSType] {
 			continue
 		}
@@ -177,12 +182,12 @@ func hostPathFindings(mounts []MountInfo) []check.Finding {
 				continue // our own root on a plain disk filesystem (VMs)
 			}
 			hits = append(hits, hit{m, sensitiveHostPath{"/", check.Critical,
-				"The node's entire filesystem is mounted: kubelet credentials, other pods' secrets, SSH keys, everything."}, "root"})
+				"The node's entire filesystem is mounted: kubelet credentials, other pods' secrets, SSH keys, everything."}, "root", "/"})
 			continue
 		}
 		for _, sp := range sensitiveHostPaths {
 			if m.Root == sp.path || strings.HasPrefix(m.Root, sp.path+"/") {
-				hits = append(hits, hit{m, sp, slug(sp.path)})
+				hits = append(hits, hit{m, sp, slug(sp.path), m.Root})
 				break
 			}
 		}
@@ -204,13 +209,39 @@ func hostPathFindings(mounts []MountInfo) []check.Finding {
 		out = append(out, check.Finding{
 			ID:          id,
 			Severity:    h.sp.sev,
-			Title:       fmt.Sprintf("Host path %s is mounted into the container", h.m.Root),
+			Title:       fmt.Sprintf("Host path %s is mounted into the container", h.host),
 			Impact:      h.sp.impact,
-			Evidence:    fmt.Sprintf("host %s -> %s (%s, %s)", h.m.Root, h.m.MountPoint, h.m.FSType, mode),
+			Evidence:    fmt.Sprintf("host %s -> %s (%s, %s)", h.host, h.m.MountPoint, h.m.FSType, mode),
 			Remediation: "Remove the hostPath volume, or narrow it to the exact file the workload needs and mount it readOnly.",
 		})
 	}
 	return out
+}
+
+// pseudoHostFS recognises hostPath mounts of the host's /proc, /sys and
+// /dev. They are not disk filesystems, so mountinfo shows only the
+// filesystem type with root "/": a procfs or sysfs mounted somewhere other
+// than its usual place, or a whole devtmpfs (containers get a tmpfs /dev),
+// is the host's. Single device nodes bind-mounted from devtmpfs (rootless
+// and user-namespace runtimes do this for /dev/null etc.) do not count.
+func pseudoHostFS(m MountInfo) (sensitiveHostPath, bool) {
+	var want string
+	switch {
+	case m.FSType == "proc" && m.MountPoint != "/proc" && !strings.HasPrefix(m.MountPoint, "/proc/"):
+		want = "/proc"
+	case m.FSType == "sysfs" && m.MountPoint != "/sys" && !strings.HasPrefix(m.MountPoint, "/sys/"):
+		want = "/sys"
+	case m.FSType == "devtmpfs" && m.Root == "/":
+		want = "/dev"
+	default:
+		return sensitiveHostPath{}, false
+	}
+	for _, sp := range sensitiveHostPaths {
+		if sp.path == want {
+			return sp, true
+		}
+	}
+	return sensitiveHostPath{}, false
 }
 
 // kernelInterfaceFindings flags writable /proc/sys and /sys. Runtimes mount

@@ -38,6 +38,69 @@ const mountinfoHardened = `100 90 0:50 / / ro,relatime - overlay overlay rw
 104 100 8:1 /var/lib/kubelet/pods/x/etc-hosts /etc/hosts rw,relatime - ext4 /dev/sda1 rw
 `
 
+// hostPath mounts of /proc, /sys and /dev show up only as their filesystem
+// type, with root "/".
+const mountinfoPseudoHostPaths = `100 90 0:50 / / rw,relatime - overlay overlay rw
+101 100 0:51 / /proc rw,nosuid,nodev,noexec,relatime - proc proc rw
+102 101 0:51 /sys /proc/sys ro,relatime - proc proc rw
+103 100 0:52 / /sys ro,nosuid,nodev,noexec,relatime - sysfs sysfs ro
+104 100 0:53 / /dev rw,nosuid - tmpfs tmpfs rw,mode=755
+105 104 0:5 /null /dev/null rw,nosuid - devtmpfs udev rw
+106 101 0:5 /null /proc/kcore rw,nosuid - devtmpfs udev rw
+110 100 0:20 / /host/proc rw,nosuid,nodev,noexec,relatime - proc proc rw
+111 100 0:21 / /host/sys ro,nosuid,nodev,noexec,relatime - sysfs sysfs rw
+112 100 0:5 / /host/dev rw,nosuid - devtmpfs udev rw
+`
+
+func TestHostMountsPseudoFilesystems(t *testing.T) {
+	fs, err := HostMounts{}.Run(context.Background(), mountsEnv(t, mountinfoPseudoHostPaths))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]check.Severity{
+		"host.mounts.hostpath_proc": check.Critical,
+		"host.mounts.hostpath_sys":  check.High,
+		"host.mounts.hostpath_dev":  check.High,
+	}
+	for id, sev := range want {
+		f, ok := findingByID(fs, id)
+		if !ok {
+			t.Errorf("missing %s in %v", id, findingIDs(fs))
+			continue
+		}
+		if f.Severity != sev {
+			t.Errorf("%s severity %v, want %v", id, f.Severity, sev)
+		}
+		if !strings.Contains(f.Evidence, "-> /host/") {
+			t.Errorf("%s evidence %q", id, f.Evidence)
+		}
+	}
+	if f, _ := findingByID(fs, "host.mounts.hostpath_proc"); !strings.Contains(f.Title, "/proc") {
+		t.Errorf("title %q", f.Title)
+	}
+
+	// The container's own /proc, /sys, tmpfs /dev and single device binds
+	// (user-namespace runtimes) are not host paths.
+	fs, err = HostMounts{}.Run(context.Background(), mountsEnv(t, strings.Join(strings.SplitAfter(mountinfoPseudoHostPaths, "\n")[:7], "")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range fs {
+		if strings.HasPrefix(f.ID, "host.mounts.hostpath_") {
+			t.Errorf("false positive %s: %s", f.ID, f.Evidence)
+		}
+	}
+}
+
+func findingByID(fs []check.Finding, id string) (check.Finding, bool) {
+	for _, f := range fs {
+		if f.ID == id {
+			return f, true
+		}
+	}
+	return check.Finding{}, false
+}
+
 func mountsEnv(t *testing.T, mountinfo string) *check.Env {
 	t.Helper()
 	env := testEnv(t)
