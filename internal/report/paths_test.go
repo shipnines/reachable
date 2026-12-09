@@ -89,6 +89,25 @@ func TestAttackPathPrefixPatterns(t *testing.T) {
 	}
 }
 
+// A hostPath of the kubelet directory, the node's /etc/kubernetes or the
+// host /proc exposes every pod's credentials on the node just like a full
+// escape does.
+func TestAttackPathNodeCredentialMounts(t *testing.T) {
+	for _, id := range []string{
+		"host.mounts.hostpath_var_lib_kubelet",
+		"host.mounts.hostpath_etc_kubernetes",
+		"host.mounts.hostpath_proc",
+	} {
+		got := AttackPaths(fs(id))
+		if len(got) != 1 || got[0].ID != "container_escape_node_secrets" {
+			t.Errorf("%s: got %v", id, pathIDs(got))
+		}
+	}
+	if got := AttackPaths(fs("host.mounts.hostpath_var_log")); len(got) != 0 {
+		t.Errorf("hostpath_var_log: got %v", pathIDs(got))
+	}
+}
+
 // TestAttackPathPatternsReferenceRegisteredChecks catches renamed checks:
 // every pattern must start with a registered check ID.
 func TestAttackPathPatternsReferenceRegisteredChecks(t *testing.T) {

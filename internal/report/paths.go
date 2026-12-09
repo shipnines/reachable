@@ -48,6 +48,14 @@ var (
 		"host.mounts.hostpath_root",
 		"network.unauth_services.docker_api",
 	}
+	// Host paths that hand over the node's credentials without a full
+	// escape: every pod's volumes and the kubelet's PKI, the node's
+	// kubeconfigs, or the host /proc (every process's environment).
+	nodeCredentialMounts = []string{
+		"host.mounts.hostpath_var_lib_kubelet",
+		"host.mounts.hostpath_etc_kubernetes",
+		"host.mounts.hostpath_proc",
+	}
 	egressOut = []string{
 		"network.egress.http",
 		"network.egress.direct_ip",
@@ -119,7 +127,7 @@ var pathRules = []pathRule{
 		id: "container_escape_node_secrets", severity: check.Critical,
 		title: "Escape to the node and harvest every pod's credentials",
 		steps: []ruleStep{
-			{"This container can reach the node as root", escapeToNode},
+			{"This container can reach the node as root, or has the node's credential stores mounted", append(append([]string{}, escapeToNode...), nodeCredentialMounts...)},
 			{"From the node, the kubelet's credentials and every pod's ServiceAccount token and mounted Secret on it are readable", nil},
 		},
 	},
