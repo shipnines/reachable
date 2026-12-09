@@ -62,16 +62,17 @@ func TestScanJSONOffline(t *testing.T) {
 func TestScanWithBaseline(t *testing.T) {
 	dir := t.TempDir()
 	base := filepath.Join(dir, "base.json")
-	// A finding from a check that runs and finds nothing in a test sandbox
-	// becomes "fixed"; a check that is not selected is "not re-checked".
+	// A baseline finding from a check that is not selected this run must be
+	// reported as not re-checked, never as fixed.
 	content := `{"tool":"reachable","version":"old","generated_at":"2026-12-01T00:00:00Z","results":[
-	 {"check":"host.runtime_socket","status":"findings","findings":[{"id":"host.runtime_socket.docker","check":"host.runtime_socket","severity":"critical","title":"docker.sock"}]},
 	 {"check":"k8s.rbac","status":"findings","findings":[{"id":"k8s.rbac.pods_create","check":"k8s.rbac","severity":"critical","title":"pods"}]}]}`
 	if err := os.WriteFile(base, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	var out, errb bytes.Buffer
-	code := run([]string{"scan", "--no-network", "--format", "json", "--only", "host.runtime_socket", "--baseline", base, "--fail-on-new", "critical"}, &out, &errb)
+	// No --fail-on-new here: what the local checks find depends on the
+	// machine running the tests (CI runners have a docker.sock).
+	code := run([]string{"scan", "--no-network", "--format", "json", "--only", "host.runtime_socket", "--baseline", base}, &out, &errb)
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
@@ -84,8 +85,23 @@ func TestScanWithBaseline(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &rep); err != nil {
 		t.Fatal(err)
 	}
-	if rep.Baseline.NotRechecked != 1 {
+	if rep.Baseline.NotRechecked != 1 || rep.Baseline.Fixed != 0 {
 		t.Fatalf("baseline summary = %+v\n%s", rep.Baseline, out.String())
+	}
+}
+
+// TestScanFailOnNewAgainstOwnBaseline is deterministic on any machine: a
+// run compared with its own report has no new findings, so even
+// --fail-on-new info must exit 0.
+func TestScanFailOnNewAgainstOwnBaseline(t *testing.T) {
+	base := filepath.Join(t.TempDir(), "self.json")
+	args := []string{"scan", "--no-network", "--only", "host,secrets"}
+	var out, errb bytes.Buffer
+	if code := run(append(args, "--format", "json", "--out", base), &out, &errb); code != 0 {
+		t.Fatalf("first run exit %d: %s", code, errb.String())
+	}
+	if code := run(append(args, "--format", "json", "--baseline", base, "--fail-on-new", "info"), &out, &errb); code != 0 {
+		t.Fatalf("second run exit %d (new findings against own baseline): %s\n%s", code, errb.String(), out.String())
 	}
 }
 

@@ -178,3 +178,7 @@ Newest entries at the bottom. One entry per iteration.
 - `reachable list --format md` writes the catalog; `docs/checks.md` generated from it (`make docs`). Plain `reachable list` now also shows the severity range; bad list format/args → exit 64.
 - Staleness guards: `TestChecksDocUpToDate` (docs/checks.md must equal the generated output), `TestCatalogComplete` (every registered check documented, no orphan entries), `TestCatalogListsSourceFindingIDs` (every `ID: "..."` literal in the checks source is in the catalog and every documented concrete ID is still emitted).
 - 2026-12-09T22:27Z loop A: in progress — PLAN item 20
+## 2026-12-10 — loop C (fix: CI red since baseline diff)
+
+- CI `test` job failed from 7d53dca on: `TestScanWithBaseline` used `--fail-on-new critical`, and GitHub runners have a real `/var/run/docker.sock`, so `host.runtime_socket` produced a new critical finding → exit 2. Locally the sandbox has no socket, so it passed.
+- Fix: the baseline CLI test no longer depends on what the machine has (asserts only `not_rechecked`), and `--fail-on-new` is covered by a run compared with its own report (no new findings on any machine).
