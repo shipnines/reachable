@@ -107,3 +107,4 @@ Newest entries at the bottom. One entry per iteration.
 - `reachable` finding evidence is now capped at 50 endpoints (+N more).
 - README: flags and a "Scanning a range" section on connection counts, IDS/flow-log detection and time budget.
 - Tests: CIDR/port parsing limits, host expansion (/32, /31, /22, IPv6), target order and sources, budget, end-to-end scan finding a fake Redis, runner honours `Budgeter`, CLI rejections.
+- 2026-12-09T22:15Z loop C: in progress — PLAN item 11
