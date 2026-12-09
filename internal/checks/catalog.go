@@ -53,6 +53,16 @@ var docs = map[string]Doc{
 		Fix: "Drop hostPath volumes, `hostPID` and `hostNetwork` unless the workload is a node agent that needs them; mount what remains " +
 			"read-only and as narrowly as possible. Pod Security Admission `baseline` blocks all of these.",
 	},
+	"host.sandbox": {
+		Min: check.Low, Max: check.Medium,
+		Does: "Containers only. Reads `Seccomp:` and `NoNewPrivs:` from /proc/self/status and the AppArmor profile or SELinux context " +
+			"from /proc/self/attr. Reports no seccomp filter, an unconfined or complain-mode AppArmor profile, an unconfined SELinux " +
+			"type (spc_t, unconfined_t, …) and, for non-root processes, privilege escalation left enabled.",
+		Findings: []string{"host.sandbox.no_seccomp", "host.sandbox.apparmor_unconfined", "host.sandbox.selinux_unconfined",
+			"host.sandbox.privilege_escalation"},
+		Fix: "Set `seccompProfile.type: RuntimeDefault`, keep the runtime's default AppArmor/SELinux confinement and set " +
+			"`allowPrivilegeEscalation: false`. Pod Security Admission `restricted` enforces all three.",
+	},
 	"k8s.sa_token": {
 		Min: check.Medium, Max: check.Medium,
 		Does: "Checks whether a Kubernetes ServiceAccount token is mounted (/var/run/secrets/kubernetes.io/serviceaccount/token). " +

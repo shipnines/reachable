@@ -9,6 +9,7 @@ Every check is read-only: it never writes to the system, never guesses credentia
 | [`host.privileges`](#hostprivileges) | host | low – critical | Process privileges |
 | [`host.runtime_socket`](#hostruntime_socket) | host | critical | Container runtime socket |
 | [`host.mounts`](#hostmounts) | host | high – critical | Host mounts and namespaces |
+| [`host.sandbox`](#hostsandbox) | host | low – medium | Kernel sandboxing (seccomp, AppArmor/SELinux) |
 | [`k8s.sa_token`](#k8ssa_token) | kubernetes | medium | Mounted ServiceAccount token |
 | [`secrets.env`](#secretsenv) | secrets | medium – high | Credentials in environment variables |
 | [`secrets.files`](#secretsfiles) | secrets | medium – high | Readable credential files |
@@ -49,6 +50,16 @@ Every check is read-only: it never writes to the system, never guesses credentia
 **Findings:** `host.mounts.hostpath_<path>`, `host.mounts.proc_sys_rw`, `host.mounts.sys_rw`, `host.mounts.block_devices`, `host.mounts.host_pid`, `host.mounts.host_network`
 
 **How to fix.** Drop hostPath volumes, `hostPID` and `hostNetwork` unless the workload is a node agent that needs them; mount what remains read-only and as narrowly as possible. Pod Security Admission `baseline` blocks all of these.
+
+## host.sandbox
+
+**Kernel sandboxing (seccomp, AppArmor/SELinux)** · category `host` · severity low – medium
+
+**What it does.** Containers only. Reads `Seccomp:` and `NoNewPrivs:` from /proc/self/status and the AppArmor profile or SELinux context from /proc/self/attr. Reports no seccomp filter, an unconfined or complain-mode AppArmor profile, an unconfined SELinux type (spc_t, unconfined_t, …) and, for non-root processes, privilege escalation left enabled.
+
+**Findings:** `host.sandbox.no_seccomp`, `host.sandbox.apparmor_unconfined`, `host.sandbox.selinux_unconfined`, `host.sandbox.privilege_escalation`
+
+**How to fix.** Set `seccompProfile.type: RuntimeDefault`, keep the runtime's default AppArmor/SELinux confinement and set `allowPrivilegeEscalation: false`. Pod Security Admission `restricted` enforces all three.
 
 ## k8s.sa_token
 

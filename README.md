@@ -96,6 +96,7 @@ install/upgrade (`mode=job`), and writes the JSON report to the pod log.
 | `host.privileges` | root UID, dangerous capabilities, privileged mode, writable root filesystem |
 | `host.runtime_socket` | docker / containerd / CRI-O / podman sockets, also at non-standard mount points |
 | `host.mounts` | sensitive hostPath mounts (host `/`, `/var/lib/kubelet`, `/etc/kubernetes`, `/var/log`, …), writable `/proc/sys` and `/sys`, block devices, hostPID, hostNetwork |
+| `host.sandbox` | missing seccomp, unconfined AppArmor / SELinux, privilege escalation not blocked |
 | `k8s.sa_token` | mounted ServiceAccount token |
 | `k8s.rbac` | dangerous ServiceAccount permissions via SelfSubjectRulesReview (secrets read, pod create/exec/attach, workload controller create/patch, nodes/proxy, wildcards, impersonate/escalate/bind, rolebinding create, token minting, ephemeral containers, admission webhooks) |
 | `k8s.api_anonymous` | API server answering anonymous requests for secrets, pods or namespaces |

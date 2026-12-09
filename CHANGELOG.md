@@ -7,7 +7,9 @@ public interface.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- `host.sandbox`: no seccomp filter, unconfined or complain-mode AppArmor, unconfined SELinux type (spc_t, unconfined_t, …), privilege escalation left enabled for non-root processes.
 
 ## [0.1.0] — not yet tagged
 

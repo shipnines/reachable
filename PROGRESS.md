@@ -319,3 +319,8 @@ Newest entries at the bottom. One entry per iteration.
 - 2026-12-09T23:50Z session (interactive): added v0.2 backlog (items 26–40) to PLAN.md
 - 2026-12-09T23:50Z session (interactive): in progress — PLAN item 26
 - 2026-12-09T23:51Z loop B: in progress — PLAN item 27
+
+## 2026-12-10 — interactive session (`host.sandbox`, v0.2 backlog)
+
+- Added the v0.2 backlog to PLAN.md (items 26–40): sandboxing, cgroup escape, kernel CVEs, AI/ML infra probes (Ollama, vLLM, Jupyter, Ray, MLflow), storage/analytics, proxy/mesh admin endpoints, CI/CD and registries, `serve` mode with Prometheus metrics, `--fix` snippets, `merge` + reachability matrix, `explain`, demo lab, webhook notifications, fuzzing, v0.2 release prep.
+- New check `host.sandbox` (containers only): `Seccomp: 0` → medium `no_seccomp`; AppArmor `unconfined` / complain mode → medium; SELinux `spc_t`, `unconfined_t`, `kernel_t`, … → medium; `NoNewPrivs: 0` for a non-root process → low `privilege_escalation` (deviation from the plan text: for root it adds nothing, the process is already root). Catalog, docs/checks.md, README, CHANGELOG updated.

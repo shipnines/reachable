@@ -14,6 +14,7 @@ func All() []check.Check {
 		Privileges{},
 		RuntimeSocket{},
 		HostMounts{},
+		Sandbox{},
 		ServiceAccountToken{},
 		EnvSecrets{},
 		FileSecrets{},
