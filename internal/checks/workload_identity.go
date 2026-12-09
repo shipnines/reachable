@@ -1,0 +1,129 @@
+package checks
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/rsk0-app/reachable/internal/check"
+)
+
+// WorkloadIdentity finds the cloud identities this workload can assume.
+// It never exchanges tokens or fetches credentials: it only reads the
+// environment variables and file paths that SDKs use, plus the GCP
+// service-account email from the metadata server.
+type WorkloadIdentity struct{}
+
+func (WorkloadIdentity) ID() string       { return "cloud.workload_identity" }
+func (WorkloadIdentity) Title() string    { return "Cloud identity available to this workload" }
+func (WorkloadIdentity) Category() string { return "cloud" }
+
+const identityImpact = "Any code running here can act as this cloud identity with whatever IAM permissions it has; review them, because they are exactly what an attacker gets."
+
+func (WorkloadIdentity) Run(ctx context.Context, env *check.Env) ([]check.Finding, error) {
+	var out []check.Finding
+	getenv := env.Getenv
+
+	// AWS IRSA (EKS IAM Roles for Service Accounts)
+	if role, tok := getenv("AWS_ROLE_ARN"), getenv("AWS_WEB_IDENTITY_TOKEN_FILE"); role != "" && tok != "" {
+		ev := "role " + role + ", web identity token file " + tok
+		if !exists(env.Path(tok)) {
+			ev += " (token file not present)"
+		}
+		out = append(out, check.Finding{
+			ID:          "cloud.workload_identity.aws_irsa",
+			Severity:    check.Medium,
+			Title:       "Pod can assume an AWS IAM role (IRSA)",
+			Impact:      identityImpact,
+			Evidence:    ev,
+			Remediation: "Scope the role's policies to the exact actions and resources the workload needs; use a dedicated ServiceAccount per workload.",
+		})
+	}
+
+	// EKS Pod Identity / ECS task role
+	if full := getenv("AWS_CONTAINER_CREDENTIALS_FULL_URI"); full != "" {
+		host := full
+		if u, err := url.Parse(full); err == nil && u.Host != "" {
+			host = u.Host
+		}
+		out = append(out, check.Finding{
+			ID:          "cloud.workload_identity.aws_container_credentials",
+			Severity:    check.Medium,
+			Title:       "Pod can obtain AWS credentials from a container credentials endpoint (EKS Pod Identity)",
+			Impact:      identityImpact,
+			Evidence:    "credentials endpoint " + host + " (credentials not fetched)",
+			Remediation: "Review the IAM role associated with this ServiceAccount and scope it down.",
+		})
+	} else if getenv("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI") != "" {
+		out = append(out, check.Finding{
+			ID:          "cloud.workload_identity.aws_ecs_task_role",
+			Severity:    check.Medium,
+			Title:       "Task can obtain AWS credentials for its ECS task role",
+			Impact:      identityImpact,
+			Evidence:    "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI is set (credentials not fetched)",
+			Remediation: "Review the task role's IAM policies and scope them down.",
+		})
+	}
+
+	// GCP: long-lived key file
+	if p := getenv("GOOGLE_APPLICATION_CREDENTIALS"); p != "" {
+		ev := "key file " + p
+		if !exists(env.Path(p)) {
+			ev += " (file not present)"
+		}
+		out = append(out, check.Finding{
+			ID:          "cloud.workload_identity.gcp_key_file",
+			Severity:    check.High,
+			Title:       "A Google service-account key file is configured",
+			Impact:      "Service-account keys are long-lived: once copied they work from anywhere until someone rotates them.",
+			Evidence:    ev + " (contents not read)",
+			Remediation: "Replace the key file with GKE Workload Identity and delete the key in IAM.",
+		})
+	}
+
+	// GCP: identity behind the metadata server (Workload Identity or node SA)
+	if !env.NoNetwork {
+		if email, ok := gcpDefaultEmail(ctx, env); ok {
+			out = append(out, check.Finding{
+				ID:          "cloud.workload_identity.gcp_service_account",
+				Severity:    check.Medium,
+				Title:       "Workload runs as a Google service account",
+				Impact:      identityImpact,
+				Evidence:    "metadata default service account: " + email + " (token not fetched)",
+				Remediation: "Use a dedicated Google service account per workload with minimal roles; avoid the Compute Engine default service account.",
+			})
+		}
+	}
+
+	// Azure Workload Identity
+	if tok := getenv("AZURE_FEDERATED_TOKEN_FILE"); tok != "" {
+		ev := "federated token file " + tok
+		if id := getenv("AZURE_CLIENT_ID"); id != "" {
+			ev = "client ID " + id + ", " + ev
+		}
+		out = append(out, check.Finding{
+			ID:          "cloud.workload_identity.azure",
+			Severity:    check.Medium,
+			Title:       "Pod can authenticate as an Azure managed identity (Workload Identity)",
+			Impact:      identityImpact,
+			Evidence:    ev,
+			Remediation: "Scope the identity's Azure role assignments to what the workload needs.",
+		})
+	}
+	return out, nil
+}
+
+func gcpDefaultEmail(ctx context.Context, env *check.Env) (string, bool) {
+	base := strings.TrimRight(env.IMDS.GCP, "/")
+	if base == "" {
+		return "", false
+	}
+	code, body, err := get(ctx, env.InsecureHTTP, http.MethodGet,
+		base+"/computeMetadata/v1/instance/service-accounts/default/email", map[string]string{"Metadata-Flavor": "Google"})
+	email := strings.TrimSpace(body)
+	if err != nil || code != http.StatusOK || !strings.Contains(email, "@") || len(email) > 254 {
+		return "", false
+	}
+	return email, true
+}

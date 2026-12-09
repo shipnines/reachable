@@ -20,6 +20,7 @@ func All() []check.Check {
 		RBAC{},
 		APIAnonymous{},
 		CloudMetadata{},
+		WorkloadIdentity{},
 		Egress{},
 		UnauthServices{},
 	}

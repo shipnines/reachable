@@ -1,0 +1,98 @@
+package checks
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/rsk0-app/reachable/internal/check"
+)
+
+func TestWorkloadIdentityAWSIRSA(t *testing.T) {
+	env := testEnv(t,
+		"AWS_ROLE_ARN=arn:aws:iam::123456789012:role/shop-api",
+		"AWS_WEB_IDENTITY_TOKEN_FILE=/var/run/secrets/eks.amazonaws.com/serviceaccount/token",
+	)
+	writeFile(t, env, "/var/run/secrets/eks.amazonaws.com/serviceaccount/token", "eyJsecret")
+	fs, err := WorkloadIdentity{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasFinding(fs, "cloud.workload_identity.aws_irsa") {
+		t.Fatalf("got %v", findingIDs(fs))
+	}
+	if !strings.Contains(fs[0].Evidence, "role/shop-api") || strings.Contains(fs[0].Evidence, "eyJsecret") || strings.Contains(fs[0].Evidence, "not present") {
+		t.Errorf("evidence = %q", fs[0].Evidence)
+	}
+}
+
+func TestWorkloadIdentityAWSPodIdentityAndECS(t *testing.T) {
+	env := testEnv(t,
+		"AWS_CONTAINER_CREDENTIALS_FULL_URI=http://169.254.170.23/v1/credentials",
+		"AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE=/var/run/secrets/pods.eks.amazonaws.com/serviceaccount/eks-pod-identity-token",
+	)
+	fs, _ := WorkloadIdentity{}.Run(context.Background(), env)
+	if !hasFinding(fs, "cloud.workload_identity.aws_container_credentials") || !strings.Contains(fs[0].Evidence, "169.254.170.23") {
+		t.Fatalf("pod identity: %+v", fs)
+	}
+
+	env = testEnv(t, "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI=/v2/credentials/abc")
+	fs, _ = WorkloadIdentity{}.Run(context.Background(), env)
+	if !hasFinding(fs, "cloud.workload_identity.aws_ecs_task_role") || strings.Contains(fs[0].Evidence, "/v2/credentials/abc") {
+		t.Fatalf("ecs: %+v", fs)
+	}
+}
+
+func TestWorkloadIdentityGCP(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Metadata-Flavor") != "Google" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		if r.URL.Path == "/computeMetadata/v1/instance/service-accounts/default/email" {
+			_, _ = w.Write([]byte("shop-api@proj.iam.gserviceaccount.com"))
+			return
+		}
+		t.Errorf("unexpected metadata path %s", r.URL.Path)
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+
+	env := testEnv(t, "GOOGLE_APPLICATION_CREDENTIALS=/secrets/sa.json")
+	env.IMDS.GCP = srv.URL
+	fs, err := WorkloadIdentity{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasFinding(fs, "cloud.workload_identity.gcp_service_account") || !hasFinding(fs, "cloud.workload_identity.gcp_key_file") {
+		t.Fatalf("got %v", findingIDs(fs))
+	}
+	for _, f := range fs {
+		if f.ID == "cloud.workload_identity.gcp_key_file" && (f.Severity != check.High || !strings.Contains(f.Evidence, "not present")) {
+			t.Errorf("key file finding: %+v", f)
+		}
+	}
+
+	env.NoNetwork = true
+	fs, _ = WorkloadIdentity{}.Run(context.Background(), env)
+	if hasFinding(fs, "cloud.workload_identity.gcp_service_account") {
+		t.Error("metadata queried with --no-network")
+	}
+}
+
+func TestWorkloadIdentityAzureAndNone(t *testing.T) {
+	env := testEnv(t, "AZURE_CLIENT_ID=00000000-1111-2222-3333-444444444444", "AZURE_FEDERATED_TOKEN_FILE=/var/run/secrets/azure/tokens/azure-identity-token")
+	fs, _ := WorkloadIdentity{}.Run(context.Background(), env)
+	if !hasFinding(fs, "cloud.workload_identity.azure") || !strings.Contains(fs[0].Evidence, "00000000-1111") {
+		t.Fatalf("azure: %+v", fs)
+	}
+
+	env = testEnv(t, "PATH=/usr/bin")
+	env.IMDS.GCP = "http://127.0.0.1:1"
+	fs, err := WorkloadIdentity{}.Run(context.Background(), env)
+	if err != nil || len(fs) != 0 {
+		t.Fatalf("expected nothing, got %v %v", fs, err)
+	}
+}

@@ -57,3 +57,9 @@ Newest entries at the bottom. One entry per iteration.
 - MySQL: reads the server greeting only (never logs in) → info `network.unauth_services.mysql` with version.
 - Tests: fake servers for each protocol, assert no password field is ever sent and database names never reach evidence.
 - 2026-12-09T22:06Z session (interactive): in progress — PLAN item 12
+
+## 2026-12-10 — interactive session (`cloud.workload_identity`)
+
+- New check `cloud.workload_identity`: AWS IRSA (`AWS_ROLE_ARN` + token file), EKS Pod Identity (`AWS_CONTAINER_CREDENTIALS_FULL_URI`, host only in evidence), ECS task role, GCP key file via `GOOGLE_APPLICATION_CREDENTIALS` (high: long-lived key; contents never read), GCP default service-account email from metadata, Azure Workload Identity (client ID + token file path). All medium except the GCP key file.
+- No token exchange, no credential fetch; GCP metadata skipped with `--no-network`.
+- Tests for each provider, plus a negative case.
