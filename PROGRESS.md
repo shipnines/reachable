@@ -208,3 +208,4 @@ Newest entries at the bottom. One entry per iteration.
 - `report.AttackPaths`: rules of ordered steps, each satisfied by any of a set of finding IDs (exact or `prefix.`); a path is reported only when every step matches. Narrative-only steps explain the consequence. Paths: pod create → node takeover (with Pod Security admission caveat), token → cluster admin, container escape → node credentials, exec into other pods, cloud credentials + egress, cluster Secrets + egress, open data store + egress, local credentials + reachable internal services.
 - Report JSON gains `attack_paths`; Markdown an "Attack paths" section after the headline; text output lists paths with their finding chain at the top.
 - Tests: chain matching, every-step requirement, prefix semantics, rendering in all formats, and a guard that every pattern names a registered check and every exact ID is listed in the check catalog (loop A's `DocFor`).
+- 2026-12-09T22:31Z loop C: in progress — PLAN item 24
