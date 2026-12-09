@@ -39,3 +39,4 @@ Newest entries at the bottom. One entry per iteration.
 - Container detection now also recognises an overlay root filesystem (containerd + cgroup v2 without /.dockerenv).
 - Fix: `host.privileges` no longer reports capability/privileged findings outside containers (root on a host has all capabilities by design). Found by a smoke run on a Firecracker VM.
 - Next: PLAN item 3 if not already taken, then 5.
+- 2026-12-09T22:05Z session (interactive): in progress — PLAN item 5
