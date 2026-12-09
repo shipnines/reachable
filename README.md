@@ -52,7 +52,17 @@ reachable --fail-on high        # exit 2 if anything high or critical is found
 # one-off run in a namespace
 kubectl -n my-namespace apply -f deploy/job.yaml
 kubectl -n my-namespace logs job/reachable
+
+# scheduled scans from several namespaces with the Helm chart
+helm install reachable deploy/helm/reachable --set 'namespaces={shop,payments}'
 ```
+
+The manifests and the chart run the scanner Pod Security "restricted"
+(non-root, no capabilities, read-only root filesystem). The chart creates a
+ServiceAccount with no RBAC bindings in each namespace (`serviceAccount.create`;
+set it to `false` with `name=default` to scan as the namespace's default
+identity), runs as a CronJob (`mode=cronjob`, default) or a Job on every
+install/upgrade (`mode=job`), and writes the JSON report to the pod log.
 
 ## Checks
 

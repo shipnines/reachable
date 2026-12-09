@@ -1,0 +1,22 @@
+{{- if eq .Values.mode "job" }}
+{{- range $ns := include "reachable.namespaces" . | fromJsonArray }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "reachable.fullname" $ }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "reachable.labels" $ | nindent 4 }}
+  annotations:
+    # Re-run on every install/upgrade instead of failing on an immutable Job.
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: {{ $.Values.backoffLimit }}
+  activeDeadlineSeconds: {{ $.Values.activeDeadlineSeconds }}
+  ttlSecondsAfterFinished: {{ $.Values.ttlSecondsAfterFinished }}
+  template:
+    {{- include "reachable.podTemplate" $ | nindent 4 }}
+{{- end }}
+{{- end }}

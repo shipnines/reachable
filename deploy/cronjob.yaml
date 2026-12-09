@@ -1,4 +1,9 @@
-# Scheduled scan; keep the JSON output from logs or ship it to your log stack.
+# Daily scan; the JSON report goes to the pod log — collect it with your
+# log stack, or diff runs with `reachable --baseline`.
+#   kubectl -n <namespace> apply -f deploy/cronjob.yaml
+#
+# Same pod design as deploy/job.yaml: the namespace's default
+# ServiceAccount, a hardened scanner container (Pod Security "restricted").
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -8,11 +13,13 @@ metadata:
 spec:
   schedule: "17 3 * * *"
   concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
       backoffLimit: 0
+      activeDeadlineSeconds: 600
       ttlSecondsAfterFinished: 86400
       template:
         metadata:
@@ -20,10 +27,22 @@ spec:
             app.kubernetes.io/name: reachable
         spec:
           restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
           containers:
             - name: reachable
               image: ghcr.io/rsk0-app/reachable:dev
+              imagePullPolicy: IfNotPresent
               args: ["scan", "--format", "json"]
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
               resources:
                 requests: { cpu: 10m, memory: 16Mi }
                 limits: { cpu: 200m, memory: 64Mi }

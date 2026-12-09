@@ -1,0 +1,3 @@
+{{- if not (has .Values.mode (list "job" "cronjob")) }}
+{{- fail (printf "mode must be \"job\" or \"cronjob\", got %q" .Values.mode) }}
+{{- end }}

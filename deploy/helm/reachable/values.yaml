@@ -1,0 +1,79 @@
+# -- Run once on install/upgrade ("job") or on a schedule ("cronjob").
+mode: cronjob
+
+# -- Cron schedule for mode=cronjob.
+schedule: "17 3 * * *"
+
+# -- Namespaces to scan from. Each gets its own Job/CronJob (and
+# ServiceAccount, if created), because reachability and RBAC differ per
+# namespace. Empty means the release namespace only. The namespaces must
+# already exist.
+namespaces: []
+
+image:
+  repository: ghcr.io/rsk0-app/reachable
+  # -- Defaults to the chart appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+serviceAccount:
+  # -- Create a dedicated ServiceAccount with NO RBAC bindings. k8s.* checks
+  # then report what a fresh, unprivileged identity can do (e.g. anonymous
+  # or overly broad default grants). Set create=false and name=default to
+  # scan with the namespace's default ServiceAccount instead.
+  create: true
+  # -- Name of the ServiceAccount to create or use. Defaults to the
+  # release fullname.
+  name: ""
+  # -- Mount the token so k8s.rbac / k8s.sa_token can run.
+  automountToken: true
+  annotations: {}
+
+# -- reachable arguments. Results go to the pod log.
+args:
+  - scan
+  - --format
+  - json
+
+# -- Appended to args, e.g. ["--expect-deny", "db.prod:5432", "--fail-on", "high"].
+extraArgs: []
+
+# -- Kill the scan if it runs longer than this.
+activeDeadlineSeconds: 600
+backoffLimit: 0
+ttlSecondsAfterFinished: 86400
+concurrencyPolicy: Forbid
+successfulJobsHistoryLimit: 3
+failedJobsHistoryLimit: 3
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 16Mi
+  limits:
+    cpu: 200m
+    memory: 64Mi
+
+# -- Pod Security "restricted" compliant by default. host.* findings then
+# describe this hardened pod; copy a workload's securityContext here to
+# mirror it.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+podLabels: {}
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

@@ -1,0 +1,7 @@
+reachable will scan from: {{ include "reachable.namespaces" . | fromJsonArray | join ", " }}
+{{- if eq .Values.mode "cronjob" }}
+Schedule: {{ .Values.schedule }}. Trigger a run now:
+  kubectl -n <namespace> create job --from=cronjob/{{ include "reachable.fullname" . }} {{ include "reachable.fullname" . }}-manual
+{{- end }}
+Read the report:
+  kubectl -n <namespace> logs -l app.kubernetes.io/instance={{ .Release.Name }} --tail=-1

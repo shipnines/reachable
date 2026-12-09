@@ -153,3 +153,11 @@ Newest entries at the bottom. One entry per iteration.
 - Not verified locally: this sandbox has no Docker daemon; the CI image job is the first real build. arm64 cross-compile checked with `go build`.
 - 2026-12-09T22:23Z loop C: in progress — PLAN item 17
 - 2026-12-09T22:23Z loop A: in progress — PLAN item 18
+
+## 2026-12-10 — loop C (deploy)
+
+- Reviewed `deploy/job.yaml` / `deploy/cronjob.yaml`: added a Pod Security "restricted" securityContext (non-root 65532, RuntimeDefault seccomp, no privilege escalation, read-only rootfs, drop ALL), `activeDeadlineSeconds`, `startingDeadlineSeconds`, and comments on what host.* findings mean for a hardened scanner pod and how to mirror a workload. Still uses the namespace's default ServiceAccount.
+- Helm chart `deploy/helm/reachable`: `mode` cronjob (default) or job (post-install/upgrade hook, re-created each time), optional `namespaces` list → one Job/CronJob and one ServiceAccount per namespace, ServiceAccount with no RBAC by default (or reuse `default`), args + `extraArgs`, results to logs, restricted securityContext, resources, scheduling knobs, invalid `mode` fails rendering.
+- CI `helm` job: `helm lint` (defaults and job mode with two namespaces), `helm template` asserts object counts and that no Role/ClusterRole/bindings are rendered.
+- Go tests guard the hardened settings in all manifests/values and the absence of RBAC kinds in chart templates.
+- Not verified locally: no `helm` binary in this sandbox (module proxy and get.helm.sh unreachable); the CI job is the first lint/render. Worth checking its result.

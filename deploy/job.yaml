@@ -2,9 +2,13 @@
 #   kubectl -n <namespace> apply -f deploy/job.yaml
 #   kubectl -n <namespace> logs job/reachable
 #
-# The pod deliberately uses the namespace's default ServiceAccount and
-# default settings, so the report shows what a typical workload there can
-# reach. Image: build with `make image` until releases are published.
+# The pod uses the namespace's default ServiceAccount, so k8s.* checks show
+# what a typical workload there can do with its token, and network checks
+# show what that namespace can reach. The scanner itself runs hardened
+# (Pod Security "restricted"), so host.* findings describe this pod; to
+# mirror a specific workload, copy its serviceAccountName and
+# securityContext here. For repeated or multi-namespace runs use the Helm
+# chart in deploy/helm/reachable.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -13,6 +17,7 @@ metadata:
     app.kubernetes.io/name: reachable
 spec:
   backoffLimit: 0
+  activeDeadlineSeconds: 600
   ttlSecondsAfterFinished: 3600
   template:
     metadata:
@@ -20,10 +25,23 @@ spec:
         app.kubernetes.io/name: reachable
     spec:
       restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: reachable
+          # No releases yet: build with `make image` and push to your registry.
           image: ghcr.io/rsk0-app/reachable:dev
+          imagePullPolicy: IfNotPresent
           args: ["scan", "--format", "md"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           resources:
             requests: { cpu: 10m, memory: 16Mi }
             limits: { cpu: 200m, memory: 64Mi }

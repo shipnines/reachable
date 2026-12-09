@@ -34,3 +34,22 @@ jobs:
           docker run --rm --cap-drop=ALL --security-opt no-new-privileges --read-only --user 65532:65532 reachable:ci version
           docker run --rm --cap-drop=ALL --security-opt no-new-privileges --read-only --user 12345:12345 --network none reachable:ci scan --no-network --format json > report.json
           grep -q '"tool": "reachable"' report.json
+
+  helm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: helm lint
+        run: |
+          helm lint deploy/helm/reachable
+          helm lint deploy/helm/reachable --set mode=job --set 'namespaces={shop,payments}'
+      - name: helm template
+        run: |
+          helm template r deploy/helm/reachable > cronjob.yaml
+          grep -q 'kind: CronJob' cronjob.yaml
+          helm template r deploy/helm/reachable --set mode=job --set 'namespaces={shop,payments}' > job.yaml
+          test "$(grep -c 'kind: Job' job.yaml)" = 2
+          test "$(grep -c 'kind: ServiceAccount' job.yaml)" = 2
+          if grep -q 'kind: \(Cluster\)\?Role' job.yaml; then echo "chart must not create RBAC"; exit 1; fi
+          if helm template r deploy/helm/reachable --set mode=daemonset > /dev/null 2>&1; then echo "invalid mode accepted"; exit 1; fi
