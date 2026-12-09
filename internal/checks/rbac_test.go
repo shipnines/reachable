@@ -340,3 +340,39 @@ func TestRBACSkips(t *testing.T) {
 		t.Fatalf("no API server: want skip, got %v", err)
 	}
 }
+
+func TestRBACTokenEphemeralWebhooks(t *testing.T) {
+	cases := []struct {
+		name string
+		rule string
+		want string // finding ID, "" for none of the three
+		sev  check.Severity
+	}{
+		{"mint tokens", `{"verbs":["create"],"apiGroups":[""],"resources":["serviceaccounts/token"]}`, "k8s.rbac.serviceaccount_token", check.Critical},
+		{"mint tokens named", `{"verbs":["create"],"apiGroups":[""],"resources":["serviceaccounts/token"],"resourceNames":["builder"]}`, "k8s.rbac.serviceaccount_token", check.Medium},
+		{"mint via subresource wildcard", `{"verbs":["create"],"apiGroups":[""],"resources":["serviceaccounts/*"]}`, "k8s.rbac.serviceaccount_token", check.Critical},
+		{"read serviceaccounts", `{"verbs":["get","list"],"apiGroups":[""],"resources":["serviceaccounts"]}`, "", 0},
+		{"patch ephemeral", `{"verbs":["patch"],"apiGroups":[""],"resources":["pods/ephemeralcontainers"]}`, "k8s.rbac.ephemeral_containers", check.Critical},
+		{"get ephemeral", `{"verbs":["get"],"apiGroups":[""],"resources":["pods/ephemeralcontainers"]}`, "", 0},
+		{"mutating webhook", `{"verbs":["create"],"apiGroups":["admissionregistration.k8s.io"],"resources":["mutatingwebhookconfigurations"]}`, "k8s.rbac.admission_webhooks", check.Critical},
+		{"validating webhook patch", `{"verbs":["patch"],"apiGroups":["admissionregistration.k8s.io"],"resources":["validatingwebhookconfigurations"]}`, "k8s.rbac.admission_webhooks", check.Critical},
+		{"webhook wrong group", `{"verbs":["create"],"apiGroups":[""],"resources":["mutatingwebhookconfigurations"]}`, "", 0},
+		{"webhook read", `{"verbs":["list","watch"],"apiGroups":["admissionregistration.k8s.io"],"resources":["mutatingwebhookconfigurations"]}`, "", 0},
+	}
+	ids := []string{"k8s.rbac.serviceaccount_token", "k8s.rbac.ephemeral_containers", "k8s.rbac.admission_webhooks"}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := analyzeRules(&RulesReview{Namespace: "app", ResourceRules: mustRules(t, tc.rule)})
+			for _, id := range ids {
+				if got := hasFinding(fs, id); got != (id == tc.want) {
+					t.Fatalf("%s = %v, want %v (%v)", id, got, id == tc.want, findingIDs(fs))
+				}
+			}
+			for _, f := range fs {
+				if f.ID == tc.want && f.Severity != tc.sev {
+					t.Fatalf("%s severity %v, want %v", f.ID, f.Severity, tc.sev)
+				}
+			}
+		})
+	}
+}

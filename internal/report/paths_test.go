@@ -200,3 +200,12 @@ func TestAttackPathSeverityPatterns(t *testing.T) {
 		t.Fatalf("GCP service account + egress: %v", pathIDs(got))
 	}
 }
+
+func TestAttackPathNewRBACFindings(t *testing.T) {
+	if got := pathIDs(AttackPaths(fs("k8s.rbac.ephemeral_containers"))); strings.Join(got, ",") != "exec_into_other_pods" {
+		t.Fatalf("ephemeral containers: got %v, want exec_into_other_pods", got)
+	}
+	if got := pathIDs(AttackPaths(fs("k8s.sa_token.mounted", "k8s.rbac.admission_webhooks"))); strings.Join(got, ",") != "token_to_cluster_admin" {
+		t.Fatalf("admission webhooks: got %v, want token_to_cluster_admin", got)
+	}
+}

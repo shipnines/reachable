@@ -24,7 +24,8 @@ First release.
 - `k8s.rbac` — dangerous ServiceAccount permissions via
   SelfSubjectRulesReview (secrets, pod create/exec/attach, workload
   controller create/patch, nodes/proxy,
-  wildcards, impersonate/escalate/bind, role bindings).
+  wildcards, impersonate/escalate/bind, role bindings, ServiceAccount
+  token minting, ephemeral containers, admission webhooks).
 - `k8s.api_anonymous` — anonymous access to secrets, pods and namespaces.
 - `secrets.env` — credentials in environment variables (names only).
 - `secrets.files` — readable credential files (paths only, never read).

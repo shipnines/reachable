@@ -77,6 +77,7 @@ var (
 		"k8s.rbac.escalate",
 		"k8s.rbac.bind",
 		"k8s.rbac.rolebindings_create",
+		"k8s.rbac.admission_webhooks",
 	}
 	secretReaders = []string{
 		"k8s.rbac.secrets_read",
@@ -86,6 +87,7 @@ var (
 	codeExecElsewhere = []string{
 		"k8s.rbac.pods_exec",
 		"k8s.rbac.pods_attach",
+		"k8s.rbac.ephemeral_containers",
 		"k8s.rbac.nodes_proxy",
 		"network.unauth_services.kubelet",
 	}
@@ -120,7 +122,7 @@ var pathRules = []pathRule{
 		title: "Escalate the pod's token to cluster admin",
 		steps: []ruleStep{
 			{"The ServiceAccount token is mounted in this pod", []string{"k8s.sa_token.mounted"}},
-			{"Its RBAC lets it grant itself more (wildcards, impersonate, escalate, bind or role bindings)", clusterAdminRBAC},
+			{"Its RBAC lets it grant itself more (wildcards, impersonate, escalate, bind, role bindings or admission webhooks)", clusterAdminRBAC},
 		},
 	},
 	{
@@ -135,7 +137,7 @@ var pathRules = []pathRule{
 		id: "exec_into_other_pods", severity: check.Critical,
 		title: "Run commands in other pods",
 		steps: []ruleStep{
-			{"This pod can execute code in other pods (pods/exec, pods/attach, nodes/proxy or an anonymous kubelet)", codeExecElsewhere},
+			{"This pod can execute code in other pods (pods/exec, pods/attach, ephemeral containers, nodes/proxy or an anonymous kubelet)", codeExecElsewhere},
 			{"Each of those pods' tokens, secrets and network access become the attacker's", nil},
 		},
 	},

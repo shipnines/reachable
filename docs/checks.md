@@ -84,9 +84,9 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **ServiceAccount RBAC permissions** · category `kubernetes` · severity low – critical
 
-**What it does.** Uses the mounted token to POST a SelfSubjectRulesReview for the pod's namespace and reports dangerous rules: wildcards, pod create/exec/attach, workload controller create/update/patch, nodes/proxy, impersonate, escalate, bind, (cluster)rolebinding create, secrets get/list/watch and configmaps list. Rules limited to named resources are downgraded.
+**What it does.** Uses the mounted token to POST a SelfSubjectRulesReview for the pod's namespace and reports dangerous rules: wildcards, pod create/exec/attach, workload controller create/update/patch, nodes/proxy, impersonate, escalate, bind, (cluster)rolebinding create, serviceaccounts/token create, pods/ephemeralcontainers update/patch, admission webhook create/update/patch, secrets get/list/watch and configmaps list. Rules limited to named resources are downgraded.
 
-**Findings:** `k8s.rbac.wildcard`, `k8s.rbac.pods_create`, `k8s.rbac.workloads_create`, `k8s.rbac.pods_exec`, `k8s.rbac.pods_attach`, `k8s.rbac.nodes_proxy`, `k8s.rbac.impersonate`, `k8s.rbac.escalate`, `k8s.rbac.bind`, `k8s.rbac.rolebindings_create`, `k8s.rbac.secrets_read`, `k8s.rbac.configmaps_list`
+**Findings:** `k8s.rbac.wildcard`, `k8s.rbac.pods_create`, `k8s.rbac.workloads_create`, `k8s.rbac.pods_exec`, `k8s.rbac.pods_attach`, `k8s.rbac.nodes_proxy`, `k8s.rbac.impersonate`, `k8s.rbac.escalate`, `k8s.rbac.bind`, `k8s.rbac.rolebindings_create`, `k8s.rbac.serviceaccount_token`, `k8s.rbac.ephemeral_containers`, `k8s.rbac.admission_webhooks`, `k8s.rbac.secrets_read`, `k8s.rbac.configmaps_list`
 
 **How to fix.** Give the ServiceAccount a Role with only the verbs and resources it uses, prefer `resourceNames`, and never grant wildcards, escalate, bind or impersonate to workloads.
 

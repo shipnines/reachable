@@ -262,6 +262,27 @@ var dangerousRBAC = []rbacRule{
 		verbs:       []string{"create", "update", "patch"}, group: rbacGroup, resources: []string{"rolebindings", "clusterrolebindings"},
 	},
 	{
+		id: "serviceaccount_token", sev: check.Critical,
+		title:       "ServiceAccount can mint tokens for other ServiceAccounts",
+		impact:      "create on serviceaccounts/token issues a fresh token for any ServiceAccount in scope, so the attacker acts with the permissions of the most privileged one (controllers, CI deployers, operators).",
+		remediation: "Remove create on serviceaccounts/token, or limit it with resourceNames to the ServiceAccounts the workload must act as.",
+		verbs:       []string{"create"}, group: "", resources: []string{"serviceaccounts/token"},
+	},
+	{
+		id: "ephemeral_containers", sev: check.Critical,
+		title:       "ServiceAccount can add ephemeral containers to pods",
+		impact:      "update/patch on pods/ephemeralcontainers injects a container with an attacker-chosen image and command into a running pod, which then runs with that pod's volumes, ServiceAccount token and network (and as privileged without Pod Security admission).",
+		remediation: "Remove update/patch on pods/ephemeralcontainers; grant `kubectl debug` access to people, not workloads.",
+		verbs:       []string{"update", "patch"}, group: "", resources: []string{"pods/ephemeralcontainers"},
+	},
+	{
+		id: "admission_webhooks", sev: check.Critical,
+		title:       "ServiceAccount can create or modify admission webhooks",
+		impact:      "A mutating webhook rewrites every matching object the API server admits, e.g. adds a privileged container or a Secret mount to new pods cluster-wide; a validating webhook sees every object, Secrets included, and can block the cluster's writes.",
+		remediation: "Remove create/update/patch on mutating/validatingwebhookconfigurations; only cluster operators should manage admission webhooks.",
+		verbs:       []string{"create", "update", "patch"}, group: "admissionregistration.k8s.io", resources: []string{"mutatingwebhookconfigurations", "validatingwebhookconfigurations"},
+	},
+	{
 		id: "secrets_read", sev: check.High,
 		title:       "ServiceAccount can read secrets",
 		impact:      "Reading secrets exposes credentials of other workloads, ServiceAccount tokens and TLS keys in scope.",

@@ -97,7 +97,7 @@ install/upgrade (`mode=job`), and writes the JSON report to the pod log.
 | `host.runtime_socket` | docker / containerd / CRI-O / podman sockets, also at non-standard mount points |
 | `host.mounts` | sensitive hostPath mounts (host `/`, `/var/lib/kubelet`, `/etc/kubernetes`, `/var/log`, …), writable `/proc/sys` and `/sys`, block devices, hostPID, hostNetwork |
 | `k8s.sa_token` | mounted ServiceAccount token |
-| `k8s.rbac` | dangerous ServiceAccount permissions via SelfSubjectRulesReview (secrets read, pod create/exec/attach, workload controller create/patch, nodes/proxy, wildcards, impersonate/escalate/bind, rolebinding create) |
+| `k8s.rbac` | dangerous ServiceAccount permissions via SelfSubjectRulesReview (secrets read, pod create/exec/attach, workload controller create/patch, nodes/proxy, wildcards, impersonate/escalate/bind, rolebinding create, token minting, ephemeral containers, admission webhooks) |
 | `k8s.api_anonymous` | API server answering anonymous requests for secrets, pods or namespaces |
 | `secrets.env` | credentials in environment variables (AWS keys, tokens, connection strings) |
 | `secrets.files` | readable credential files: ~/.aws/credentials, kubeconfig, docker config, SSH keys, .git-credentials, .netrc, .pgpass, .env, TLS keys, /run/secrets (paths only, contents never read) |
