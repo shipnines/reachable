@@ -3,6 +3,7 @@ package checks
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
@@ -156,5 +157,25 @@ func TestPrivilegesHostRootHasNoCapabilityFinding(t *testing.T) {
 	}
 	if !hasFinding(fs, "host.privileges.root") {
 		t.Fatalf("root finding missing: %v", findingIDs(fs))
+	}
+}
+
+// With /var/run -> /run (the norm in container images) one socket is
+// visible under two paths; it must be reported once, under the first.
+func TestRuntimeSocketViaVarRunSymlink(t *testing.T) {
+	env := testEnv(t)
+	writeFile(t, env, "/run/docker.sock", "")
+	writeFile(t, env, "/run/containerd/containerd.sock", "")
+	if err := os.MkdirAll(env.Path("/var"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(env.Path("/run"), env.Path("/var/run")); err != nil {
+		t.Fatal(err)
+	}
+	fs, _ := RuntimeSocket{}.Run(context.Background(), env)
+	ids := findingIDs(fs)
+	want := []string{"host.runtime_socket.var_run_docker_sock", "host.runtime_socket.run_containerd_containerd_sock"}
+	if strings.Join(ids, ",") != strings.Join(want, ",") {
+		t.Fatalf("got %v, want %v", ids, want)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/bits"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -71,6 +72,9 @@ var runtimeSockets = []string{
 
 func (RuntimeSocket) Run(_ context.Context, env *check.Env) ([]check.Finding, error) {
 	var out []check.Finding
+	// /var/run is usually a symlink to /run: report each socket once,
+	// under the first path in runtimeSockets that reaches it.
+	seen := map[string]bool{}
 	for _, p := range runtimeSockets {
 		fi, err := os.Stat(env.Path(p))
 		if err != nil {
@@ -79,6 +83,14 @@ func (RuntimeSocket) Run(_ context.Context, env *check.Env) ([]check.Finding, er
 		if fi.Mode()&os.ModeSocket == 0 && !fi.Mode().IsRegular() {
 			continue
 		}
+		key := env.Path(p)
+		if real, err := filepath.EvalSymlinks(key); err == nil {
+			key = real
+		}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
 		out = append(out, check.Finding{
 			ID:          "host.runtime_socket." + slug(p),
 			Severity:    check.Critical,
