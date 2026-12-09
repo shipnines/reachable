@@ -33,21 +33,23 @@ First release.
 - `network.egress` — outbound HTTP(S), DNS, direct-IP TCP, exfiltration
   ports, proxy configuration.
 - `network.unauth_services` — Redis, Memcached, Elasticsearch, etcd,
-  kubelet, Prometheus, PostgreSQL, MongoDB, MySQL, Kafka, ZooKeeper,
-  RabbitMQ, Consul, Docker API, Grafana, Argo CD, Jenkins, Kibana,
-  Kubernetes Dashboard and Vault without authentication.
+  kubelet, Prometheus, node-exporter, container runtime metrics,
+  PostgreSQL, MongoDB, MySQL, Kafka, ZooKeeper, RabbitMQ, Consul, Docker
+  API, Grafana, Argo CD, Jenkins, Kibana, Kubernetes Dashboard and Vault
+  without authentication.
 - `network.expect_deny` — segmentation check for `--expect-deny` targets.
 
 ### Scanning
 
 - Targets from `--targets`, Kubernetes service environment variables, the
-  default gateway, and the Kubernetes API when the ServiceAccount may list
-  services or endpoints.
+  default gateway, the Kubernetes API when the ServiceAccount may list
+  services or endpoints, and node-local ports on 127.0.0.1 when the pod
+  uses hostNetwork.
 - Opt-in `--scan-cidr` (at most /22 per range) with `--ports`.
 - Bounded parallel probing (`--concurrency`, default 16) with deterministic
   output.
 - Run-wide budget `--max-duration` (default 60s); unfinished checks are
-  reported as `budget exceeded`.
+  reported as `budget exceeded` (or `interrupted` after Ctrl-C).
 
 ### Reports
 

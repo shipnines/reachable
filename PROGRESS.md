@@ -241,3 +241,4 @@ Newest entries at the bottom. One entry per iteration.
 - `CONTRIBUTING.md`: safety and code rules, dev commands, step-by-step "adding a check" (registry, stable IDs, Subject, fakes, catalog + `make docs`, attack paths, README/CHANGELOG).
 - `CHANGELOG.md` with the v0.1.0 contents (checks, scanning, reports, packaging); release date left open — no tag was created.
 - Integration workflow prints both JSON reports to the job log (artifact downloads are not reachable from these sessions) and also keeps them as artifacts.
+- CHANGELOG 0.1.0 entry: node-local probes, node-exporter / runtime metrics and the `interrupted` note added.
