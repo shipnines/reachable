@@ -72,3 +72,4 @@ Newest entries at the bottom. One entry per iteration.
   - ZooKeeper 2181: `srvr` four-letter word → `.zookeeper` (medium), version only in evidence; "not in the whitelist" replies are ignored.
   - RabbitMQ management 15672 `/api/overview` → `.rabbitmq` (high); Consul 8500 `/v1/agent/self` → `.consul` (high); Docker API 2375 `/version` → `.docker_api` (critical). Each requires a body marker so unrelated 200s are not reported; bodies never copied to evidence.
 - Tests: fake Kafka (open and SASL-like), junk server, ZooKeeper open/whitelisted-out, HTTP fixtures asserting no credentials sent, no body leakage, 401 and unrelated-200 negatives, probe-table registration.
+- 2026-12-09T22:08Z loop C: in progress — PLAN item 7
