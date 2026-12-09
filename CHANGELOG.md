@@ -46,7 +46,7 @@ First release.
   default gateway, the Kubernetes API when the ServiceAccount may list
   services or endpoints, and node-local ports on 127.0.0.1 when the pod
   uses hostNetwork.
-- Opt-in `--scan-cidr` (at most /22 per range) with `--ports`.
+- Opt-in `--scan-cidr` (at most 1024 addresses, e.g. one /22, across all ranges) with `--ports`.
 - Bounded parallel probing (`--concurrency`, default 16) with deterministic
   output.
 - Run-wide budget `--max-duration` (default 60s); unfinished checks are
