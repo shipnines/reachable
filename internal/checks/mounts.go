@@ -1,0 +1,346 @@
+package checks
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+
+	"github.com/rsk0-app/reachable/internal/check"
+)
+
+// HostMounts looks for host paths, writable kernel interfaces, block
+// devices and host namespaces that make a container escape easy.
+type HostMounts struct{}
+
+func (HostMounts) ID() string       { return "host.mounts" }
+func (HostMounts) Title() string    { return "Host mounts and namespaces" }
+func (HostMounts) Category() string { return "host" }
+
+// MountInfo is one line of /proc/self/mountinfo.
+type MountInfo struct {
+	Root       string // path inside the source filesystem (host path for bind mounts)
+	MountPoint string
+	Options    []string
+	FSType     string
+	Source     string
+}
+
+// ReadOnly reports whether the mount is read-only.
+func (m MountInfo) ReadOnly() bool { return contains(m.Options, "ro") }
+
+type sensitiveHostPath struct {
+	path   string
+	sev    check.Severity
+	impact string
+}
+
+// Ordered most specific first: the first match wins.
+var sensitiveHostPaths = []sensitiveHostPath{
+	{"/etc/kubernetes", check.Critical, "Kubeconfigs and cluster PKI live here: an attacker can act as the kubelet or an admin."},
+	{"/var/lib/kubelet", check.Critical, "Holds the kubelet's credentials and every pod's volumes, including other pods' Secrets and tokens."},
+	{"/var/lib/docker", check.High, "Container images, layers and runtime state of every container on the node."},
+	{"/var/lib/containerd", check.High, "Container images, snapshots and runtime state of every container on the node."},
+	{"/var/run", check.High, "Runtime sockets (docker, containerd, kubelet) live here; talking to them means controlling the node."},
+	{"/run", check.High, "Runtime sockets (docker, containerd, kubelet) live here; talking to them means controlling the node."},
+	{"/var/log", check.High, "Logs of every pod on the node; combined with symlinks in a writable mount it is a known path to read arbitrary host files."},
+	{"/etc", check.High, "Host configuration including /etc/shadow and SSH keys; writable means persistence and privilege escalation on the node."},
+	{"/root", check.High, "The node's root home: SSH keys, shell history, cloud CLI credentials."},
+	{"/home", check.High, "User home directories on the node: SSH keys and credentials."},
+	{"/proc", check.Critical, "The host's /proc exposes every process's environment and memory and kernel tunables."},
+	{"/sys", check.High, "Host /sys exposes kernel and device interfaces that can be abused for escapes."},
+	{"/dev", check.High, "Host devices, including raw disks that can be mounted to read the whole node."},
+	{"/boot", check.High, "Kernel and bootloader of the node; writable means persistence below the OS."},
+}
+
+// Bind mounts that every container gets and that are not interesting.
+var benignMountPoints = map[string]bool{
+	"/etc/hosts": true, "/etc/hostname": true, "/etc/resolv.conf": true,
+	"/dev/termination-log": true, "/run/.containerenv": true,
+}
+
+var benignRootPrefixes = []string{
+	"/var/lib/kubelet/pods/", // pod volumes: emptyDir, projected, etc.
+	"/var/lib/docker/containers/",
+	"/var/lib/containerd/io.containerd.grpc.v1.cri/sandboxes/",
+	"/run/containerd/io.containerd.runtime.v2.task/",
+	"/var/run/containerd/io.containerd.runtime.v2.task/",
+	"/var/lib/rancher/k3s/agent/containerd/",
+}
+
+// Filesystems that can carry a hostPath bind mount.
+var diskFSTypes = map[string]bool{
+	"ext2": true, "ext3": true, "ext4": true, "xfs": true, "btrfs": true, "zfs": true,
+	"vfat": true, "f2fs": true, "overlay": false, "tmpfs": false,
+}
+
+func (HostMounts) Run(_ context.Context, env *check.Env) ([]check.Finding, error) {
+	if env.Context == nil || !env.Context.InContainer {
+		// On a VM or bare host, its own disks, devices and PID 1 are expected.
+		return nil, check.Skip("not running in a container")
+	}
+	mounts, err := ReadMountInfo(env)
+	if err != nil {
+		return nil, check.Skip("cannot read /proc/self/mountinfo: %v", err)
+	}
+	var out []check.Finding
+	out = append(out, hostPathFindings(mounts)...)
+	out = append(out, kernelInterfaceFindings(mounts, env.Context != nil && env.Context.InContainer)...)
+	if f := blockDeviceFinding(env); f != nil {
+		out = append(out, *f)
+	}
+	if DetectHostPID(env) {
+		out = append(out, check.Finding{
+			ID:          "host.mounts.host_pid",
+			Severity:    check.High,
+			Title:       "Container shares the host PID namespace (hostPID)",
+			Impact:      "Every process on the node is visible; with ptrace or root an attacker can read their environment and memory or inject into them.",
+			Evidence:    "PID 1 / kthreadd of the host visible in /proc",
+			Remediation: "Remove hostPID: true from the pod spec.",
+		})
+	}
+	if ifaces, ok := DetectHostNetwork(env); ok {
+		out = append(out, check.Finding{
+			ID:          "host.mounts.host_network",
+			Severity:    check.High,
+			Title:       "Container shares the host network namespace (hostNetwork)",
+			Impact:      "Node-local services on 127.0.0.1 (kubelet, etcd, metrics) are reachable and NetworkPolicies do not apply to this pod.",
+			Evidence:    "node interfaces visible: " + strings.Join(ifaces, ", "),
+			Remediation: "Remove hostNetwork: true unless the workload is a node agent that needs it.",
+		})
+	}
+	return out, nil
+}
+
+// ReadMountInfo parses /proc/self/mountinfo.
+func ReadMountInfo(env *check.Env) ([]MountInfo, error) {
+	f, err := os.Open(env.Path("/proc/self/mountinfo"))
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	var out []MountInfo
+	s := bufio.NewScanner(f)
+	s.Buffer(make([]byte, 64<<10), 1<<20)
+	for s.Scan() {
+		if m, ok := parseMountInfoLine(s.Text()); ok {
+			out = append(out, m)
+		}
+	}
+	return out, s.Err()
+}
+
+func parseMountInfoLine(line string) (MountInfo, bool) {
+	pre, post, ok := strings.Cut(line, " - ")
+	if !ok {
+		return MountInfo{}, false
+	}
+	a := strings.Fields(pre)
+	b := strings.Fields(post)
+	if len(a) < 6 || len(b) < 2 {
+		return MountInfo{}, false
+	}
+	return MountInfo{
+		Root:       unescapeMount(a[3]),
+		MountPoint: unescapeMount(a[4]),
+		Options:    strings.Split(a[5], ","),
+		FSType:     b[0],
+		Source:     b[1],
+	}, true
+}
+
+// unescapeMount decodes the octal escapes the kernel uses for spaces etc.
+func unescapeMount(s string) string {
+	r := strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`)
+	return r.Replace(s)
+}
+
+func hostPathFindings(mounts []MountInfo) []check.Finding {
+	type hit struct {
+		m   MountInfo
+		sp  sensitiveHostPath
+		key string
+	}
+	var hits []hit
+	for _, m := range mounts {
+		if benignMountPoints[m.MountPoint] || !diskFSTypes[m.FSType] {
+			continue
+		}
+		if hasAnyPrefix(m.Root, benignRootPrefixes) {
+			continue
+		}
+		if m.Root == "/" {
+			// The whole host filesystem (or a whole disk) bind-mounted in.
+			if m.MountPoint == "/" {
+				continue // our own root on a plain disk filesystem (VMs)
+			}
+			hits = append(hits, hit{m, sensitiveHostPath{"/", check.Critical,
+				"The node's entire filesystem is mounted: kubelet credentials, other pods' secrets, SSH keys, everything."}, "root"})
+			continue
+		}
+		for _, sp := range sensitiveHostPaths {
+			if m.Root == sp.path || strings.HasPrefix(m.Root, sp.path+"/") {
+				hits = append(hits, hit{m, sp, slug(sp.path)})
+				break
+			}
+		}
+	}
+	sort.SliceStable(hits, func(i, j int) bool { return hits[i].sp.sev > hits[j].sp.sev })
+
+	seen := map[string]bool{}
+	var out []check.Finding
+	for _, h := range hits {
+		id := "host.mounts.hostpath_" + h.key
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		mode := "read-write"
+		if h.m.ReadOnly() {
+			mode = "read-only"
+		}
+		out = append(out, check.Finding{
+			ID:          id,
+			Severity:    h.sp.sev,
+			Title:       fmt.Sprintf("Host path %s is mounted into the container", h.m.Root),
+			Impact:      h.sp.impact,
+			Evidence:    fmt.Sprintf("host %s -> %s (%s, %s)", h.m.Root, h.m.MountPoint, h.m.FSType, mode),
+			Remediation: "Remove the hostPath volume, or narrow it to the exact file the workload needs and mount it readOnly.",
+		})
+	}
+	return out
+}
+
+// kernelInterfaceFindings flags writable /proc/sys and /sys. Runtimes mount
+// both read-only by default; in a privileged container /proc/sys is not
+// separately mounted at all, so a rw /proc without a /proc/sys mount inside
+// a container means /proc/sys is writable.
+func kernelInterfaceFindings(mounts []MountInfo, inContainer bool) []check.Finding {
+	var out []check.Finding
+	procSysMounted, procSysRW, procRW := false, false, false
+	for _, m := range mounts {
+		switch {
+		case m.MountPoint == "/proc/sys":
+			procSysMounted = true
+			procSysRW = !m.ReadOnly()
+		case m.MountPoint == "/proc" && m.FSType == "proc":
+			procRW = !m.ReadOnly()
+		case m.MountPoint == "/sys" && m.FSType == "sysfs" && !m.ReadOnly() && inContainer:
+			out = append(out, check.Finding{
+				ID:          "host.mounts.sys_rw",
+				Severity:    check.High,
+				Title:       "/sys is writable",
+				Impact:      "Writable sysfs exposes kernel and device controls (cgroups release_agent, uevent helpers) used in container escapes.",
+				Evidence:    "/sys mounted rw",
+				Remediation: "Do not run privileged; keep the runtime default that mounts /sys read-only.",
+			})
+		}
+	}
+	if procSysRW || (inContainer && !procSysMounted && procRW) {
+		out = append(out, check.Finding{
+			ID:          "host.mounts.proc_sys_rw",
+			Severity:    check.High,
+			Title:       "/proc/sys is writable",
+			Impact:      "Writable kernel tunables (e.g. core_pattern) are a classic route to code execution on the node.",
+			Evidence:    "/proc/sys is not mounted read-only",
+			Remediation: "Do not run privileged; keep the runtime default that mounts /proc/sys read-only.",
+		})
+	}
+	return out
+}
+
+func blockDeviceFinding(env *check.Env) *check.Finding {
+	entries, err := os.ReadDir(env.Path("/dev"))
+	if err != nil {
+		return nil
+	}
+	var devs []string
+	for _, e := range entries {
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		mode := info.Mode()
+		if mode&os.ModeDevice != 0 && mode&os.ModeCharDevice == 0 && !strings.HasPrefix(e.Name(), "loop") {
+			devs = append(devs, e.Name())
+		}
+	}
+	if len(devs) == 0 {
+		return nil
+	}
+	sort.Strings(devs)
+	return &check.Finding{
+		ID:          "host.mounts.block_devices",
+		Severity:    check.High,
+		Title:       "Host block devices are visible in /dev",
+		Impact:      "With enough privileges an attacker can mount the node's disk and read or modify everything on it.",
+		Evidence:    "/dev: " + strings.Join(devs, ", "),
+		Remediation: "Do not run privileged and do not mount /dev from the host.",
+	}
+}
+
+// DetectHostPID reports whether the host PID namespace is shared: the
+// kernel thread kthreadd (PID 2) or an init system as PID 1 is visible.
+func DetectHostPID(env *check.Env) bool {
+	if b, err := os.ReadFile(env.Path("/proc/2/comm")); err == nil && strings.TrimSpace(string(b)) == "kthreadd" {
+		return true
+	}
+	b, err := os.ReadFile(env.Path("/proc/1/cmdline"))
+	if err != nil {
+		return false
+	}
+	argv0 := strings.SplitN(string(b), "\x00", 2)[0]
+	base := argv0[strings.LastIndex(argv0, "/")+1:]
+	return base == "systemd" || (base == "init" && strings.HasPrefix(argv0, "/sbin/"))
+}
+
+var nodeIfacePrefixes = []string{"cni", "docker", "flannel", "cali", "vxlan.calico", "cilium_", "kube-ipvs", "tunl", "weave", "kube-bridge", "virbr", "ens", "enp", "eno"}
+
+// DetectHostNetwork reports whether the host network namespace is shared,
+// judged by node-only interfaces (CNI bridges, overlay devices, many veths).
+func DetectHostNetwork(env *check.Env) ([]string, bool) {
+	f, err := os.Open(env.Path("/proc/net/dev"))
+	if err != nil {
+		return nil, false
+	}
+	defer f.Close()
+	var node []string
+	veths := 0
+	s := bufio.NewScanner(f)
+	for s.Scan() {
+		name, _, ok := strings.Cut(strings.TrimSpace(s.Text()), ":")
+		if !ok || strings.Contains(name, "|") {
+			continue // header lines
+		}
+		switch {
+		case strings.HasPrefix(name, "veth") || strings.HasPrefix(name, "lxc"):
+			veths++
+		case hasAnyPrefix(name, nodeIfacePrefixes):
+			node = append(node, name)
+		}
+	}
+	if veths >= 2 {
+		node = append(node, fmt.Sprintf("%d veth/lxc interfaces", veths))
+	}
+	return node, len(node) > 0 && (veths >= 2 || hasCNIIface(node))
+}
+
+func hasCNIIface(names []string) bool {
+	for _, n := range names {
+		if !hasAnyPrefix(n, []string{"ens", "enp", "eno"}) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasAnyPrefix(s string, prefixes []string) bool {
+	for _, p := range prefixes {
+		if strings.HasPrefix(s, p) {
+			return true
+		}
+	}
+	return false
+}

@@ -60,6 +60,7 @@ kubectl -n my-namespace logs job/reachable
 |---|---|
 | `host.privileges` | root UID, dangerous capabilities, privileged mode, writable root filesystem |
 | `host.runtime_socket` | docker / containerd / CRI-O / podman sockets |
+| `host.mounts` | sensitive hostPath mounts (host `/`, `/var/lib/kubelet`, `/etc/kubernetes`, `/var/log`, …), writable `/proc/sys` and `/sys`, block devices, hostPID, hostNetwork |
 | `k8s.sa_token` | mounted ServiceAccount token |
 | `k8s.rbac` | dangerous ServiceAccount permissions via SelfSubjectRulesReview (secrets read, pod create/exec/attach, nodes/proxy, wildcards, impersonate/escalate/bind, rolebinding create) |
 | `k8s.api_anonymous` | API server answering anonymous requests for secrets, pods or namespaces |

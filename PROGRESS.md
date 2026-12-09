@@ -30,3 +30,12 @@ Newest entries at the bottom. One entry per iteration.
 - Next: PLAN item 3 (`secrets.files`).
 - 2026-12-09T22:02Z session (interactive): in progress — PLAN item 4
 - 2026-12-09T22:03Z loop C: in progress — PLAN item 3
+
+## 2026-12-10 — interactive session (`host.mounts`)
+
+- New check `host.mounts` (containers only; skipped on VMs/bare hosts where own disks, devices and PID 1 are expected).
+- Parses `/proc/self/mountinfo` and uses the mount *root* field to see the host path behind bind mounts. Flags sensitive hostPaths: host `/` (critical), `/etc/kubernetes`, `/var/lib/kubelet`, `/proc` (critical), `/var/lib/docker|containerd`, `/run`, `/var/run`, `/var/log`, `/etc`, `/root`, `/home`, `/sys`, `/dev`, `/boot` (high), with rw/ro in evidence. Ignores standard k8s bind mounts (etc-hosts, termination-log, pod volumes under `/var/lib/kubelet/pods/`).
+- Writable `/proc/sys` (including privileged containers where it is not separately mounted) and writable `/sys` → high. Host block devices in `/dev` → high. hostPID (kthreadd or systemd/init as PID 1) and hostNetwork (CNI/overlay interfaces, ≥2 veth) → high. `DetectHostPID` / `DetectHostNetwork` exported for PLAN item 22.
+- Container detection now also recognises an overlay root filesystem (containerd + cgroup v2 without /.dockerenv).
+- Fix: `host.privileges` no longer reports capability/privileged findings outside containers (root on a host has all capabilities by design). Found by a smoke run on a Firecracker VM.
+- Next: PLAN item 3 if not already taken, then 5.

@@ -28,7 +28,7 @@ func DetectContext(env *check.Env) *check.Context {
 		c.UID = uid
 	}
 
-	if exists(env.Path("/.dockerenv")) || exists(env.Path("/run/.containerenv")) || cgroupLooksContainerized(env) {
+	if exists(env.Path("/.dockerenv")) || exists(env.Path("/run/.containerenv")) || cgroupLooksContainerized(env) || rootIsOverlay(env) {
 		c.InContainer = true
 	}
 
@@ -79,6 +79,21 @@ func procUID(env *check.Env) (int, bool) {
 		}
 	}
 	return 0, false
+}
+
+// rootIsOverlay catches containerd / cgroup v2 setups where neither
+// /.dockerenv nor a telling /proc/1/cgroup exists.
+func rootIsOverlay(env *check.Env) bool {
+	mounts, err := ReadMountInfo(env)
+	if err != nil {
+		return false
+	}
+	for _, m := range mounts {
+		if m.MountPoint == "/" && (m.FSType == "overlay" || m.FSType == "fuse-overlayfs") {
+			return true
+		}
+	}
+	return false
 }
 
 func cgroupLooksContainerized(env *check.Env) bool {

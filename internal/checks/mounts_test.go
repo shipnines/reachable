@@ -1,0 +1,208 @@
+package checks
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"syscall"
+	"testing"
+
+	"github.com/rsk0-app/reachable/internal/check"
+)
+
+// A pod with typical k8s bind mounts plus a dangerous hostPath of the kubelet dir.
+const mountinfoRisky = `2301 2200 0:310 / / rw,relatime master:900 - overlay overlay rw,lowerdir=/l,upperdir=/u,workdir=/w
+2302 2301 0:315 / /proc rw,nosuid,nodev,noexec,relatime - proc proc rw
+2303 2302 0:315 /sys /proc/sys ro,nosuid,nodev,noexec,relatime - proc proc rw
+2304 2301 0:316 / /sys ro,nosuid,nodev,noexec,relatime - sysfs sysfs ro
+2310 2301 259:1 /var/lib/kubelet/pods/abc/etc-hosts /etc/hosts rw,relatime - ext4 /dev/nvme0n1p1 rw
+2311 2301 259:1 /var/lib/kubelet/pods/abc/containers/app/123 /dev/termination-log rw,relatime - ext4 /dev/nvme0n1p1 rw
+2312 2301 259:1 /var/lib/kubelet/pods/abc/volumes/kubernetes.io~empty-dir/cache /cache rw,relatime - ext4 /dev/nvme0n1p1 rw
+2313 2301 0:300 / /var/run/secrets/kubernetes.io/serviceaccount ro,relatime - tmpfs tmpfs rw
+2314 2301 259:1 /var/lib/kubelet /host/kubelet rw,relatime - ext4 /dev/nvme0n1p1 rw
+2315 2301 259:1 /var/log /host/log ro,relatime - ext4 /dev/nvme0n1p1 rw
+2316 2301 259:1 /var/log/pods /host/podlogs ro,relatime - ext4 /dev/nvme0n1p1 rw
+2317 2301 259:1 /my\040data /data rw,relatime - xfs /dev/sdb rw
+`
+
+const mountinfoPrivileged = `100 90 0:50 / / rw,relatime - overlay overlay rw
+101 100 0:51 / /proc rw,nosuid,nodev,noexec,relatime - proc proc rw
+102 100 0:52 / /sys rw,nosuid,nodev,noexec,relatime - sysfs sysfs rw
+103 100 8:1 / /host rw,relatime - ext4 /dev/sda1 rw
+`
+
+const mountinfoHardened = `100 90 0:50 / / ro,relatime - overlay overlay rw
+101 100 0:51 / /proc rw,nosuid,nodev,noexec,relatime - proc proc rw
+102 101 0:51 /sys /proc/sys ro,relatime - proc proc rw
+103 100 0:52 / /sys ro,nosuid,nodev,noexec,relatime - sysfs sysfs ro
+104 100 8:1 /var/lib/kubelet/pods/x/etc-hosts /etc/hosts rw,relatime - ext4 /dev/sda1 rw
+`
+
+func mountsEnv(t *testing.T, mountinfo string) *check.Env {
+	t.Helper()
+	env := testEnv(t)
+	env.Context.InContainer = true
+	writeFile(t, env, "/proc/self/mountinfo", mountinfo)
+	return env
+}
+
+func TestHostMountsRisky(t *testing.T) {
+	env := mountsEnv(t, mountinfoRisky)
+	fs, err := HostMounts{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasFinding(fs, "host.mounts.hostpath_var_lib_kubelet") || !hasFinding(fs, "host.mounts.hostpath_var_log") {
+		t.Fatalf("got %v", findingIDs(fs))
+	}
+	for _, f := range fs {
+		if strings.Contains(f.Evidence, "etc-hosts") || strings.Contains(f.Evidence, "empty-dir") || strings.Contains(f.Evidence, "termination") {
+			t.Errorf("benign k8s mount reported: %+v", f)
+		}
+		if f.ID == "host.mounts.hostpath_var_lib_kubelet" && (f.Severity != check.Critical || !strings.Contains(f.Evidence, "read-write")) {
+			t.Errorf("kubelet finding wrong: %+v", f)
+		}
+		if f.ID == "host.mounts.hostpath_var_log" && !strings.Contains(f.Evidence, "read-only") {
+			t.Errorf("var_log mode wrong: %+v", f)
+		}
+	}
+	if hasFinding(fs, "host.mounts.proc_sys_rw") || hasFinding(fs, "host.mounts.sys_rw") {
+		t.Errorf("default ro kernel mounts reported: %v", findingIDs(fs))
+	}
+	// /var/log and /var/log/pods collapse into one finding
+	n := 0
+	for _, f := range fs {
+		if f.ID == "host.mounts.hostpath_var_log" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("expected one var_log finding, got %d", n)
+	}
+}
+
+func TestHostMountsPrivileged(t *testing.T) {
+	env := mountsEnv(t, mountinfoPrivileged)
+	fs, err := HostMounts{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"host.mounts.hostpath_root", "host.mounts.proc_sys_rw", "host.mounts.sys_rw"} {
+		if !hasFinding(fs, id) {
+			t.Errorf("missing %s in %v", id, findingIDs(fs))
+		}
+	}
+}
+
+func TestHostMountsHardened(t *testing.T) {
+	env := mountsEnv(t, mountinfoHardened)
+	fs, err := HostMounts{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 0 {
+		t.Fatalf("expected clean, got %v", findingIDs(fs))
+	}
+}
+
+func TestHostMountsSkipsOutsideContainers(t *testing.T) {
+	// A VM with extra whole disks mounted, PID 1 init and real block devices
+	// is not a container problem.
+	env := testEnv(t)
+	writeFile(t, env, "/proc/self/mountinfo", `20 1 8:1 / / rw,relatime - ext4 /dev/vda rw
+21 20 8:16 / /opt/data rw,relatime - ext4 /dev/vdc rw
+22 20 0:5 / /proc rw - proc proc rw
+`)
+	writeFile(t, env, "/proc/1/cmdline", "/sbin/init\x00")
+	DetectContext(env)
+	if env.Context.InContainer {
+		t.Fatal("ext4 root detected as container")
+	}
+	var skip *check.SkipError
+	if _, err := (HostMounts{}).Run(context.Background(), env); !errors.As(err, &skip) {
+		t.Fatalf("expected skip on a VM, got %v", err)
+	}
+}
+
+func TestHostMountsSkipWithoutMountinfo(t *testing.T) {
+	env := testEnv(t)
+	env.Context.InContainer = true
+	var skip *check.SkipError
+	if _, err := (HostMounts{}).Run(context.Background(), env); !errors.As(err, &skip) {
+		t.Fatalf("expected skip, got %v", err)
+	}
+}
+
+func TestOverlayRootMeansContainer(t *testing.T) {
+	env := testEnv(t)
+	writeFile(t, env, "/proc/self/mountinfo", mountinfoHardened)
+	if !DetectContext(env).InContainer {
+		t.Fatal("overlay root not detected as container")
+	}
+}
+
+func TestParseMountInfoEscapes(t *testing.T) {
+	m, ok := parseMountInfoLine(`2317 2301 259:1 /my\040data /data rw,relatime shared:1 master:2 - xfs /dev/sdb rw`)
+	if !ok || m.Root != "/my data" || m.FSType != "xfs" || m.MountPoint != "/data" {
+		t.Fatalf("parsed %+v ok=%v", m, ok)
+	}
+	if _, ok := parseMountInfoLine("garbage"); ok {
+		t.Fatal("garbage parsed")
+	}
+}
+
+func TestDetectHostPID(t *testing.T) {
+	env := testEnv(t)
+	if DetectHostPID(env) {
+		t.Fatal("empty /proc detected as hostPID")
+	}
+	writeFile(t, env, "/proc/1/cmdline", "/app/server\x00--port\x008080\x00")
+	if DetectHostPID(env) {
+		t.Fatal("app as PID 1 detected as hostPID")
+	}
+	writeFile(t, env, "/proc/1/cmdline", "/usr/lib/systemd/systemd\x00--switched-root\x00")
+	if !DetectHostPID(env) {
+		t.Fatal("systemd PID 1 not detected")
+	}
+
+	env2 := testEnv(t)
+	writeFile(t, env2, "/proc/2/comm", "kthreadd\n")
+	if !DetectHostPID(env2) {
+		t.Fatal("kthreadd not detected")
+	}
+}
+
+func TestDetectHostNetwork(t *testing.T) {
+	header := "Inter-|   Receive |  Transmit\n face |bytes    packets|bytes\n"
+	env := testEnv(t)
+	writeFile(t, env, "/proc/net/dev", header+"    lo: 1 2\n  eth0: 3 4\n")
+	if _, ok := DetectHostNetwork(env); ok {
+		t.Fatal("pod netns detected as hostNetwork")
+	}
+	writeFile(t, env, "/proc/net/dev", header+"    lo: 1\n  ens5: 1\n  cni0: 1\n vethabc: 1\n vethdef: 1\n flannel.1: 1\n")
+	ifaces, ok := DetectHostNetwork(env)
+	if !ok || !strings.Contains(strings.Join(ifaces, ","), "cni0") {
+		t.Fatalf("hostNetwork not detected: %v", ifaces)
+	}
+	// A VM with only a physical NIC is not a hostNetwork pod.
+	writeFile(t, env, "/proc/net/dev", header+"    lo: 1\n  ens5: 1\n")
+	if _, ok := DetectHostNetwork(env); ok {
+		t.Fatal("plain VM detected as hostNetwork")
+	}
+}
+
+func TestBlockDevices(t *testing.T) {
+	env := testEnv(t)
+	writeFile(t, env, "/dev/null.txt", "") // regular file, ignored
+	if f := blockDeviceFinding(env); f != nil {
+		t.Fatalf("regular files reported: %+v", f)
+	}
+	// Creating real device nodes needs root; only run that part when possible.
+	if err := syscall.Mknod(env.Path("/dev/sda"), syscall.S_IFBLK|0o600, 8<<8); err != nil {
+		t.Skipf("mknod not permitted: %v", err)
+	}
+	f := blockDeviceFinding(env)
+	if f == nil || !strings.Contains(f.Evidence, "sda") {
+		t.Fatalf("block device not reported: %+v", f)
+	}
+}

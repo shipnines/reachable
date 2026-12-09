@@ -138,7 +138,9 @@ func (Privileges) Run(_ context.Context, env *check.Env) ([]check.Finding, error
 
 	if capHex, ok := status["CapEff"]; ok {
 		capEff, err := strconv.ParseUint(strings.TrimSpace(capHex), 16, 64)
-		if err == nil {
+		// Outside a container a root process holds every capability by
+		// design; the root finding above already covers it.
+		if err == nil && env.Context != nil && env.Context.InContainer {
 			out = append(out, capabilityFindings(capEff)...)
 		}
 	}

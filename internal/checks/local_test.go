@@ -22,6 +22,7 @@ CapEff:	0000000000000000
 
 func TestPrivilegesRootWithDefaultCaps(t *testing.T) {
 	env := testEnv(t)
+	env.Context.InContainer = true
 	writeFile(t, env, "/proc/self/status", statusRoot)
 	writeFile(t, env, "/proc/self/mounts", "overlay / overlay rw,relatime 0 0\n")
 
@@ -46,6 +47,7 @@ func TestPrivilegesRootWithDefaultCaps(t *testing.T) {
 
 func TestPrivilegesPrivileged(t *testing.T) {
 	env := testEnv(t)
+	env.Context.InContainer = true
 	writeFile(t, env, "/proc/self/status", "Uid:\t0\t0\t0\t0\nCapEff:\t000001ffffffffff\n")
 	fs, err := Privileges{}.Run(context.Background(), env)
 	if err != nil {
@@ -139,5 +141,20 @@ func TestDetectContext(t *testing.T) {
 	}
 	if c.UID != 1000 {
 		t.Errorf("uid = %d", c.UID)
+	}
+}
+
+func TestPrivilegesHostRootHasNoCapabilityFinding(t *testing.T) {
+	env := testEnv(t) // not in a container
+	writeFile(t, env, "/proc/self/status", "Uid:\t0\t0\t0\t0\nCapEff:\t000001ffffffffff\n")
+	fs, err := Privileges{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hasFinding(fs, "host.privileges.privileged") || hasFinding(fs, "host.privileges.capabilities") {
+		t.Fatalf("capability findings on a host: %v", findingIDs(fs))
+	}
+	if !hasFinding(fs, "host.privileges.root") {
+		t.Fatalf("root finding missing: %v", findingIDs(fs))
 	}
 }

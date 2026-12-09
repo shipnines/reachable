@@ -13,6 +13,7 @@ func All() []check.Check {
 	return []check.Check{
 		Privileges{},
 		RuntimeSocket{},
+		HostMounts{},
 		ServiceAccountToken{},
 		EnvSecrets{},
 		RBAC{},
