@@ -224,3 +224,4 @@ Newest entries at the bottom. One entry per iteration.
 - `TestAttackPathPatternsExist` (report): every finding pattern in an attack-path rule must match a cataloged finding, so a typo or rename can no longer silently disable a path (verified by mutation: a misspelt `k8s.rbac.secrets_read` fails it).
 - CI note: the `ci` red runs on 1d0726a / 3b42b43 were `TestScanWithBaseline`, fixed by loop C in bba26cc; later runs are green.
 - Runner fix: a run cancelled by Ctrl-C was reported as `budget exceeded` on the in-flight and unstarted checks; it now says `interrupted` (only a passed `--max-duration` deadline says `budget exceeded`). `TestRunInterrupted` covers it.
+- Report headers (Markdown and text) now say when the pod shares the host network, so readers know why 127.0.0.1 targets appear.

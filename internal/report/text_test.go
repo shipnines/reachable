@@ -66,3 +66,28 @@ func TestWriteTextEmpty(t *testing.T) {
 		t.Fatalf("got %q", buf.String())
 	}
 }
+
+func TestHostNetworkInHeaders(t *testing.T) {
+	r := sample()
+	var md, txt bytes.Buffer
+	if err := r.WriteMarkdown(&md); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.WriteText(&txt, false); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(md.String(), "Host network") || strings.Contains(txt.String(), "host network") {
+		t.Fatal("host network shown without hostNetwork")
+	}
+	r.Context.HostNetwork = true
+	md.Reset()
+	txt.Reset()
+	_ = r.WriteMarkdown(&md)
+	_ = r.WriteText(&txt, false)
+	if !strings.Contains(md.String(), "| Host network | yes") {
+		t.Errorf("markdown header lacks host network:\n%s", md.String())
+	}
+	if first, _, _ := strings.Cut(txt.String(), "\n"); !strings.Contains(first, "host network") {
+		t.Errorf("text header lacks host network: %q", first)
+	}
+}

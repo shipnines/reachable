@@ -93,6 +93,9 @@ func (r *Report) WriteMarkdown(w io.Writer) error {
 		p("| Namespace | %s |\n", orDash(c.Namespace))
 		p("| API server | %s |\n", orDash(c.APIServer))
 	}
+	if c.HostNetwork {
+		p("| Host network | yes (node-local ports probed on 127.0.0.1) |\n")
+	}
 	p("| Default gateway | %s |\n\n", orDash(c.DefaultGateway))
 
 	findings := r.Findings()

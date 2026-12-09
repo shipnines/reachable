@@ -56,6 +56,9 @@ func (r *Report) WriteText(w io.Writer, color bool) error {
 	} else if c.InContainer {
 		where = append(where, "container")
 	}
+	if c.HostNetwork {
+		where = append(where, "host network")
+	}
 	p("%s %s — %s\n", style("reachable", ansiBold), r.Version, strings.Join(where, ", "))
 	if r.Baseline != nil {
 		bs := r.Baseline
