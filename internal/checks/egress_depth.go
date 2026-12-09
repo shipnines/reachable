@@ -30,10 +30,10 @@ var exfilPorts = []struct {
 var proxyVars = []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"}
 
 // egressDepth runs the direct-IP, exfiltration-port and proxy checks.
-// Production defaults (check.NewEnv): 1.1.1.1:443 tests outbound TCP to a
-// bare IP with no DNS involved; portquiz.net accepts TCP on every port, so
-// a completed handshake there means the port is open outbound. Only
-// handshakes are made; nothing is sent.
+// Production defaults (check.NewEnv): 1.1.1.1:443 tests outbound TLS to a
+// bare IP with no DNS involved (verified handshake, no data); portquiz.net
+// answers HTTP on every port, so one GET per port that gets an HTTP reply
+// means the port is open outbound.
 func egressDepth(ctx context.Context, env *check.Env) []check.Finding {
 	var out []check.Finding
 
@@ -57,7 +57,7 @@ func egressDepth(ctx context.Context, env *check.Env) []check.Finding {
 			attempts[i].ok = tlsVerified(ctx, env, attempts[i].addr)
 			return
 		}
-		attempts[i].ok = tcpOpen(ctx, env, attempts[i].addr)
+		attempts[i].ok = portquizAnswers(ctx, env, attempts[i].addr, portHost)
 	})
 
 	offset := 0
@@ -120,6 +120,15 @@ func tlsVerified(ctx context.Context, env *check.Env, addr string) bool {
 		return false
 	}
 	return true
+}
+
+// portquizAnswers sends one plain HTTP GET to the port-test host and
+// requires an HTTP response. portquiz.net answers HTTP on every port, so a
+// reply proves the port is open end to end; a transparent proxy that only
+// accepts the TCP handshake (and then closes or stalls) does not count.
+func portquizAnswers(ctx context.Context, env *check.Env, addr, host string) bool {
+	resp, err := exchange(ctx, env, addr, "GET / HTTP/1.0\r\nHost: "+host+"\r\nUser-Agent: reachable\r\n\r\n")
+	return err == nil && strings.HasPrefix(resp, "HTTP/")
 }
 
 // proxyFinding reports proxy environment variables. Proxy URLs can carry

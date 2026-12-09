@@ -29,7 +29,7 @@ func egressDialer(t *testing.T, env *check.Env, allowed ...string) *[]string {
 // it is set (a TLS server with a certificate for that IP).
 func egressDialerTLS(t *testing.T, env *check.Env, tlsAddr string, allowed ...string) *[]string {
 	t.Helper()
-	ln := fakeLineServer(t, "")
+	ln := fakeLineServer(t, "HTTP/1.0 200 OK\r\n\r\nport open\n")
 	dial := env.Dial
 	var mu sync.Mutex
 	var tried []string
@@ -205,5 +205,38 @@ func TestEgressBudgetCoversFilteredEgress(t *testing.T) {
 	// DNS + 2 fetches at 2×timeout + depth dials + slack.
 	if b := (Egress{}).Budget(env); b < 6*time.Second {
 		t.Fatalf("budget %v too small", b)
+	}
+}
+
+// A transparent proxy that accepts the handshake on an exfil port but never
+// answers like portquiz does not count as open.
+func TestEgressPortsTransparentProxy(t *testing.T) {
+	env := depthEnv(t)
+	env.EgressDirectIP = ""
+	silent := fakeConnServer(t, func(c net.Conn) {}) // accept, then close
+	dial := env.Dial
+	env.Dial = func(ctx context.Context, network, a string) (net.Conn, error) {
+		return dial(ctx, network, silent)
+	}
+	fs, _ := Egress{}.Run(context.Background(), env)
+	if hasFinding(fs, "network.egress.ports") {
+		t.Fatalf("handshake-only ports reported: %v", findingIDs(fs))
+	}
+}
+
+func TestPortquizRequest(t *testing.T) {
+	env := depthEnv(t)
+	gotc := make(chan string, 1)
+	addr := fakeConnServer(t, func(c net.Conn) {
+		buf := make([]byte, 256)
+		n, _ := c.Read(buf)
+		gotc <- string(buf[:n])
+		c.Write([]byte("HTTP/1.1 200 OK\r\n\r\n"))
+	})
+	if !portquizAnswers(context.Background(), env, addr, "portquiz.net") {
+		t.Fatal("HTTP answer not accepted")
+	}
+	if got := <-gotc; !strings.HasPrefix(got, "GET / HTTP/1.0\r\nHost: portquiz.net\r\n") {
+		t.Fatalf("request = %q", got)
 	}
 }
