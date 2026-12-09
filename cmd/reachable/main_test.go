@@ -88,3 +88,24 @@ func TestScanWithBaseline(t *testing.T) {
 		t.Fatalf("baseline summary = %+v\n%s", rep.Baseline, out.String())
 	}
 }
+
+func TestScanTextFormatAndDefault(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := run([]string{"scan", "--no-network", "--format", "text", "--only", "host.runtime_socket"}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	if !strings.HasPrefix(out.String(), "reachable ") || strings.Contains(out.String(), "\x1b[") {
+		t.Fatalf("text output = %q", out.String())
+	}
+	// Not a terminal: the default stays Markdown.
+	out.Reset()
+	if code := run([]string{"scan", "--no-network", "--only", "host.runtime_socket"}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if !strings.HasPrefix(out.String(), "# reachable report") {
+		t.Fatalf("default output is not markdown: %q", out.String()[:40])
+	}
+	if isTerminal(&out) {
+		t.Fatal("buffer detected as terminal")
+	}
+}

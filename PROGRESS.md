@@ -135,3 +135,10 @@ Newest entries at the bottom. One entry per iteration.
 - CLI: `--baseline FILE` (must be a reachable JSON report; bad file → exit 64) and `--fail-on-new SEVERITY` (requires `--baseline`).
 - Tests: evidence change stays unchanged, new/fixed/not-rechecked counts, duplicate keys, foreign JSON rejected, no diff fields without baseline, CLI flow, runner fills keys.
 - 2026-12-09T22:20Z loop C: in progress — PLAN item 15
+
+## 2026-12-10 — loop C (`--format text`)
+
+- `report.WriteText`: compact terminal output — header (host, uid, k8s namespace), one aligned line per finding worst-first with evidence indented below, NEW tags and FIXD lines with a baseline, summary counts plus skipped/error totals, and error notes.
+- ANSI colour by severity only when writing to a TTY, `NO_COLOR` unset and `TERM` != dumb. Evidence is flattened to one line and stripped of control characters so findings cannot inject terminal escapes.
+- `--format` now defaults to `text` when stdout is a terminal and no `--out` is given; Markdown stays the default otherwise (pipes, files, CI logs).
+- Tests: plain/colour output, ordering, escape stripping, empty report, CLI text and non-TTY default.

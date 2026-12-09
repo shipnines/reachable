@@ -62,7 +62,7 @@ func scan(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	fs.Usage = func() { fmt.Fprint(stderr, usage); fs.PrintDefaults() }
 
-	format := fs.String("format", "md", "output format: md or json")
+	format := fs.String("format", "", "output format: text, md or json (default: text on a terminal, md otherwise)")
 	out := fs.String("out", "", "write the report to this file instead of stdout")
 	timeout := fs.Duration("timeout", 2*time.Second, "timeout for a single network operation")
 	noNetwork := fs.Bool("no-network", false, "skip every check that sends packets")
@@ -138,8 +138,14 @@ func scan(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "--concurrency must be between 1 and 256, got %d\n", *concurrency)
 		return 64
 	}
-	if *format != "md" && *format != "json" {
-		fmt.Fprintf(stderr, "unknown format %q (want md or json)\n", *format)
+	if *format == "" {
+		*format = "md"
+		if *out == "" && isTerminal(stdout) {
+			*format = "text"
+		}
+	}
+	if *format != "md" && *format != "json" && *format != "text" {
+		fmt.Fprintf(stderr, "unknown format %q (want text, md or json)\n", *format)
 		return 64
 	}
 
@@ -176,9 +182,12 @@ func scan(args []string, stdout, stderr io.Writer) int {
 		defer f.Close()
 		w = f
 	}
-	if *format == "json" {
+	switch *format {
+	case "json":
 		err = rep.WriteJSON(w)
-	} else {
+	case "text":
+		err = rep.WriteText(w, *out == "" && isTerminal(stdout) && colorAllowed())
+	default:
 		err = rep.WriteMarkdown(w)
 	}
 	if err != nil {
@@ -203,4 +212,19 @@ func splitList(s string) []string {
 		}
 	}
 	return out
+}
+
+// isTerminal reports whether w is a character device (a TTY).
+func isTerminal(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	if !ok {
+		return false
+	}
+	st, err := f.Stat()
+	return err == nil && st.Mode()&os.ModeCharDevice != 0
+}
+
+// colorAllowed honours NO_COLOR (https://no-color.org) and TERM=dumb.
+func colorAllowed() bool {
+	return os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb"
 }

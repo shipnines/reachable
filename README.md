@@ -82,7 +82,7 @@ or the pod's namespace on 403; capped at 256 targets).
 ## Flags
 
 ```
---format md|json     output format (default md)
+--format text|md|json  output format (default: text on a terminal, md otherwise; NO_COLOR disables colour)
 --out FILE           write the report to a file
 --timeout 2s         timeout for one network operation
 --no-network         only local checks

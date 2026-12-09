@@ -27,7 +27,7 @@ Rules for every item are in [CLAUDE.md](CLAUDE.md).
 - [x] 12. `cloud.workload_identity` — detect pod identities without using them: AWS IRSA (`AWS_ROLE_ARN`, `AWS_WEB_IDENTITY_TOKEN_FILE`), EKS Pod Identity (`AWS_CONTAINER_CREDENTIALS_FULL_URI`), GCP Workload Identity (metadata `email` of default SA), Azure Workload Identity (`AZURE_FEDERATED_TOKEN_FILE`). Report identity names as medium "pod has a cloud identity" so users can review its permissions.
 - [x] 13. Egress depth — direct-IP egress (bypassing DNS) to 1.1.1.1:443, common exfil ports (22, 25, 53/tcp, 587, 8443), and whether an HTTP proxy env var is set (info).
 - [x] 14. Baseline diff — `--baseline previous.json`: mark findings as new / fixed / unchanged in both outputs; `--fail-on-new SEVERITY`. Finding IDs must stay stable; add evidence-independent identity key if needed.
-- [ ] 15. `--format text` — compact colored terminal output, default when stdout is a TTY; Markdown stays default otherwise.
+- [x] 15. `--format text` — compact colored terminal output, default when stdout is a TTY; Markdown stays default otherwise.
 - [ ] 16. Container image — multi-stage Dockerfile (distroless static, non-root UID 65532), `make image`. Image must not need any capability to run.
 - [ ] 17. Deploy — `deploy/job.yaml` and `deploy/cronjob.yaml` reviewed; Helm chart `deploy/helm/reachable` (Job or CronJob, optional per-namespace list, SA with no RBAC by default, results to logs). `helm lint` in CI.
 - [ ] 18. Check catalog — `reachable list --format md` generates `docs/checks.md` (ID, category, severity range, what it does, how to fix). Add a test that fails when docs are stale.
