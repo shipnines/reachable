@@ -179,3 +179,26 @@ func TestRuntimeSocketViaVarRunSymlink(t *testing.T) {
 		t.Fatalf("got %v, want %v", ids, want)
 	}
 }
+
+// Sockets mounted at non-standard paths are found through mountinfo: a
+// bind-mounted socket file anywhere, and a host runtime directory mounted
+// elsewhere (e.g. /run at /host/run).
+func TestRuntimeSocketNonStandardMounts(t *testing.T) {
+	env := testEnv(t)
+	writeFile(t, env, "/proc/self/mountinfo", `100 90 0:50 / / rw,relatime - overlay overlay rw
+110 100 0:24 /docker.sock /ci/dockerd.sock rw,nosuid - tmpfs tmpfs rw
+111 100 0:24 / /host/run rw,nosuid - tmpfs tmpfs rw
+112 100 259:1 /var/lib/kubelet/pods/x/volumes/cache /cache rw - ext4 /dev/sda1 rw
+`)
+	writeFile(t, env, "/ci/dockerd.sock", "")
+	writeFile(t, env, "/host/run/containerd/containerd.sock", "")
+	if err := os.MkdirAll(env.Path("/cache"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fs, _ := RuntimeSocket{}.Run(context.Background(), env)
+	ids := strings.Join(findingIDs(fs), ",")
+	want := "host.runtime_socket.ci_dockerd_sock,host.runtime_socket.host_run_containerd_containerd_sock"
+	if ids != want {
+		t.Fatalf("got %s, want %s", ids, want)
+	}
+}

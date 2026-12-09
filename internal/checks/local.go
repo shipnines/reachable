@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/bits"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -75,7 +76,7 @@ func (RuntimeSocket) Run(_ context.Context, env *check.Env) ([]check.Finding, er
 	// /var/run is usually a symlink to /run: report each socket once,
 	// under the first path in runtimeSockets that reaches it.
 	seen := map[string]bool{}
-	for _, p := range runtimeSockets {
+	for _, p := range append(append([]string{}, runtimeSockets...), mountedSocketCandidates(env)...) {
 		fi, err := os.Stat(env.Path(p))
 		if err != nil {
 			continue
@@ -101,6 +102,49 @@ func (RuntimeSocket) Run(_ context.Context, env *check.Env) ([]check.Finding, er
 		})
 	}
 	return out, nil
+}
+
+// runtimeSocketRel are socket paths relative to a runtime directory such
+// as /run, used to look inside host directories mounted elsewhere.
+var runtimeSocketRel = []string{
+	"docker.sock",
+	"containerd/containerd.sock",
+	"k3s/containerd/containerd.sock",
+	"crio/crio.sock",
+	"podman/podman.sock",
+}
+
+// mountedSocketCandidates finds runtime sockets mounted at non-standard
+// paths: a socket file bind-mounted anywhere (its host path in mountinfo
+// ends in a known socket name), and host runtime directories such as /run
+// mounted at e.g. /host/run.
+func mountedSocketCandidates(env *check.Env) []string {
+	mounts, err := ReadMountInfo(env)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, m := range mounts {
+		if m.MountPoint == "/" || m.MountPoint == "" {
+			continue
+		}
+		base := path.Base(m.Root)
+		matched := false
+		for _, rel := range runtimeSocketRel {
+			if base == path.Base(rel) {
+				out = append(out, m.MountPoint)
+				matched = true
+				break
+			}
+		}
+		if matched {
+			continue
+		}
+		for _, rel := range runtimeSocketRel {
+			out = append(out, path.Join(m.MountPoint, rel))
+		}
+	}
+	return out
 }
 
 // Privileges inspects UID, effective capabilities and the root mount.

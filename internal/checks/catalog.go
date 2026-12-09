@@ -36,7 +36,8 @@ var docs = map[string]Doc{
 	},
 	"host.runtime_socket": {
 		Min: check.Critical, Max: check.Critical,
-		Does: "Looks for container runtime sockets (Docker, containerd, CRI-O, Podman) at their well-known paths. " +
+		Does: "Looks for container runtime sockets (Docker, containerd, CRI-O, Podman) at their well-known paths, and at " +
+			"non-standard mount points found in /proc/self/mountinfo (a bind-mounted socket file, or a host /run mounted elsewhere). " +
 			"The socket is only stat'ed, never spoken to.",
 		Findings: []string{"host.runtime_socket.<socket path>"},
 		Fix:      "Remove the hostPath volume that mounts the socket. Build images with rootless builders (Kaniko, BuildKit rootless) instead of Docker-in-Docker.",
