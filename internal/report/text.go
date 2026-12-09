@@ -67,6 +67,20 @@ func (r *Report) WriteText(w io.Writer, color bool) error {
 	}
 	p("\n")
 
+	if len(r.AttackPaths) > 0 {
+		p("%s\n", style("attack paths:", ansiBold))
+		for _, ap := range r.AttackPaths {
+			var hops []string
+			for _, st := range ap.Steps {
+				if len(st.Findings) > 0 {
+					hops = append(hops, strings.Join(st.Findings, "|"))
+				}
+			}
+			p("  %s  %s\n        %s\n", style(sevLabel[ap.Severity], sevStyle[ap.Severity]), ap.Title, style(strings.Join(hops, " → "), ansiDim))
+		}
+		p("\n")
+	}
+
 	findings := r.Findings()
 	idWidth := 0
 	for _, f := range findings {

@@ -1,0 +1,159 @@
+package report
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/rsk0-app/reachable/internal/checks"
+)
+
+func fs(ids ...string) []check.Finding {
+	var out []check.Finding
+	for _, id := range ids {
+		out = append(out, check.Finding{ID: id, Severity: check.Medium, Title: id})
+	}
+	return out
+}
+
+func pathIDs(ps []AttackPath) []string {
+	var out []string
+	for _, p := range ps {
+		out = append(out, p.ID)
+	}
+	return out
+}
+
+func TestAttackPathsChains(t *testing.T) {
+	got := AttackPaths(fs(
+		"k8s.sa_token.mounted",
+		"k8s.rbac.pods_create",
+		"cloud.metadata.aws_role",
+		"network.egress.http",
+		"network.egress.direct_ip",
+		"secrets.files.kubeconfig",
+		"network.unauth_services.reachable",
+	))
+	ids := strings.Join(pathIDs(got), ",")
+	for _, want := range []string{"pod_create_node_takeover", "cloud_credentials_exfiltrated", "local_credentials_lateral"} {
+		if !strings.Contains(ids, want) {
+			t.Errorf("missing path %s in %s", want, ids)
+		}
+	}
+	for _, not := range []string{"token_to_cluster_admin", "container_escape_node_secrets", "data_store_exfiltration"} {
+		if strings.Contains(ids, not) {
+			t.Errorf("unexpected path %s", not)
+		}
+	}
+	if got[0].Severity != check.Critical {
+		t.Errorf("paths not worst-first: %v", ids)
+	}
+	for _, p := range got {
+		if p.ID == "cloud_credentials_exfiltrated" {
+			if strings.Join(p.Steps[1].Findings, ",") != "network.egress.direct_ip,network.egress.http" {
+				t.Errorf("step findings = %v", p.Steps[1].Findings)
+			}
+		}
+		if p.ID == "pod_create_node_takeover" && p.Caveat == "" {
+			t.Error("pod create path must state the admission caveat")
+		}
+	}
+}
+
+func TestAttackPathsNeedEveryStep(t *testing.T) {
+	// Cloud credentials without egress, pods create without a token: nothing.
+	if got := AttackPaths(fs("cloud.metadata.aws_role", "k8s.rbac.pods_create")); len(got) != 0 {
+		t.Fatalf("got %v", pathIDs(got))
+	}
+	if got := AttackPaths(nil); len(got) != 0 {
+		t.Fatalf("got %v", pathIDs(got))
+	}
+}
+
+func TestAttackPathPrefixPatterns(t *testing.T) {
+	got := AttackPaths(fs("host.runtime_socket.var_run_docker_sock"))
+	if len(got) != 1 || got[0].ID != "container_escape_node_secrets" {
+		t.Fatalf("got %v", pathIDs(got))
+	}
+	if matchPattern("host.runtime_socketx", "host.runtime_socket.") || !matchPattern("a.b", "a.b") || matchPattern("a.bc", "a.b") {
+		t.Fatal("matchPattern semantics")
+	}
+}
+
+// TestAttackPathPatternsReferenceRegisteredChecks catches renamed checks:
+// every pattern must start with a registered check ID.
+func TestAttackPathPatternsReferenceRegisteredChecks(t *testing.T) {
+	var ids []string
+	for _, c := range checks.All() {
+		ids = append(ids, c.ID()+".")
+	}
+	for _, r := range pathRules {
+		for _, st := range r.steps {
+			for _, pat := range st.patterns {
+				ok := false
+				for _, id := range ids {
+					if strings.HasPrefix(pat, id) {
+						ok = true
+					}
+				}
+				if !ok {
+					t.Errorf("rule %s: pattern %q matches no registered check", r.id, pat)
+					continue
+				}
+				if !strings.HasSuffix(pat, ".") && !documentedFinding(pat) {
+					t.Errorf("rule %s: %q is not a finding ID listed in the check catalog", r.id, pat)
+				}
+			}
+		}
+	}
+}
+
+func TestAttackPathsRendered(t *testing.T) {
+	r := New("v", nil, []check.Result{{Check: "x", Status: check.StatusFindings, Findings: fs("network.unauth_services.redis", "network.egress.http")}}, time.Now())
+	if len(r.AttackPaths) != 1 {
+		t.Fatalf("paths = %v", pathIDs(r.AttackPaths))
+	}
+	var md, txt, js bytes.Buffer
+	_ = r.WriteMarkdown(&md)
+	_ = r.WriteText(&txt, false)
+	_ = r.WriteJSON(&js)
+	if !strings.Contains(md.String(), "## Attack paths") || !strings.Contains(md.String(), "**[HIGH] Dump an unauthenticated data store**") {
+		t.Errorf("markdown:\n%s", md.String())
+	}
+	if !strings.Contains(txt.String(), "attack paths:") || !strings.Contains(txt.String(), "network.unauth_services.redis → network.egress.http") {
+		t.Errorf("text:\n%s", txt.String())
+	}
+	if !strings.Contains(js.String(), `"attack_paths"`) || !strings.Contains(js.String(), `"id": "data_store_exfiltration"`) {
+		t.Errorf("json missing attack paths")
+	}
+	var none bytes.Buffer
+	_ = sample().WriteMarkdown(&none)
+	if strings.Contains(none.String(), "Attack paths") {
+		t.Error("attack paths section without paths")
+	}
+}
+
+// documentedFinding reports whether id appears in the catalog entry of its
+// check, either verbatim or as a "<family>" entry.
+func documentedFinding(id string) bool {
+	for _, c := range checks.All() {
+		if !strings.HasPrefix(id, c.ID()+".") {
+			continue
+		}
+		doc, ok := checks.DocFor(c.ID())
+		if !ok {
+			return false
+		}
+		for _, f := range doc.Findings {
+			if f == id {
+				return true
+			}
+			if i := strings.Index(f, "<"); i > 0 && strings.HasPrefix(id, f[:i]) {
+				return true
+			}
+		}
+	}
+	return false
+}

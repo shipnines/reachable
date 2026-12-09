@@ -20,6 +20,8 @@ type Report struct {
 	Context     *check.Context `json:"context"`
 	Summary     Summary        `json:"summary"`
 	Results     []check.Result `json:"results"`
+	// AttackPaths chain findings into concrete attacker moves.
+	AttackPaths []AttackPath `json:"attack_paths,omitempty"`
 	// Baseline and Fixed are set by ApplyBaseline.
 	Baseline *BaselineSummary `json:"baseline,omitempty"`
 	Fixed    []check.Finding  `json:"fixed,omitempty"`
@@ -43,6 +45,7 @@ func New(version string, ctx *check.Context, results []check.Result, now time.Ti
 			r.Summary.Worst = f.Severity
 		}
 	}
+	r.AttackPaths = AttackPaths(r.Findings())
 	return r
 }
 
@@ -127,6 +130,24 @@ func (r *Report) WriteMarkdown(w io.Writer) error {
 		p("\n")
 	}
 	p("\n")
+
+	if len(r.AttackPaths) > 0 {
+		p("## Attack paths\n\n")
+		for i, ap := range r.AttackPaths {
+			p("%d. **[%s] %s**\n", i+1, strings.ToUpper(ap.Severity.String()), ap.Title)
+			for _, st := range ap.Steps {
+				p("   - %s", st.Text)
+				if len(st.Findings) > 0 {
+					p(" (`%s`)", strings.Join(st.Findings, "`, `"))
+				}
+				p("\n")
+			}
+			if ap.Caveat != "" {
+				p("   - _%s_\n", ap.Caveat)
+			}
+		}
+		p("\n")
+	}
 
 	p("## Findings (%d)\n\n", r.Summary.Total)
 	if len(findings) == 0 {

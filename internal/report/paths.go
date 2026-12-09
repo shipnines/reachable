@@ -1,0 +1,206 @@
+package report
+
+import (
+	"sort"
+	"strings"
+
+	"github.com/rsk0-app/reachable/internal/check"
+)
+
+// AttackPath chains findings into what an attacker would actually do.
+type AttackPath struct {
+	ID       string         `json:"id"`
+	Severity check.Severity `json:"severity"`
+	Title    string         `json:"title"`
+	// Steps are the narrative, one line per hop, each naming the findings
+	// that make it possible.
+	Steps []PathStep `json:"steps"`
+	// Caveat states what reachable cannot see that would break the path.
+	Caveat string `json:"caveat,omitempty"`
+}
+
+// PathStep is one hop of an attack path.
+type PathStep struct {
+	Text     string   `json:"text"`
+	Findings []string `json:"findings,omitempty"`
+}
+
+// pathRule describes a path; every step needs at least one matching
+// finding. A pattern is an exact finding ID or a prefix ending in ".".
+type pathRule struct {
+	id       string
+	severity check.Severity
+	title    string
+	caveat   string
+	steps    []ruleStep
+}
+
+type ruleStep struct {
+	text     string
+	patterns []string
+}
+
+var (
+	escapeToNode = []string{
+		"host.privileges.privileged",
+		"host.runtime_socket.",
+		"host.mounts.hostpath_root",
+		"network.unauth_services.docker_api",
+	}
+	egressOut = []string{
+		"network.egress.http",
+		"network.egress.direct_ip",
+		"network.egress.ports",
+	}
+	cloudCreds = []string{
+		"cloud.metadata.aws_role",
+		"cloud.metadata.gcp",
+		"cloud.metadata.azure",
+		"cloud.workload_identity.",
+		"secrets.env.aws_access_key",
+		"secrets.files.aws_credentials",
+	}
+	clusterAdminRBAC = []string{
+		"k8s.rbac.wildcard",
+		"k8s.rbac.impersonate",
+		"k8s.rbac.escalate",
+		"k8s.rbac.bind",
+		"k8s.rbac.rolebindings_create",
+	}
+	secretReaders = []string{
+		"k8s.rbac.secrets_read",
+		"k8s.api_anonymous.secrets",
+		"network.unauth_services.etcd",
+	}
+	codeExecElsewhere = []string{
+		"k8s.rbac.pods_exec",
+		"k8s.rbac.pods_attach",
+		"k8s.rbac.nodes_proxy",
+		"network.unauth_services.kubelet",
+	}
+	openDataStores = []string{
+		"network.unauth_services.redis",
+		"network.unauth_services.postgres",
+		"network.unauth_services.mongodb",
+		"network.unauth_services.elasticsearch",
+		"network.unauth_services.memcached",
+		"network.unauth_services.kafka",
+		"network.unauth_services.rabbitmq",
+	}
+	localCreds = []string{
+		"secrets.env.",
+		"secrets.files.",
+	}
+)
+
+var pathRules = []pathRule{
+	{
+		id: "pod_create_node_takeover", severity: check.Critical,
+		title:  "Create a privileged pod and take over a node",
+		caveat: "Blocked if Pod Security admission enforces baseline or restricted in the namespace (reachable cannot see admission policy).",
+		steps: []ruleStep{
+			{"The ServiceAccount token is mounted in this pod", []string{"k8s.sa_token.mounted"}},
+			{"It may create pods", []string{"k8s.rbac.pods_create", "k8s.rbac.wildcard"}},
+			{"A pod with privileged: true and a hostPath / mount gives root on its node, plus every ServiceAccount and Secret the namespace holds", nil},
+		},
+	},
+	{
+		id: "token_to_cluster_admin", severity: check.Critical,
+		title: "Escalate the pod's token to cluster admin",
+		steps: []ruleStep{
+			{"The ServiceAccount token is mounted in this pod", []string{"k8s.sa_token.mounted"}},
+			{"Its RBAC lets it grant itself more (wildcards, impersonate, escalate, bind or role bindings)", clusterAdminRBAC},
+		},
+	},
+	{
+		id: "container_escape_node_secrets", severity: check.Critical,
+		title: "Escape to the node and harvest every pod's credentials",
+		steps: []ruleStep{
+			{"This container can reach the node as root", escapeToNode},
+			{"From the node, the kubelet's credentials and every pod's ServiceAccount token and mounted Secret on it are readable", nil},
+		},
+	},
+	{
+		id: "exec_into_other_pods", severity: check.Critical,
+		title: "Run commands in other pods",
+		steps: []ruleStep{
+			{"This pod can execute code in other pods (pods/exec, pods/attach, nodes/proxy or an anonymous kubelet)", codeExecElsewhere},
+			{"Each of those pods' tokens, secrets and network access become the attacker's", nil},
+		},
+	},
+	{
+		id: "cloud_credentials_exfiltrated", severity: check.High,
+		title: "Cloud credentials leave the network",
+		steps: []ruleStep{
+			{"Cloud credentials are available here", cloudCreds},
+			{"Outbound internet access lets them be used from attacker infrastructure", egressOut},
+		},
+	},
+	{
+		id: "cluster_secrets_exfiltrated", severity: check.Critical,
+		title: "Read cluster Secrets and send them out",
+		steps: []ruleStep{
+			{"Kubernetes Secrets are readable from here", secretReaders},
+			{"Outbound internet access lets them leave the cluster", egressOut},
+		},
+	},
+	{
+		id: "data_store_exfiltration", severity: check.High,
+		title: "Dump an unauthenticated data store",
+		steps: []ruleStep{
+			{"A data store or broker answers without credentials", openDataStores},
+			{"Outbound internet access lets its contents leave the network", egressOut},
+		},
+	},
+	{
+		id: "local_credentials_lateral", severity: check.High,
+		title: "Use local credentials against reachable internal services",
+		steps: []ruleStep{
+			{"Credentials are readable in this pod's environment or files", localCreds},
+			{"Internal services are reachable from here to use them against", []string{"network.unauth_services.reachable"}},
+		},
+	},
+}
+
+// matchPattern reports whether a finding ID matches an exact ID or a
+// prefix pattern ending in ".".
+func matchPattern(id, pattern string) bool {
+	if strings.HasSuffix(pattern, ".") {
+		return strings.HasPrefix(id, pattern)
+	}
+	return id == pattern
+}
+
+// AttackPaths derives attack paths from findings, worst first.
+func AttackPaths(findings []check.Finding) []AttackPath {
+	var out []AttackPath
+	for _, rule := range pathRules {
+		path := AttackPath{ID: rule.id, Severity: rule.severity, Title: rule.title, Caveat: rule.caveat}
+		ok := true
+		for _, st := range rule.steps {
+			step := PathStep{Text: st.text}
+			if len(st.patterns) > 0 {
+				seen := map[string]bool{}
+				for _, f := range findings {
+					for _, pat := range st.patterns {
+						if matchPattern(f.ID, pat) && !seen[f.ID] {
+							seen[f.ID] = true
+							step.Findings = append(step.Findings, f.ID)
+						}
+					}
+				}
+				if len(step.Findings) == 0 {
+					ok = false
+					break
+				}
+				sort.Strings(step.Findings)
+			}
+			path.Steps = append(path.Steps, step)
+		}
+		if ok {
+			out = append(out, path)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Severity > out[j].Severity })
+	return out
+}
