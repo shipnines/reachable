@@ -18,3 +18,5 @@ Newest entries at the bottom. One entry per iteration.
 - `FetchRules` is exported for PLAN item 9 (target discovery via API).
 - Tests: httptest TLS server with fake CA, untrusted-CA refusal, no-CA refusal (zero requests), status handling, resourceNames downgrade, token never in findings.
 - Next: PLAN item 2 (`k8s.api_anonymous`).
+
+- 2026-12-09T21:59Z session (interactive): in progress — PLAN item 2
