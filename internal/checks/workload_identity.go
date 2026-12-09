@@ -44,7 +44,9 @@ func (WorkloadIdentity) Run(ctx context.Context, env *check.Env) ([]check.Findin
 
 	// EKS Pod Identity / ECS task role
 	if full := getenv("AWS_CONTAINER_CREDENTIALS_FULL_URI"); full != "" {
-		host := full
+		// Only the host is shown: the URI is not ours to print verbatim (a
+		// malformed or custom one may carry a token in its path or query).
+		host := "(URI not parseable, not shown)"
 		if u, err := url.Parse(full); err == nil && u.Host != "" {
 			host = u.Host
 		}

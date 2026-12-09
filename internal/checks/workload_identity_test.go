@@ -38,6 +38,13 @@ func TestWorkloadIdentityAWSPodIdentityAndECS(t *testing.T) {
 		t.Fatalf("pod identity: %+v", fs)
 	}
 
+	// A malformed URI is never echoed: it may carry a token.
+	env = testEnv(t, "AWS_CONTAINER_CREDENTIALS_FULL_URI=http://[bad/creds?token=s3cr3t")
+	fs, _ = WorkloadIdentity{}.Run(context.Background(), env)
+	if !hasFinding(fs, "cloud.workload_identity.aws_container_credentials") || strings.Contains(fs[0].Evidence, "s3cr3t") {
+		t.Fatalf("malformed URI: %+v", fs)
+	}
+
 	env = testEnv(t, "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI=/v2/credentials/abc")
 	fs, _ = WorkloadIdentity{}.Run(context.Background(), env)
 	if !hasFinding(fs, "cloud.workload_identity.aws_ecs_task_role") || strings.Contains(fs[0].Evidence, "/v2/credentials/abc") {
