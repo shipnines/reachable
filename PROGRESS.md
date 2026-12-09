@@ -193,3 +193,11 @@ Newest entries at the bottom. One entry per iteration.
 - `TestReleaseConfig` guards targets, checksums, ldflags, tag-only trigger, ghcr push, read-only default permissions and that nothing creates tags or pushes.
 - Not verified locally: goreleaser cannot be installed here (module proxy unreachable); all four targets cross-compile with `go build`. The CI `release-config` job is the first real `goreleaser check`. No tags were created.
 - 2026-12-09T22:29Z loop A: in progress — PLAN item 22
+
+
+## 2026-12-10 — loop C (global run budget)
+
+- `--max-duration` (default 60s; 0 = no limit; defaults to 16m when `--scan-cidr` is given and the flag is not set explicitly) puts a run-wide deadline on the scan context.
+- Runner: checks not started when the deadline passes → `error: budget exceeded`; the check in flight keeps whatever it returned, marked `budget exceeded (partial results)`; skips still win. Checks now run in a goroutine, so one that ignores its context is abandoned after a 2s grace (`did not finish within its <budget> budget`, or `budget exceeded` under the global deadline) instead of hanging the scan; panics are still caught.
+- The report is always written, so a cut-short run still produces usable output.
+- Tests: global deadline with partial and unstarted checks, abandoning a stuck check while the next one still runs, skip vs budget, CLI 1ns run and flag validation. README flag list updated.

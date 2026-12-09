@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -91,5 +92,75 @@ func TestRunHonoursBudgeter(t *testing.T) {
 	Run(context.Background(), &Env{Timeout: time.Second}, []Check{budgetCheck{budget: time.Millisecond, deadline: &got}})
 	if got < 3*time.Second {
 		t.Fatalf("default budget shrunk: %v", got)
+	}
+}
+
+type ctxCheck struct {
+	id  string
+	run func(ctx context.Context) ([]Finding, error)
+}
+
+func (c ctxCheck) ID() string       { return c.id }
+func (c ctxCheck) Title() string    { return c.id }
+func (c ctxCheck) Category() string { return "test" }
+func (c ctxCheck) Run(ctx context.Context, _ *Env) ([]Finding, error) {
+	return c.run(ctx)
+}
+
+func TestRunGlobalBudget(t *testing.T) {
+	env := &Env{Timeout: 10 * time.Second}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	started := false
+	res := Run(ctx, env, []Check{
+		ctxCheck{"quick", func(context.Context) ([]Finding, error) { return []Finding{{ID: "quick.x"}}, nil }},
+		ctxCheck{"slow", func(ctx context.Context) ([]Finding, error) {
+			<-ctx.Done()
+			return []Finding{{ID: "slow.partial"}}, nil
+		}},
+		ctxCheck{"never", func(context.Context) ([]Finding, error) { started = true; return nil, nil }},
+	})
+	if res[0].Status != StatusFindings {
+		t.Errorf("quick: %+v", res[0])
+	}
+	if res[1].Status != StatusError || res[1].Note != BudgetExceeded+" (partial results)" || len(res[1].Findings) != 1 {
+		t.Errorf("slow: %+v", res[1])
+	}
+	if res[2].Status != StatusError || res[2].Note != BudgetExceeded || started {
+		t.Errorf("never: %+v started=%v", res[2], started)
+	}
+}
+
+func TestRunAbandonsCheckIgnoringContext(t *testing.T) {
+	old := abandonGrace
+	abandonGrace = 20 * time.Millisecond
+	defer func() { abandonGrace = old }()
+
+	env := &Env{Timeout: 5 * time.Millisecond} // per-check budget 20ms
+	release := make(chan struct{})
+	defer close(release)
+	start := time.Now()
+	res := Run(context.Background(), env, []Check{
+		ctxCheck{"stuck", func(context.Context) ([]Finding, error) { <-release; return nil, nil }},
+		ctxCheck{"next", func(context.Context) ([]Finding, error) { return nil, nil }},
+	})
+	if time.Since(start) > 2*time.Second {
+		t.Fatalf("runner waited for a stuck check: %v", time.Since(start))
+	}
+	if res[0].Status != StatusError || !strings.Contains(res[0].Note, "did not finish within") {
+		t.Errorf("stuck: %+v", res[0])
+	}
+	if res[1].Status != StatusOK {
+		t.Errorf("next check did not run: %+v", res[1])
+	}
+}
+
+func TestRunSkipWinsOverBudget(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	res := Run(ctx, &Env{Timeout: time.Second}, []Check{
+		ctxCheck{"skipper", func(context.Context) ([]Finding, error) { cancel(); return nil, Skip("n/a") }},
+	})
+	if res[0].Status != StatusSkipped {
+		t.Errorf("got %+v", res[0])
 	}
 }

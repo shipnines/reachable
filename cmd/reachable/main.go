@@ -101,6 +101,7 @@ func scan(args []string, stdout, stderr io.Writer) int {
 	expectDeny := fs.String("expect-deny", "", "host:port targets that must be unreachable; each that connects is a high finding, comma-separated")
 	scanCIDR := fs.String("scan-cidr", "", "opt-in: probe every host in these CIDRs (each at most /22) on known service ports, comma-separated")
 	ports := fs.String("ports", "", "extra TCP ports to probe on --scan-cidr hosts, comma-separated")
+	maxDuration := fs.Duration("max-duration", defaultMaxDuration, "stop the whole scan after this long; unfinished checks are reported as errors (0 = no limit; default 16m with --scan-cidr)")
 	concurrency := fs.Int("concurrency", check.DefaultConcurrency, "maximum parallel network probes (1-256)")
 	baseline := fs.String("baseline", "", "previous JSON report: mark findings as new / unchanged / fixed")
 	failOnNew := fs.String("fail-on-new", "", "with --baseline: exit 2 if a NEW finding is at or above this severity")
@@ -163,6 +164,13 @@ func scan(args []string, stdout, stderr io.Writer) int {
 		}
 		base = b
 	}
+	if *maxDuration < 0 {
+		fmt.Fprintln(stderr, "--max-duration must not be negative")
+		return 64
+	}
+	if len(cidrs) > 0 && !flagSet(fs, "max-duration") {
+		*maxDuration = scanMaxDuration
+	}
 	if *concurrency < 1 || *concurrency > 256 {
 		fmt.Fprintf(stderr, "--concurrency must be between 1 and 256, got %d\n", *concurrency)
 		return 64
@@ -195,6 +203,11 @@ func scan(args []string, stdout, stderr io.Writer) int {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	if *maxDuration > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, *maxDuration)
+		defer cancel()
+	}
 	results := check.Run(ctx, env, selected)
 	rep := report.New(version, env.Context, results, time.Now())
 	if base != nil {
@@ -241,6 +254,24 @@ func splitList(s string) []string {
 		}
 	}
 	return out
+}
+
+const (
+	defaultMaxDuration = 60 * time.Second
+	// An opt-in --scan-cidr may legitimately take up to its own 15 minute
+	// budget, so the run-wide default grows with it.
+	scanMaxDuration = 16 * time.Minute
+)
+
+// flagSet reports whether the named flag was given on the command line.
+func flagSet(fs *flag.FlagSet, name string) bool {
+	set := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == name {
+			set = true
+		}
+	})
+	return set
 }
 
 // isTerminal reports whether w is a character device (a TTY).

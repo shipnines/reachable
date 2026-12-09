@@ -36,6 +36,8 @@ func TestBadInput(t *testing.T) {
 		{"scan", "--expect-deny", "db:0"},
 		{"scan", "--scan-cidr", "10.0.0.0/24", "--ports", "99999"},
 		{"scan", "--fail-on-new", "high"},
+		{"scan", "--max-duration", "-1s"},
+		{"scan", "--max-duration", "soon"},
 		{"scan", "--baseline", "/nonexistent/report.json"},
 	} {
 		if code := run(args, &out, &errb); code != 64 {
@@ -123,5 +125,42 @@ func TestScanTextFormatAndDefault(t *testing.T) {
 	}
 	if isTerminal(&out) {
 		t.Fatal("buffer detected as terminal")
+	}
+}
+
+func TestScanMaxDuration(t *testing.T) {
+	var out, errb bytes.Buffer
+	// 1ns: the deadline has passed before the first check starts, so every
+	// selected check is reported as budget exceeded and the report is
+	// still written.
+	code := run([]string{"scan", "--no-network", "--format", "json", "--only", "host", "--max-duration", "1ns"}, &out, &errb)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	var rep struct {
+		Results []struct {
+			Status string `json:"status"`
+			Note   string `json:"note"`
+		} `json:"results"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &rep); err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Results) == 0 {
+		t.Fatal("no results")
+	}
+	// The 1ns timer fires asynchronously, so the very first check may
+	// occasionally start (and finish) before cancellation; every later one
+	// must be cut.
+	for i, r := range rep.Results {
+		if i == 0 && r.Status != "error" {
+			continue
+		}
+		if r.Status != "error" || !strings.HasPrefix(r.Note, "budget exceeded") {
+			t.Errorf("result %d = %+v", i, r)
+		}
+	}
+	if len(rep.Results) < 2 {
+		t.Fatalf("need at least two host checks, got %d", len(rep.Results))
 	}
 }

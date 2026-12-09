@@ -135,27 +135,44 @@ func Skip(format string, args ...any) error {
 	return &SkipError{Reason: fmt.Sprintf(format, args...)}
 }
 
-// Run executes the checks sequentially, each bounded by env.Timeout*4,
-// and never lets one failing check stop the others.
+// BudgetExceeded is the note on checks cut short or never started because
+// the run-wide deadline (--max-duration) passed.
+const BudgetExceeded = "budget exceeded"
+
+// abandonGrace is how long the runner waits, after a check's context is
+// done, for the check to return before giving up on it.
+var abandonGrace = 2 * time.Second
+
+// Run executes the checks sequentially, each bounded by its own budget
+// (4 × env.Timeout, or more via Budgeter) and by ctx, and never lets one
+// failing check stop the others. When ctx is done (the run-wide budget),
+// checks that have not started are reported as errors with note
+// BudgetExceeded and the one in flight keeps whatever it returned.
 func Run(ctx context.Context, env *Env, checks []Check) []Result {
 	results := make([]Result, 0, len(checks))
 	for _, c := range checks {
+		if ctx.Err() != nil {
+			results = append(results, Result{
+				Check: c.ID(), Title: c.Title(), Category: c.Category(),
+				Status: StatusError, Note: BudgetExceeded,
+			})
+			continue
+		}
 		results = append(results, runOne(ctx, env, c))
 	}
 	return results
 }
 
+type runOutcome struct {
+	findings []Finding
+	err      error
+	panicked any
+}
+
 func runOne(ctx context.Context, env *Env, c Check) (res Result) {
 	res = Result{Check: c.ID(), Title: c.Title(), Category: c.Category()}
 	start := time.Now()
-	defer func() {
-		res.Duration = time.Since(start)
-		if r := recover(); r != nil {
-			res.Status = StatusError
-			res.Note = fmt.Sprintf("panic: %v", r)
-			res.Findings = nil
-		}
-	}()
+	defer func() { res.Duration = time.Since(start) }()
 
 	budget := env.Timeout * 4
 	if budget <= 0 {
@@ -169,9 +186,55 @@ func runOne(ctx context.Context, env *Env, c Check) (res Result) {
 	cctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 
-	findings, err := c.Run(cctx, env)
+	// Run in a goroutine so a check that ignores its context cannot hold
+	// the whole scan hostage. The channel is buffered: an abandoned check
+	// can still finish without blocking.
+	done := make(chan runOutcome, 1)
+	go func() {
+		var out runOutcome
+		defer func() {
+			if r := recover(); r != nil {
+				out = runOutcome{panicked: r}
+			}
+			done <- out
+		}()
+		out.findings, out.err = c.Run(cctx, env)
+	}()
+
+	var out runOutcome
+	select {
+	case out = <-done:
+	case <-cctx.Done():
+		select {
+		case out = <-done:
+		case <-time.After(abandonGrace):
+			res.Status = StatusError
+			if ctx.Err() != nil {
+				res.Note = BudgetExceeded
+			} else {
+				res.Note = fmt.Sprintf("did not finish within its %s budget", budget)
+			}
+			return res
+		}
+	}
+
+	if out.panicked != nil {
+		res.Status = StatusError
+		res.Note = fmt.Sprintf("panic: %v", out.panicked)
+		return res
+	}
+	findings, err := out.findings, out.err
 	var skip *SkipError
 	switch {
+	case ctx.Err() != nil && !errors.As(err, &skip):
+		// The run-wide budget ran out while this check was running: keep
+		// what it found but mark the result incomplete.
+		res.Status = StatusError
+		res.Note = BudgetExceeded
+		if len(findings) > 0 {
+			res.Note += " (partial results)"
+		}
+		res.Findings = findings
 	case errors.As(err, &skip):
 		res.Status = StatusSkipped
 		res.Note = skip.Reason
