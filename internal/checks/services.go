@@ -218,20 +218,41 @@ func (UnauthServices) Run(ctx context.Context, env *check.Env) ([]check.Finding,
 	})
 
 	var out []check.Finding
-	var open []string
+	var connected []string
 	for i, r := range results {
 		if r.open {
-			open = append(open, targets[i].Addr)
+			connected = append(connected, targets[i].Addr)
 		}
 		out = append(out, r.findings...)
 	}
-	if len(open) > 0 {
+	// A transparent proxy or mesh sidecar accepts every connection on the
+	// ports it intercepts, so those connects say nothing about
+	// reachability (protocol findings above validated real replies).
+	intercepted := interceptedTargets(ctx, env, connected)
+	var open []string
+	for _, a := range connected {
+		if !intercepted[a] {
+			open = append(open, a)
+		}
+	}
+	note := apiNote
+	if n := len(intercepted); n > 0 {
+		if note != "" {
+			note += "; "
+		}
+		note += fmt.Sprintf("%d on ports intercepted by a proxy or mesh sidecar not listed", n)
+	}
+	if len(open) > 0 || len(intercepted) > 0 {
+		ev := joinCapped(open, maxReachableShown)
+		if ev == "" {
+			ev = "none confirmed"
+		}
 		out = append(out, check.Finding{
 			ID:       "network.unauth_services.reachable",
 			Severity: check.Info,
 			Title:    "Reachable internal endpoints",
 			Impact:   "These endpoints accept TCP connections from this workload; each is a potential lateral-movement target.",
-			Evidence: joinCapped(open, maxReachableShown) + noteSuffix(apiNote),
+			Evidence: ev + noteSuffix(note),
 		})
 	}
 	return out, nil

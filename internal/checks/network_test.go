@@ -311,3 +311,35 @@ func TestProbeKubelet(t *testing.T) {
 		}
 	}
 }
+
+// Behind a sidecar every connect succeeds: protocol findings (validated
+// replies) stay, but intercepted ports are not listed as reachable.
+func TestUnauthServicesInterceptedPorts(t *testing.T) {
+	redis := fakeLineServer(t, "+PONG\r\n")
+	env := testEnv(t)
+	env.Targets = []string{"10.0.0.5:6379", "10.0.0.6:8080"}
+	dial := env.Dial
+	env.Dial = func(ctx context.Context, network, a string) (net.Conn, error) {
+		_, port, _ := net.SplitHostPort(a)
+		if port == "6379" || port == "8080" && !isInterceptCanary(a) {
+			return dial(ctx, network, redis) // 6379 intercepted (canary connects too); 8080 real
+		}
+		return nil, errRefused
+	}
+	fs, err := UnauthServices{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasFinding(fs, "network.unauth_services.redis") {
+		t.Errorf("redis finding lost: %v", findingIDs(fs))
+	}
+	for _, f := range fs {
+		if f.ID == "network.unauth_services.reachable" {
+			if !strings.HasPrefix(f.Evidence, "10.0.0.6:8080 (") || strings.Contains(f.Evidence, "10.0.0.5") || !strings.Contains(f.Evidence, "1 on ports intercepted") {
+				t.Errorf("reachable evidence = %q", f.Evidence)
+			}
+			return
+		}
+	}
+	t.Fatalf("no reachable finding: %v", findingIDs(fs))
+}

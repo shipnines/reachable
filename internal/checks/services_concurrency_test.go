@@ -38,6 +38,9 @@ func TestUnauthServicesParallelDeterministic(t *testing.T) {
 			// Count connections open on the client side: each worker holds
 			// at most one at a time (open check, then the probe).
 			env.Dial = func(ctx context.Context, network, a string) (net.Conn, error) {
+				if isInterceptCanary(a) {
+					return nil, errRefused
+				}
 				c, err := dial(ctx, network, addr)
 				if err != nil {
 					return nil, err

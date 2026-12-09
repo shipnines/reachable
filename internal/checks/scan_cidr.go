@@ -170,6 +170,9 @@ func (UnauthServices) Budget(env *check.Env) time.Duration {
 	if ts, err := ScanTargets(env); err == nil && len(ts) > 0 {
 		d += rounds(len(ts))*2*env.Timeout + 4*env.Timeout
 	}
+	if d > 0 {
+		d += 4 * env.Timeout // interception canaries for the open ports
+	}
 	if d > maxScanBudget {
 		d = maxScanBudget
 	}

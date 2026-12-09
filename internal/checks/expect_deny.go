@@ -205,3 +205,39 @@ func (ExpectDeny) Run(ctx context.Context, env *check.Env) ([]check.Finding, err
 	}
 	return out, nil
 }
+
+// interceptedTargets dials the canaries for the ports of addrs and returns
+// the addrs whose port is intercepted (a canary connected), so that a bare
+// TCP connect to them proves nothing.
+func interceptedTargets(ctx context.Context, env *check.Env, addrs []string) map[string]bool {
+	var jobs []string
+	seen := map[string]bool{}
+	for _, a := range addrs {
+		for _, c := range canariesFor(a) {
+			if !seen[c] {
+				seen[c] = true
+				jobs = append(jobs, c)
+			}
+		}
+	}
+	connected := make([]bool, len(jobs))
+	check.ForEach(ctx, len(jobs), env.Concurrency, func(i int) {
+		connected[i] = tcpOpen(ctx, env, jobs[i])
+	})
+	open := map[string]bool{}
+	for i, c := range jobs {
+		if connected[i] {
+			open[c] = true
+		}
+	}
+	out := map[string]bool{}
+	for _, a := range addrs {
+		for _, c := range canariesFor(a) {
+			if open[c] {
+				out[a] = true
+				break
+			}
+		}
+	}
+	return out
+}

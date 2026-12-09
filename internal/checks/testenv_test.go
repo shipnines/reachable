@@ -74,3 +74,16 @@ func hasFinding(fs []check.Finding, id string) bool {
 	}
 	return false
 }
+
+// isInterceptCanary reports whether addr is one of the never-routed
+// addresses dialled to detect transparent proxies; catch-all fake dialers
+// must refuse them or they look like an intercepting proxy.
+func isInterceptCanary(addr string) bool {
+	host, _, _ := net.SplitHostPort(addr)
+	for _, h := range append(append([]string{}, interceptCanariesV4...), interceptCanariesV6...) {
+		if host == h {
+			return true
+		}
+	}
+	return false
+}
