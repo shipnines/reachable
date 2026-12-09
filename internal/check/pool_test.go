@@ -2,6 +2,7 @@ package check
 
 import (
 	"context"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -56,5 +57,50 @@ func TestForEachStopsOnCancel(t *testing.T) {
 	})
 	if c := atomic.LoadInt32(&calls); c >= 1000 || c < 4 {
 		t.Fatalf("calls = %d, expected early stop", c)
+	}
+}
+
+// A panic inside a worker is re-raised in the caller (where runOne
+// recovers it) instead of crashing the process; other calls still run.
+func TestForEachPanicReachesCaller(t *testing.T) {
+	var ran atomic.Int32
+	defer func() {
+		r := recover()
+		if r != "boom" {
+			t.Fatalf("recovered %v, want boom", r)
+		}
+		if ran.Load() != 9 {
+			t.Fatalf("%d other calls ran, want 9", ran.Load())
+		}
+	}()
+	ForEach(context.Background(), 10, 3, func(i int) {
+		if i == 4 {
+			panic("boom")
+		}
+		ran.Add(1)
+	})
+	t.Fatal("ForEach returned normally")
+}
+
+type panickyCheck struct{}
+
+func (panickyCheck) ID() string       { return "t.panicky" }
+func (panickyCheck) Title() string    { return "panics in a worker" }
+func (panickyCheck) Category() string { return "test" }
+func (panickyCheck) Run(ctx context.Context, env *Env) ([]Finding, error) {
+	ForEach(ctx, 4, 2, func(i int) {
+		if i == 2 {
+			var m map[string]int
+			m["x"] = 1 // nil map write
+		}
+	})
+	return nil, nil
+}
+
+func TestRunnerSurvivesWorkerPanic(t *testing.T) {
+	env := &Env{Timeout: time.Second}
+	res := Run(context.Background(), env, []Check{panickyCheck{}})
+	if len(res) != 1 || res[0].Status != StatusError || !strings.Contains(res[0].Note, "panic") {
+		t.Fatalf("got %+v", res)
 	}
 }
