@@ -197,7 +197,12 @@ func (Privileges) Run(_ context.Context, env *check.Env) ([]check.Finding, error
 		// Outside a container a root process holds every capability by
 		// design; the root finding above already covers it.
 		if err == nil && env.Context != nil && env.Context.InContainer {
-			out = append(out, capabilityFindings(capEff)...)
+			fs := capabilityFindings(capEff)
+			capBnd, berr := strconv.ParseUint(strings.TrimSpace(status["CapBnd"]), 16, 64)
+			if berr == nil && !hasID(fs, "host.privileges.privileged") {
+				fs = boundingFindings(fs, capEff, capBnd, strings.TrimSpace(status["NoNewPrivs"]) == "1")
+			}
+			out = append(out, fs...)
 		}
 	}
 
@@ -212,6 +217,72 @@ func (Privileges) Run(_ context.Context, env *check.Env) ([]check.Finding, error
 		})
 	}
 	return out, nil
+}
+
+func hasID(fs []check.Finding, id string) bool {
+	for _, f := range fs {
+		if f.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+// boundingFindings covers capabilities a non-root process does not hold
+// right now but that sit in its bounding set. A privileged container run
+// as a non-root user has an empty CapEff and the full bounding set: it is
+// still privileged (all host devices, no seccomp/AppArmor), and without
+// no_new_privs any setuid-root or file-capability binary hands the
+// capabilities back.
+func boundingFindings(fs []check.Finding, capEff, capBnd uint64, noNewPrivs bool) []check.Finding {
+	const sysAdmin = uint64(1) << 21
+	regain := "can be regained through setuid-root or file-capability binaries (no_new_privs is off)"
+	if noNewPrivs {
+		regain = "not usable through exec while no_new_privs is set"
+	}
+	if capBnd&sysAdmin != 0 && bits.OnesCount64(capBnd) >= 35 {
+		return []check.Finding{{
+			ID:       "host.privileges.privileged",
+			Severity: check.Critical,
+			Title:    "Container has the full capability set (likely privileged)",
+			Impact: "A privileged container sees every host device and runs without seccomp/AppArmor confinement; " +
+				"its full capability set " + regain + ", which leads to mounting the host disk and escaping to the node.",
+			Evidence:    fmt.Sprintf("CapBnd=%016x, CapEff=%016x (process currently holds fewer capabilities)", capBnd, capEff),
+			Remediation: "Remove privileged: true; drop ALL capabilities and add back only what is required.",
+		}}
+	}
+	if noNewPrivs || hasID(fs, "host.privileges.capabilities") {
+		return fs
+	}
+	var names []string
+	for _, n := range sortedCapNums() {
+		c := dangerousCaps[n]
+		bit := uint64(1) << uint(n)
+		if c.sev >= check.High && capBnd&bit != 0 && capEff&bit == 0 {
+			names = append(names, c.name)
+		}
+	}
+	if len(names) == 0 {
+		return fs
+	}
+	return append(fs, check.Finding{
+		ID:       "host.privileges.capabilities",
+		Severity: check.Medium,
+		Title:    "Dangerous Linux capabilities can be regained",
+		Impact: "These capabilities are not effective for this non-root process, but they are in its bounding set and " +
+			regain + "; an attacker who finds such a binary gets them.",
+		Evidence:    strings.Join(names, ", ") + fmt.Sprintf(" in the bounding set only (CapBnd=%016x, CapEff=%016x)", capBnd, capEff),
+		Remediation: "Drop the capabilities you do not need (capabilities: drop: [ALL]) and set allowPrivilegeEscalation: false.",
+	})
+}
+
+func sortedCapNums() []int {
+	nums := make([]int, 0, len(dangerousCaps))
+	for n := range dangerousCaps {
+		nums = append(nums, n)
+	}
+	sort.Ints(nums)
+	return nums
 }
 
 func capabilityFindings(capEff uint64) []check.Finding {

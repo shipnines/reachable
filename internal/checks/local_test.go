@@ -202,3 +202,44 @@ func TestRuntimeSocketNonStandardMounts(t *testing.T) {
 		t.Fatalf("got %s, want %s", ids, want)
 	}
 }
+
+// Non-root processes start with an empty CapEff; what matters then is the
+// bounding set and whether no_new_privs blocks setuid/file capabilities.
+func TestPrivilegesBoundingSet(t *testing.T) {
+	const defaultBnd = "00000000a80425fb"
+	const withSysAdmin = "00000000a82425fb" // default + CAP_SYS_ADMIN (bit 21)
+	cases := []struct {
+		name, bnd, nnp string
+		want           string // finding ID, "" = none
+		sev            check.Severity
+	}{
+		{"privileged non-root", "000001ffffffffff", "0", "host.privileges.privileged", check.Critical},
+		{"privileged non-root nnp", "000001ffffffffff", "1", "host.privileges.privileged", check.Critical},
+		{"sys_admin added", withSysAdmin, "0", "host.privileges.capabilities", check.Medium},
+		{"sys_admin added nnp", withSysAdmin, "1", "", 0},
+		{"default non-root", defaultBnd, "0", "", 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			env := testEnv(t)
+			env.Context.InContainer = true
+			writeFile(t, env, "/proc/self/status", "Uid:\t1000\t1000\t1000\t1000\nCapEff:\t0000000000000000\nCapBnd:\t"+c.bnd+"\nNoNewPrivs:\t"+c.nnp+"\n")
+			fs, err := Privileges{}.Run(context.Background(), env)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.want == "" {
+				if len(fs) != 0 {
+					t.Fatalf("expected nothing, got %v", findingIDs(fs))
+				}
+				return
+			}
+			if len(fs) != 1 || fs[0].ID != c.want || fs[0].Severity != c.sev {
+				t.Fatalf("got %+v", fs)
+			}
+			if c.want == "host.privileges.capabilities" && !strings.Contains(fs[0].Evidence, "CAP_SYS_ADMIN in the bounding set only") {
+				t.Errorf("evidence %q", fs[0].Evidence)
+			}
+		})
+	}
+}

@@ -24,7 +24,7 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **Process privileges** · category `host` · severity low – critical
 
-**What it does.** Reads /proc/self/status and the root mount: running as UID 0, effective capabilities that allow escapes or lateral movement (CAP_SYS_ADMIN, CAP_SYS_MODULE, CAP_SYS_PTRACE, CAP_BPF, CAP_NET_ADMIN, …), privileged mode (full capability set) and a writable root filesystem.
+**What it does.** Reads /proc/self/status and the root mount: running as UID 0, effective capabilities that allow escapes or lateral movement (CAP_SYS_ADMIN, CAP_SYS_MODULE, CAP_SYS_PTRACE, CAP_BPF, CAP_NET_ADMIN, …), privileged mode (full capability set, also for non-root processes via the bounding set), dangerous capabilities a non-root process can regain through setuid/file-capability binaries when no_new_privs is off, and a writable root filesystem.
 
 **Findings:** `host.privileges.root`, `host.privileges.capabilities`, `host.privileges.privileged`, `host.privileges.rootfs_rw`
 

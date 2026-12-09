@@ -29,7 +29,8 @@ var docs = map[string]Doc{
 		Min: check.Low, Max: check.Critical,
 		Does: "Reads /proc/self/status and the root mount: running as UID 0, effective capabilities that allow escapes or " +
 			"lateral movement (CAP_SYS_ADMIN, CAP_SYS_MODULE, CAP_SYS_PTRACE, CAP_BPF, CAP_NET_ADMIN, …), privileged mode " +
-			"(full capability set) and a writable root filesystem.",
+			"(full capability set, also for non-root processes via the bounding set), dangerous capabilities a non-root " +
+			"process can regain through setuid/file-capability binaries when no_new_privs is off, and a writable root filesystem.",
 		Findings: []string{"host.privileges.root", "host.privileges.capabilities", "host.privileges.privileged", "host.privileges.rootfs_rw"},
 		Fix: "Set `runAsNonRoot: true`, `allowPrivilegeEscalation: false`, `privileged: false`, `readOnlyRootFilesystem: true` " +
 			"and `capabilities.drop: [ALL]`, adding back only what the workload needs. Enforce with Pod Security Admission `restricted`.",
