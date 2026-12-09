@@ -48,3 +48,4 @@ Newest entries at the bottom. One entry per iteration.
 - Finding IDs: `secrets.files.{aws_credentials,kubeconfig,ssh_private_key,git_credentials,netrc,pgpass,tls_private_key}` (high), `.{docker_config,dotenv,mounted_secrets}` (medium).
 - Tests: temp-dir root with all file kinds and decoys, no content/temp-root in evidence, unreadable files (non-root), symlink dedup and no dir-follow, depth and entry caps.
 - Next: first unclaimed item (5 is claimed by the interactive session).
+- 2026-12-09T22:06Z loop C: in progress — PLAN item 6
