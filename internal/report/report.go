@@ -111,7 +111,8 @@ func (r *Report) WriteMarkdown(w io.Writer) error {
 		}
 		p(".\n\n")
 		for _, f := range r.Fixed {
-			p("- fixed: **[%s]** %s (`%s`)\n", strings.ToUpper(f.Severity.String()), f.Title, f.IdentityKey())
+			// Fixed findings come from the --baseline file, not from this run.
+			p("- fixed: **[%s]** %s (`%s`)\n", strings.ToUpper(f.Severity.String()), oneLine(f.Title), strings.ReplaceAll(oneLine(f.IdentityKey()), "`", "'"))
 		}
 		if len(r.Fixed) > 0 {
 			p("\n")

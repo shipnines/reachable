@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/rsk0-app/reachable/internal/check"
@@ -175,6 +176,12 @@ func scan(args []string, stdout, stderr io.Writer) int {
 		}
 		base = b
 	}
+	if *timeout <= 0 {
+		// A zero or negative timeout expires every probe at once, which
+		// would look like a clean "nothing reachable" report.
+		fmt.Fprintln(stderr, "--timeout must be positive")
+		return 64
+	}
 	if *maxDuration < 0 {
 		fmt.Fprintln(stderr, "--max-duration must not be negative")
 		return 64
@@ -212,7 +219,9 @@ func scan(args []string, stdout, stderr io.Writer) int {
 	env.Targets = extraTargets
 	checks.DetectContext(env)
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	// SIGTERM is what Kubernetes sends when a Job hits activeDeadlineSeconds
+	// or is deleted: stop the checks and still write the partial report.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if *maxDuration > 0 {
 		var cancel context.CancelFunc
@@ -226,13 +235,13 @@ func scan(args []string, stdout, stderr io.Writer) int {
 	}
 
 	w := stdout
+	var f *os.File
 	if *out != "" {
-		f, err := os.Create(*out)
+		f, err = os.Create(*out)
 		if err != nil {
 			fmt.Fprintln(stderr, err)
 			return 1
 		}
-		defer f.Close()
 		w = f
 	}
 	switch *format {
@@ -242,6 +251,13 @@ func scan(args []string, stdout, stderr io.Writer) int {
 		err = rep.WriteText(w, *out == "" && isTerminal(stdout) && colorAllowed())
 	default:
 		err = rep.WriteMarkdown(w)
+	}
+	if f != nil {
+		// A failed close (full disk, network filesystem) loses the report;
+		// it must not exit 0 as if it was written.
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
 	}
 	if err != nil {
 		fmt.Fprintln(stderr, err)

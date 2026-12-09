@@ -93,3 +93,32 @@ func TestMarkdownSanitizesRemoteText(t *testing.T) {
 		}
 	}
 }
+
+func TestFixedFromBaselineSanitized(t *testing.T) {
+	// A tampered or hand-edited --baseline file must not inject terminal
+	// escapes or report lines through the "fixed" list.
+	base := New("v", nil, []check.Result{
+		{Check: "x", Title: "X", Status: check.StatusFindings, Findings: []check.Finding{
+			{Check: "x", ID: "x.\x1b[2Jgone", Severity: check.High, Title: "old\n## Injected\x1b]0;t\x07"},
+		}},
+	}, time.Unix(0, 0))
+	cur := New("v", nil, []check.Result{{Check: "x", Title: "X", Status: check.StatusOK}}, time.Unix(1, 0))
+	cur.ApplyBaseline(base)
+	if len(cur.Fixed) != 1 {
+		t.Fatalf("fixed = %d, want 1", len(cur.Fixed))
+	}
+	var md, txt bytes.Buffer
+	if err := cur.WriteMarkdown(&md); err != nil {
+		t.Fatal(err)
+	}
+	if err := cur.WriteText(&txt, true); err != nil {
+		t.Fatal(err)
+	}
+	for name, out := range map[string]string{"markdown": md.String(), "text": txt.String()} {
+		for _, bad := range []string{"\x1b[2J", "\x1b]0", "\x07", "\n## Injected"} {
+			if strings.Contains(out, bad) {
+				t.Errorf("%s contains %q:\n%q", name, bad, out)
+			}
+		}
+	}
+}

@@ -102,7 +102,8 @@ func (r *Report) WriteText(w io.Writer, color bool) error {
 		}
 	}
 	for _, f := range r.Fixed {
-		p("%s  %-*s  %s\n", style("FIXD", ansiDim), idWidth, f.ID, f.Title)
+		// Fixed findings come from the --baseline file, not from this run.
+		p("%s  %-*s  %s\n", style("FIXD", ansiDim), idWidth, oneLine(f.ID), oneLine(f.Title))
 	}
 	if len(findings) > 0 || len(r.Fixed) > 0 {
 		p("\n")

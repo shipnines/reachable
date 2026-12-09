@@ -42,6 +42,8 @@ func TestBadInput(t *testing.T) {
 		{"scan", "--scan-cidr", "10.0.0.0/24", "--ports", "99999"},
 		{"scan", "--fail-on-new", "high"},
 		{"scan", "--max-duration", "-1s"},
+		{"scan", "--timeout", "0"},
+		{"scan", "--timeout", "-1s"},
 		{"scan", "--max-duration", "soon"},
 		{"scan", "--baseline", "/nonexistent/report.json"},
 	} {
