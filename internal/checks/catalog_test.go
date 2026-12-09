@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -111,23 +112,70 @@ func TestCatalogListsSourceFindingIDs(t *testing.T) {
 			t.Errorf("finding %s is not listed in the catalog", id)
 		}
 	}
+	// A dynamic prefix needs a family entry or concrete IDs (checked
+	// against their source tables in TestCatalogDynamicIDs).
 	for p := range prefixes {
 		found := false
-		for _, pat := range patterns {
-			if pat == p {
-				found = true
-			}
+		for id := range documented {
+			found = found || strings.HasPrefix(id, p)
 		}
 		if !found {
-			t.Errorf("dynamic finding IDs %s<...> have no pattern entry in the catalog", p)
+			t.Errorf("dynamic finding IDs %s... are not documented in the catalog", p)
 		}
 	}
 	// The reverse: every concrete documented ID must still exist.
 	for id := range documented {
-		if !strings.Contains(id, "<") && !exact[id] {
+		if strings.Contains(id, "<") || exact[id] {
+			continue
+		}
+		dynamic := false
+		for p := range prefixes {
+			dynamic = dynamic || strings.HasPrefix(id, p)
+		}
+		if !dynamic {
 			t.Errorf("catalog lists %s but no check emits it", id)
 		}
 	}
+}
+
+// TestCatalogDynamicIDs checks the concrete IDs of dynamically built
+// finding families against the tables that produce them.
+func TestCatalogDynamicIDs(t *testing.T) {
+	want := map[string][]string{} // check ID -> emitted IDs
+	for _, r := range dangerousRBAC {
+		want["k8s.rbac"] = append(want["k8s.rbac"], "k8s.rbac."+r.id)
+	}
+	want["k8s.api_anonymous"] = []string{"k8s.api_anonymous.version"}
+	for _, p := range anonProbes {
+		want["k8s.api_anonymous"] = append(want["k8s.api_anonymous"], "k8s.api_anonymous."+p.id)
+	}
+	want["secrets.env"] = []string{"secrets.env.named"}
+	for _, p := range secretValuePatterns {
+		want["secrets.env"] = append(want["secrets.env"], "secrets.env."+slug(p.name))
+	}
+	src, err := os.ReadFile("files_secrets.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range regexp.MustCompile(`fileKind\{"([a-z_]+)"`).FindAllStringSubmatch(string(src), -1) {
+		want["secrets.files"] = append(want["secrets.files"], "secrets.files."+m[1])
+	}
+	if len(want["secrets.files"]) < 5 {
+		t.Fatalf("found only %d file kinds in files_secrets.go", len(want["secrets.files"]))
+	}
+	for checkID, ids := range want {
+		d, _ := DocFor(checkID)
+		got := strings.Join(sortedCopy(d.Findings), ",")
+		if exp := strings.Join(sortedCopy(ids), ","); got != exp {
+			t.Errorf("%s catalog findings:\n got  %s\n want %s", checkID, got, exp)
+		}
+	}
+}
+
+func sortedCopy(xs []string) []string {
+	out := append([]string(nil), xs...)
+	sort.Strings(out)
+	return out
 }
 
 func TestWriteCatalogMarkdown(t *testing.T) {

@@ -216,3 +216,10 @@ Newest entries at the bottom. One entry per iteration.
 - With hostNetwork, `network.unauth_services` also probes 127.0.0.1 on 10248 (kubelet healthz), 10250/10255 (kubelet), 2379 (etcd), 9100 (node-exporter), 1338/9537/9323 (containerd/CRI-O/Docker metrics); source "node localhost (hostNetwork)". Without hostNetwork the pod's own loopback is not probed.
 - New probes (one GET each, strict body markers): `network.unauth_services.kubelet_healthz` (info), `.node_exporter` (low), `.runtime_metrics` (low; `/v1/metrics` on containerd's 1338). node-exporter and runtime metrics ports are also probed on discovered/scanned targets; loopback-only 10248 is not swept by `--scan-cidr`.
 - Catalog, docs/checks.md and README updated. Tests: context flag, target discovery, probe positives/negatives, containerd path, end-to-end run with redirected dials (and no dials without hostNetwork), scan port set.
+
+## 2026-12-10 — loop A (review: catalog ↔ attack paths)
+
+- Catalog now lists concrete finding IDs for `k8s.rbac`, `k8s.api_anonymous`, `secrets.env`, `secrets.files` and `network.unauth_services` instead of `<family>` placeholders (only path-derived families remain), so docs/checks.md shows every ID usable in baselines.
+- `TestCatalogDynamicIDs` checks those lists against the tables that build the IDs (`dangerousRBAC`, `anonProbes`, `secretValuePatterns`, file kinds).
+- `TestAttackPathPatternsExist` (report): every finding pattern in an attack-path rule must match a cataloged finding, so a typo or rename can no longer silently disable a path (verified by mutation: a misspelt `k8s.rbac.secrets_read` fails it).
+- CI note: the `ci` red runs on 1d0726a / 3b42b43 were `TestScanWithBaseline`, fixed by loop C in bba26cc; later runs are green.

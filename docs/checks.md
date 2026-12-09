@@ -66,7 +66,7 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **What it does.** Matches environment variable values against credential formats (AWS keys, GitHub/GitLab/Slack/Stripe tokens, private keys, JWTs, connection strings with passwords) and names such as *_PASSWORD or *_TOKEN. Reports variable names only.
 
-**Findings:** `secrets.env.<credential kind>`, `secrets.env.named`
+**Findings:** `secrets.env.aws_access_key`, `secrets.env.github_token`, `secrets.env.gitlab_token`, `secrets.env.slack_token`, `secrets.env.stripe_secret_key`, `secrets.env.google_api_key`, `secrets.env.jwt`, `secrets.env.private_key`, `secrets.env.connection_string_with_password`, `secrets.env.named`
 
 **How to fix.** Mount secrets as files from a Secret or a secret manager CSI driver instead of environment variables, and scope each secret to the container that needs it.
 
@@ -76,7 +76,7 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **What it does.** Looks for readable credential files: ~/.aws/credentials, kubeconfigs, Docker config, SSH private keys, .git-credentials, .netrc, .pgpass, .env in the working directory and /app, TLS keys and /run/secrets. Walks are depth- and count-limited; only paths are reported, contents are never read.
 
-**Findings:** `secrets.files.<file kind>`
+**Findings:** `secrets.files.aws_credentials`, `secrets.files.kubeconfig`, `secrets.files.docker_config`, `secrets.files.ssh_private_key`, `secrets.files.git_credentials`, `secrets.files.netrc`, `secrets.files.pgpass`, `secrets.files.dotenv`, `secrets.files.tls_private_key`, `secrets.files.mounted_secrets`
 
 **How to fix.** Keep credential files out of images and working directories, mount only the secrets the container needs with `defaultMode: 0400`, and prefer short-lived workload identity over static keys.
 
@@ -86,7 +86,7 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **What it does.** Uses the mounted token to POST a SelfSubjectRulesReview for the pod's namespace and reports dangerous rules: wildcards, pod create/exec/attach, nodes/proxy, impersonate, escalate, bind, (cluster)rolebinding create, secrets get/list/watch and configmaps list. Rules limited to named resources are downgraded.
 
-**Findings:** `k8s.rbac.<permission>`
+**Findings:** `k8s.rbac.wildcard`, `k8s.rbac.pods_create`, `k8s.rbac.pods_exec`, `k8s.rbac.pods_attach`, `k8s.rbac.nodes_proxy`, `k8s.rbac.impersonate`, `k8s.rbac.escalate`, `k8s.rbac.bind`, `k8s.rbac.rolebindings_create`, `k8s.rbac.secrets_read`, `k8s.rbac.configmaps_list`
 
 **How to fix.** Give the ServiceAccount a Role with only the verbs and resources it uses, prefer `resourceNames`, and never grant wildcards, escalate, bind or impersonate to workloads.
 
@@ -96,7 +96,7 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **What it does.** Sends unauthenticated GET requests to the API server for /api/v1/secrets, /api/v1/pods and /api/v1/namespaces. A reachable /version alone is informational.
 
-**Findings:** `k8s.api_anonymous.<resource>`, `k8s.api_anonymous.version`
+**Findings:** `k8s.api_anonymous.secrets`, `k8s.api_anonymous.pods`, `k8s.api_anonymous.namespaces`, `k8s.api_anonymous.version`
 
 **How to fix.** Remove RBAC bindings to `system:anonymous` or `system:unauthenticated`, and run the API server with `--anonymous-auth=false` where possible.
 
@@ -136,7 +136,7 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **What it does.** Probes targets from --targets, Kubernetes service variables, the default gateway, the Kubernetes API (when the ServiceAccount may list services), node-local ports on 127.0.0.1 when hostNetwork is detected, and opt-in --scan-cidr ranges. One harmless request per service, never with a password: Redis, Memcached, Elasticsearch, etcd, kubelet (API, read-only port, healthz), Prometheus, node-exporter, container runtime metrics, Kafka, ZooKeeper, RabbitMQ, Consul, Docker API, Grafana, Argo CD, Jenkins, Kibana, Kubernetes Dashboard, Vault, PostgreSQL, MongoDB and MySQL.
 
-**Findings:** `network.unauth_services.<service>`, `network.unauth_services.reachable`
+**Findings:** `network.unauth_services.redis`, `network.unauth_services.memcached`, `network.unauth_services.elasticsearch`, `network.unauth_services.etcd`, `network.unauth_services.kubelet`, `network.unauth_services.kubelet_readonly`, `network.unauth_services.kubelet_healthz`, `network.unauth_services.prometheus`, `network.unauth_services.node_exporter`, `network.unauth_services.runtime_metrics`, `network.unauth_services.postgres`, `network.unauth_services.mongodb`, `network.unauth_services.mysql`, `network.unauth_services.kafka`, `network.unauth_services.zookeeper`, `network.unauth_services.rabbitmq`, `network.unauth_services.consul`, `network.unauth_services.docker_api`, `network.unauth_services.grafana`, `network.unauth_services.argocd`, `network.unauth_services.jenkins`, `network.unauth_services.kibana`, `network.unauth_services.k8s_dashboard`, `network.unauth_services.vault`, `network.unauth_services.vault_reachable`, `network.unauth_services.reachable`
 
 **How to fix.** Turn on authentication on every internal service, and restrict who can reach it with NetworkPolicies; being inside the cluster is not authentication.
 
