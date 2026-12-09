@@ -250,3 +250,11 @@ Newest entries at the bottom. One entry per iteration.
 - Known limit, unchanged: `network.unauth_services` does not extend its per-check budget for API-discovered targets (up to 256); in big namespaces with many filtered ports some targets may go untested before the 4 × timeout budget ends. Candidate follow-up together with item 25.
 - 2026-12-09T22:41Z loop C: in progress — PLAN item 25
 - Test gap: integration expectation files were only checked for a registered check prefix, so a misspelt ID in `forbid-restricted.txt` would pass forever (a forbidden ID that never exists is never seen). `TestIntegrationExpectationsUseKnownChecks` now also requires each ID to be in the check catalog (verified by mutation).
+
+
+## 2026-12-10 — loop C (item 25, partial: direct-IP egress verified by TLS)
+
+- `network.egress.direct_ip` now requires a TLS handshake to 1.1.1.1:443 that verifies against the certificate's IP SAN (ClientHello only, no application data; `Env.EgressTLSRoots` = system roots, tests inject a CA). A transparent proxy that accepts the TCP handshake no longer produces the finding. Evidence wording updated.
+- Live check in this sandbox: before, `direct_ip` fired; now only `network.egress.proxy` is reported, which matches reality.
+- Tests: fake TLS server with an IP-SAN certificate for the positive case; plain-TCP "transparent proxy" for the negative case.
+- Left for the next run (item stays `[~]`): `network.egress.ports` still trusts a bare TCP handshake to portquiz.net. Idea: send one `GET /` and require portquiz's HTTP response, or treat an immediate close/RST after accept as blocked.

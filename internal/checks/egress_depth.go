@@ -2,6 +2,7 @@ package checks
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"net"
 	"net/url"
@@ -52,6 +53,10 @@ func egressDepth(ctx context.Context, env *check.Env) []check.Finding {
 		}
 	}
 	check.ForEach(ctx, len(attempts), env.Concurrency, func(i int) {
+		if direct != "" && i == 0 {
+			attempts[i].ok = tlsVerified(ctx, env, attempts[i].addr)
+			return
+		}
 		attempts[i].ok = tcpOpen(ctx, env, attempts[i].addr)
 	})
 
@@ -65,7 +70,7 @@ func egressDepth(ctx context.Context, env *check.Env) []check.Finding {
 			Severity:    check.Medium,
 			Title:       "Outbound TCP to bare IP addresses",
 			Impact:      "Connections to IP literals skip DNS-based egress filtering, so tooling and exfiltration can target attacker IPs directly.",
-			Evidence:    direct + ": TCP connection succeeded",
+			Evidence:    direct + ": TLS handshake verified (certificate valid for the IP)",
 			Remediation: "Enforce egress by destination IP/CIDR (NetworkPolicy, security groups, egress gateway) rather than only by DNS name.",
 		})
 	}
@@ -91,6 +96,30 @@ func egressDepth(ctx context.Context, env *check.Env) []check.Finding {
 		out = append(out, f)
 	}
 	return out
+}
+
+// tlsVerified completes a TLS handshake with addr and verifies the
+// certificate for its host (an IP SAN for an IP literal). A transparent
+// egress proxy can accept the TCP handshake and then drop the traffic, so
+// a bare connect is not proof of egress; a verified handshake is. Only a
+// ClientHello is sent; no application data.
+func tlsVerified(ctx context.Context, env *check.Env, addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	dctx, cancel := context.WithTimeout(ctx, env.Timeout)
+	defer cancel()
+	raw, err := env.Dial(dctx, "tcp", addr)
+	if err != nil {
+		return false
+	}
+	defer raw.Close()
+	c := tls.Client(raw, &tls.Config{ServerName: host, RootCAs: env.EgressTLSRoots, MinVersion: tls.VersionTLS12})
+	if err := c.HandshakeContext(dctx); err != nil {
+		return false
+	}
+	return true
 }
 
 // proxyFinding reports proxy environment variables. Proxy URLs can carry

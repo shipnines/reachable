@@ -2,6 +2,13 @@ package checks
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"math/big"
 	"net"
 	"strings"
 	"sync"
@@ -15,6 +22,13 @@ import (
 // a local listener) and times out everything else, like a filtering egress.
 func egressDialer(t *testing.T, env *check.Env, allowed ...string) *[]string {
 	t.Helper()
+	return egressDialerTLS(t, env, "", allowed...)
+}
+
+// egressDialerTLS is egressDialer, but sends 1.1.1.1:443 to tlsAddr when
+// it is set (a TLS server with a certificate for that IP).
+func egressDialerTLS(t *testing.T, env *check.Env, tlsAddr string, allowed ...string) *[]string {
+	t.Helper()
 	ln := fakeLineServer(t, "")
 	dial := env.Dial
 	var mu sync.Mutex
@@ -25,6 +39,9 @@ func egressDialer(t *testing.T, env *check.Env, allowed ...string) *[]string {
 		mu.Unlock()
 		for _, ok := range allowed {
 			if a == ok {
+				if a == "1.1.1.1:443" && tlsAddr != "" {
+					return dial(ctx, network, tlsAddr)
+				}
 				return dial(ctx, network, ln)
 			}
 		}
@@ -44,9 +61,67 @@ func depthEnv(t *testing.T, vars ...string) *check.Env {
 	return env
 }
 
+// fakeDirectIPTLS serves TLS with a self-signed certificate for IP 1.1.1.1
+// and makes env trust it.
+func fakeDirectIPTLS(t *testing.T, env *check.Env) string {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "one.one.one.one"},
+		IPAddresses:  []net.IP{net.ParseIP("1.1.1.1")},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		IsCA:         true, BasicConstraintsValid: true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, _ := x509.ParseCertificate(der)
+	pool := x509.NewCertPool()
+	pool.AddCert(cert)
+	env.EgressTLSRoots = pool
+	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				_ = c.(*tls.Conn).Handshake()
+			}()
+		}
+	}()
+	return ln.Addr().String()
+}
+
+// A transparent proxy accepts the TCP handshake for 1.1.1.1:443 but cannot
+// present 1.1.1.1's certificate: no direct-IP finding.
+func TestEgressDirectIPTransparentProxy(t *testing.T) {
+	env := depthEnv(t)
+	env.EgressPortHost = ""
+	egressDialer(t, env, "1.1.1.1:443") // plain TCP accept, no TLS
+	fs, _ := Egress{}.Run(context.Background(), env)
+	if hasFinding(fs, "network.egress.direct_ip") {
+		t.Fatalf("bare TCP accept reported as egress: %v", findingIDs(fs))
+	}
+}
+
 func TestEgressDepthOpen(t *testing.T) {
 	env := depthEnv(t)
-	tried := egressDialer(t, env, "1.1.1.1:443", "portquiz.net:22", "portquiz.net:8443")
+	tried := egressDialerTLS(t, env, fakeDirectIPTLS(t, env), "1.1.1.1:443", "portquiz.net:22", "portquiz.net:8443")
 	fs, err := Egress{}.Run(context.Background(), env)
 	if err != nil {
 		t.Fatal(err)

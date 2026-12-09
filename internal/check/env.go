@@ -3,6 +3,7 @@ package check
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"net"
 	"net/http"
 	"os"
@@ -67,6 +68,9 @@ type Env struct {
 	EgressDNSName string
 	// EgressDirectIP is an ip:port dialled to test egress without DNS.
 	EgressDirectIP string
+	// EgressTLSRoots verifies the EgressDirectIP certificate (nil = system
+	// roots). Tests substitute their own CA.
+	EgressTLSRoots *x509.CertPool
 	// EgressPortHost accepts TCP on every port; it is dialled on common
 	// exfiltration ports.
 	EgressPortHost string
