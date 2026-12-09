@@ -115,3 +115,4 @@ Newest entries at the bottom. One entry per iteration.
 - Connected → `network.expect_deny.connected` (high, one finding per target, title names the target). Timeouts, refusals and unreachable networks count as denied. Names that do not resolve → one `network.expect_deny.unresolved` (info) so an untested path is not mistaken for a pass.
 - Skipped when no targets are given or with `--no-network`. Registered after `network.unauth_services`; README table and flags updated.
 - Tests: parsing, connected/filtered/unresolved mix with deterministic order and zero bytes written, all-blocked → no findings, skip reasons, CLI rejections.
+- 2026-12-09T22:17Z loop C: in progress — PLAN item 13
