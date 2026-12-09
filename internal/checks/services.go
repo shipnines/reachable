@@ -55,6 +55,12 @@ var probes = []probe{
 	{"kibana", []int{5601, 80}, probeKibana},
 	{"k8s-dashboard", []int{8443, 443, 9090}, probeK8sDashboard},
 	{"vault", []int{8200}, probeVault},
+	// AI/ML infrastructure.
+	{"ollama", []int{11434}, probeOllama},
+	{"openai-api", []int{8000, 4000}, probeOpenAICompat},
+	{"jupyter", []int{8888}, probeJupyter},
+	{"ray", []int{8265}, probeRay},
+	{"mlflow", []int{5000}, probeMLflow},
 	// Node-local services, mostly reached via 127.0.0.1 with hostNetwork.
 	{"kubelet-healthz", []int{10248}, probeKubeletHealthz},
 	{"node-exporter", []int{9100}, probeNodeExporter},

@@ -17,6 +17,10 @@ public interface.
 - `host.kernel` — kernel version against an embedded table of
   container-escape CVEs (CVE-2022-0847, CVE-2022-0185, CVE-2023-0386,
   CVE-2024-1086); low, version-based, says to verify distro backports.
+- `network.unauth_services`: AI/ML probes — Ollama (`/api/tags`, high),
+  OpenAI-compatible APIs on 8000/4000 (`/v1/models` without a key, medium),
+  Jupyter (`/api/kernels` without a token, critical), Ray dashboard
+  (`/api/jobs/` by status code only, critical), MLflow (medium).
 
 ## [0.1.0] — not yet tagged
 

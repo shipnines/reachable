@@ -107,7 +107,7 @@ install/upgrade (`mode=job`), and writes the JSON report to the pod log.
 | `cloud.metadata` | AWS IMDSv1/v2 and instance role, GCP and Azure metadata |
 | `cloud.workload_identity` | cloud identities the workload can assume: AWS IRSA / Pod Identity / ECS task role, GCP service account or key file, Azure Workload Identity |
 | `network.egress` | outbound HTTP(S), external DNS, TLS to a bare IP (1.1.1.1:443, certificate verified so transparent proxies do not count), exfiltration ports 22/25/53/587/8443 (one HTTP GET to portquiz.net per port, reply required), proxy env vars (credentials redacted) |
-| `network.unauth_services` | Redis, Memcached, Elasticsearch, etcd, kubelet, Prometheus, node-exporter, container runtime metrics, Kafka, ZooKeeper, RabbitMQ management, Consul, Docker API (2375), Grafana, Argo CD, Jenkins, Kibana, Kubernetes Dashboard, Vault, PostgreSQL (trust auth), MongoDB answering without auth; MySQL reachability |
+| `network.unauth_services` | Redis, Memcached, Elasticsearch, etcd, kubelet, Prometheus, node-exporter, container runtime metrics, Kafka, ZooKeeper, RabbitMQ management, Consul, Docker API (2375), Grafana, Argo CD, Jenkins, Kibana, Kubernetes Dashboard, Vault, PostgreSQL (trust auth), MongoDB answering without auth; AI/ML: Ollama, OpenAI-compatible APIs (vLLM, LiteLLM, LocalAI), Jupyter, Ray dashboard, MLflow; MySQL reachability |
 | `network.expect_deny` | segmentation check: each `--expect-deny host:port` that accepts a TCP connection is a high finding (NetworkPolicy verification); ports intercepted by a transparent proxy or mesh sidecar are reported as untestable |
 
 `network.unauth_services` probes targets from `--targets`, Kubernetes service

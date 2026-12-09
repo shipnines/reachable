@@ -339,3 +339,9 @@ Newest entries at the bottom. One entry per iteration.
 - Distro kernels report `X.Y.0-<abi>`: the upstream sublevel is taken from `/proc/version_signature` (Ubuntu) or `Debian X.Y.Z-` in `/proc/version`; if still unknown, a branch with a stable fix is assumed fixed and the evidence shows `X.Y.x`.
 - Catalog, docs/checks.md, README, CHANGELOG updated. Tests: `TestKernelCVEs` (vanilla, stable-fixed, Ubuntu, Debian, unknown sublevel, out of range), `TestKernelEvidence`, `TestKernelSkipsAndErrors`, `TestKernelCVETable` (table well-formed). Item 28 `[x]`.
 - 2026-12-09T23:58Z loop B: in progress — PLAN item 29
+
+## 2026-12-10 — loop B (PLAN item 29: AI/ML infrastructure probes)
+
+- New `network.unauth_services` probes: Ollama `:11434/api/tags` (high; JSON with `models`, count only), OpenAI-compatible servers (vLLM, LiteLLM, LocalAI…) `:8000`/`:4000` `/v1/models` without a key (medium; `{"object":"list","data":[…]}`), Jupyter `:8888/api/kernels` without a token (critical; JSON array, kernel count only), Ray dashboard `:8265` (`/api/version` with `ray_version`, then `/api/jobs/` by status code only — job specs carry runtime_env secrets — critical), MLflow `:5000/api/2.0/mlflow/experiments/search?max_results=1` (medium). All unauthenticated GETs, http then https (TLS-port fallback via `anonGET`); evidence never includes model, kernel or experiment names.
+- Jupyter and Ray join the `exec_into_other_pods` attack path. Ports also flow into `--scan-cidr` automatically. Catalog, docs/checks.md, README, CHANGELOG updated.
+- Tests: `TestProbeAIServices` (open, empty, 401 elsewhere, unrelated 200s, no credentials, no body in evidence), `TestProbeAIServicesLocked` (Jupyter 403, OpenAI 401), `TestProbeRay` (secret job body never in evidence, jobs 401, non-Ray `/api/version`), `TestAIProbesRegistered`. Item 29 `[x]`.
