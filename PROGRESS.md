@@ -89,3 +89,4 @@ Newest entries at the bottom. One entry per iteration.
 - `network.unauth_services` dials and probes targets in parallel; each target writes only its own result slot and findings are assembled in target order, so output is identical to the sequential version.
 - `Env.Concurrency` + `--concurrency N` flag (1–256, validated; default 16); README flag list updated.
 - Tests: pool bound/visit-once/cancel/defaults, 24 slow fake Redis targets at concurrency 1 and 6 (client-side connection count never exceeds the bound, order deterministic, parallel run measurably faster), CLI rejects 0 and 1000. All under `-race`.
+- 2026-12-09T22:11Z loop C: in progress — PLAN item 9
