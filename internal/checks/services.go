@@ -84,10 +84,14 @@ func DiscoverTargets(env *check.Env) []Target {
 		add(strings.TrimSpace(t), "flag")
 	}
 
-	// Kubernetes injects FOO_SERVICE_HOST / FOO_SERVICE_PORT for services
-	// that existed when the pod started.
+	// Kubernetes injects FOO_SERVICE_HOST / FOO_SERVICE_PORT (first port
+	// only) for services that existed when the pod started, plus
+	// Docker-link style FOO_PORT_<port>_TCP=tcp://host:port for every port,
+	// which is how the other ports of a multi-port service are found.
 	hosts := map[string]string{}
 	ports := map[string]string{}
+	extra := map[string][]int{}
+	extraHost := map[string]string{}
 	for _, kv := range env.Environ() {
 		name, value, ok := strings.Cut(kv, "=")
 		if !ok {
@@ -98,6 +102,11 @@ func DiscoverTargets(env *check.Env) []Target {
 			hosts[strings.TrimSuffix(name, "_SERVICE_HOST")] = value
 		case strings.HasSuffix(name, "_SERVICE_PORT"):
 			ports[strings.TrimSuffix(name, "_SERVICE_PORT")] = value
+		default:
+			if svc, host, port, ok := linkPortVar(name, value); ok {
+				extra[svc] = append(extra[svc], port)
+				extraHost[svc] = host
+			}
 		}
 	}
 	names := make([]string, 0, len(hosts))
@@ -109,8 +118,16 @@ func DiscoverTargets(env *check.Env) []Target {
 		if n == "KUBERNETES" {
 			continue
 		}
+		src := "service env " + strings.ToLower(n)
 		if p := ports[n]; p != "" {
-			add(net.JoinHostPort(hosts[n], p), "service env "+strings.ToLower(n))
+			add(net.JoinHostPort(hosts[n], p), src)
+		}
+		if extraHost[n] != hosts[n] {
+			continue
+		}
+		sort.Ints(extra[n])
+		for _, p := range extra[n] {
+			add(net.JoinHostPort(hosts[n], strconv.Itoa(p)), src)
 		}
 	}
 
@@ -124,6 +141,33 @@ func DiscoverTargets(env *check.Env) []Target {
 		}
 	}
 	return out
+}
+
+// linkPortVar parses a Kubernetes link variable FOO_PORT_6379_TCP with
+// value tcp://10.96.12.7:6379 into ("FOO", "10.96.12.7", 6379).
+func linkPortVar(name, value string) (svc, host string, port int, ok bool) {
+	rest, found := strings.CutSuffix(name, "_TCP")
+	if !found {
+		return "", "", 0, false
+	}
+	i := strings.LastIndex(rest, "_PORT_")
+	if i <= 0 {
+		return "", "", 0, false
+	}
+	svc, num := rest[:i], rest[i+len("_PORT_"):]
+	port, err := strconv.Atoi(num)
+	if err != nil || port < 1 || port > 65535 {
+		return "", "", 0, false
+	}
+	addr, found := strings.CutPrefix(value, "tcp://")
+	if !found {
+		return "", "", 0, false
+	}
+	h, p, err := net.SplitHostPort(addr)
+	if err != nil || h == "" || p != num {
+		return "", "", 0, false
+	}
+	return svc, h, port, true
 }
 
 func (UnauthServices) Run(ctx context.Context, env *check.Env) ([]check.Finding, error) {

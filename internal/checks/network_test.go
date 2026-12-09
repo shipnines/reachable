@@ -205,6 +205,20 @@ func TestDiscoverTargets(t *testing.T) {
 		"REDIS_MASTER_SERVICE_HOST=10.96.12.7",
 		"REDIS_MASTER_SERVICE_PORT=6379",
 		"ORPHAN_SERVICE_HOST=10.96.1.1",
+		// Multi-port service: the other ports only appear as link vars.
+		"SEARCH_SERVICE_HOST=10.96.20.2",
+		"SEARCH_SERVICE_PORT=9200",
+		"SEARCH_PORT=tcp://10.96.20.2:9200",
+		"SEARCH_PORT_9200_TCP=tcp://10.96.20.2:9200",
+		"SEARCH_PORT_9300_TCP=tcp://10.96.20.2:9300",
+		"SEARCH_PORT_5601_TCP=tcp://10.96.20.2:5601",
+		"SEARCH_PORT_9300_TCP_ADDR=10.96.20.2",
+		"SEARCH_PORT_9300_TCP_PORT=9300",
+		// Ignored: port mismatch, other host, no service host, UDP.
+		"SEARCH_PORT_1111_TCP=tcp://10.96.20.2:2222",
+		"REDIS_MASTER_PORT_6380_TCP=tcp://10.0.0.9:6380",
+		"STRAY_PORT_8080_TCP=tcp://10.96.30.3:8080",
+		"SEARCH_PORT_53_UDP=udp://10.96.20.2:53",
 	)
 	env.Targets = []string{"db:5432", "db:5432"}
 	env.Context.DefaultGateway = "172.17.0.1"
@@ -213,7 +227,7 @@ func TestDiscoverTargets(t *testing.T) {
 	for _, tg := range got {
 		addrs = append(addrs, tg.Addr)
 	}
-	want := []string{"db:5432", "10.96.12.7:6379", "172.17.0.1:10250", "172.17.0.1:10255"}
+	want := []string{"db:5432", "10.96.12.7:6379", "10.96.20.2:9200", "10.96.20.2:5601", "10.96.20.2:9300", "172.17.0.1:10250", "172.17.0.1:10255"}
 	if strings.Join(addrs, ",") != strings.Join(want, ",") {
 		t.Fatalf("targets = %v, want %v", addrs, want)
 	}
