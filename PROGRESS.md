@@ -265,3 +265,4 @@ Newest entries at the bottom. One entry per iteration.
 
 - `network.egress.ports` now sends one `GET / HTTP/1.0` per port to portquiz.net (which answers HTTP on every port) and counts the port as open only on an `HTTP/` reply. A transparent proxy that accepts and closes, or stalls until the timeout, no longer counts.
 - Tests: transparent-proxy negative case, request shape; fake port server answers like portquiz. README egress row updated. Item 25 `[x]`.
+- 2026-12-09T22:44Z loop B: in progress — review: network.egress.http counts proxy denials (403/407) as egress
