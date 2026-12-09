@@ -1,0 +1,143 @@
+package checks
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/rsk0-app/reachable/internal/check"
+)
+
+const statusRoot = `Name:	reachable
+Uid:	0	0	0	0
+Gid:	0	0	0	0
+CapEff:	00000000a80425fb
+`
+
+const statusNonRoot = `Name:	reachable
+Uid:	1000	1000	1000	1000
+CapEff:	0000000000000000
+`
+
+func TestPrivilegesRootWithDefaultCaps(t *testing.T) {
+	env := testEnv(t)
+	writeFile(t, env, "/proc/self/status", statusRoot)
+	writeFile(t, env, "/proc/self/mounts", "overlay / overlay rw,relatime 0 0\n")
+
+	fs, err := Privileges{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"host.privileges.root", "host.privileges.capabilities", "host.privileges.rootfs_rw"} {
+		if !hasFinding(fs, id) {
+			t.Errorf("missing %s in %v", id, findingIDs(fs))
+		}
+	}
+	if hasFinding(fs, "host.privileges.privileged") {
+		t.Error("default docker caps must not be reported as privileged")
+	}
+	for _, f := range fs {
+		if f.ID == "host.privileges.capabilities" && !strings.Contains(f.Evidence, "CAP_NET_RAW") {
+			t.Errorf("expected CAP_NET_RAW in evidence, got %q", f.Evidence)
+		}
+	}
+}
+
+func TestPrivilegesPrivileged(t *testing.T) {
+	env := testEnv(t)
+	writeFile(t, env, "/proc/self/status", "Uid:\t0\t0\t0\t0\nCapEff:\t000001ffffffffff\n")
+	fs, err := Privileges{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasFinding(fs, "host.privileges.privileged") {
+		t.Fatalf("expected privileged finding, got %v", findingIDs(fs))
+	}
+	// Some runtimes drop a single capability from the privileged set.
+	if f := capabilityFindings(0x000001fffeffffff); len(f) != 1 || f[0].ID != "host.privileges.privileged" {
+		t.Fatalf("near-full set should count as privileged, got %+v", f)
+	}
+}
+
+func TestPrivilegesHardened(t *testing.T) {
+	env := testEnv(t)
+	writeFile(t, env, "/proc/self/status", statusNonRoot)
+	writeFile(t, env, "/proc/self/mounts", "overlay / overlay ro,relatime 0 0\n")
+	fs, err := Privileges{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 0 {
+		t.Fatalf("expected no findings, got %v", findingIDs(fs))
+	}
+}
+
+func TestPrivilegesSkipsWithoutProc(t *testing.T) {
+	env := testEnv(t)
+	_, err := Privileges{}.Run(context.Background(), env)
+	var skip *check.SkipError
+	if !errors.As(err, &skip) {
+		t.Fatalf("expected skip, got %v", err)
+	}
+}
+
+func TestRuntimeSocket(t *testing.T) {
+	env := testEnv(t)
+	fs, _ := RuntimeSocket{}.Run(context.Background(), env)
+	if len(fs) != 0 {
+		t.Fatalf("expected nothing, got %v", findingIDs(fs))
+	}
+	writeFile(t, env, "/var/run/docker.sock", "")
+	fs, _ = RuntimeSocket{}.Run(context.Background(), env)
+	if len(fs) != 1 || fs[0].Severity != check.Critical {
+		t.Fatalf("expected one critical finding, got %+v", fs)
+	}
+}
+
+func TestServiceAccountToken(t *testing.T) {
+	env := testEnv(t)
+	_, err := ServiceAccountToken{}.Run(context.Background(), env)
+	var skip *check.SkipError
+	if !errors.As(err, &skip) {
+		t.Fatalf("outside k8s should skip, got %v", err)
+	}
+
+	env.Context.InKubernetes = true
+	fs, err := ServiceAccountToken{}.Run(context.Background(), env)
+	if err != nil || len(fs) != 0 {
+		t.Fatalf("k8s without token should be clean, got %v %v", fs, err)
+	}
+
+	writeFile(t, env, ServiceAccountDir+"/token", "eyJhbGciOi...")
+	writeFile(t, env, ServiceAccountDir+"/namespace", "payments\n")
+	DetectContext(env)
+	fs, err = ServiceAccountToken{}.Run(context.Background(), env)
+	if err != nil || !hasFinding(fs, "k8s.sa_token.mounted") {
+		t.Fatalf("expected token finding, got %v %v", fs, err)
+	}
+	if !strings.Contains(fs[0].Evidence, "payments") {
+		t.Errorf("namespace missing from evidence: %q", fs[0].Evidence)
+	}
+}
+
+func TestDetectContext(t *testing.T) {
+	env := testEnv(t, "KUBERNETES_SERVICE_HOST=10.96.0.1", "KUBERNETES_SERVICE_PORT=443")
+	writeFile(t, env, "/proc/self/status", statusNonRoot)
+	writeFile(t, env, "/proc/net/route",
+		"Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\n"+
+			"eth0\t00000000\t0101A8C0\t0003\t0\t0\t0\t00000000\n")
+	c := DetectContext(env)
+	if !c.InKubernetes || !c.InContainer {
+		t.Errorf("expected k8s + container, got %+v", c)
+	}
+	if c.APIServer != "10.96.0.1:443" {
+		t.Errorf("api server = %q", c.APIServer)
+	}
+	if c.DefaultGateway != "192.168.1.1" {
+		t.Errorf("gateway = %q", c.DefaultGateway)
+	}
+	if c.UID != 1000 {
+		t.Errorf("uid = %d", c.UID)
+	}
+}

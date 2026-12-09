@@ -1,1 +1,92 @@
 # reachable
+
+**Trivy tells you what's vulnerable. reachable tells you what's reachable.**
+
+`reachable` answers one question: *if an attacker gets code execution right here — in this pod, container or VM — what can they get to?*
+
+It runs from the inside, the way an attacker with a foothold would look around, and turns what it sees into a short report:
+
+```
+## From this foothold an attacker gets
+
+- [CRITICAL] Container runtime socket is mounted — whoever can talk to it can take over the node.
+- [HIGH] Instance IAM role credentials are obtainable — act as role "eks-node-role".
+- [HIGH] Redis answers without a password — read and modify sessions and queues.
+```
+
+> Status: early development (v0.1.0-dev). Interfaces and check IDs may change.
+
+## Why
+
+Scanners like Trivy read manifests, RBAC and package versions: what is *declared*. Real exposure depends on what actually happens at runtime: a NetworkPolicy your CNI does not enforce, IMDSv1 left on a node group, a Redis chart without a password, a pod that can reach the internet. `reachable` tests those from the inside instead of reading about them.
+
+| | Trivy | kube-hunter | reachable |
+|---|---|---|---|
+| Image CVEs, IaC misconfig | ✅ | — | — (use Trivy) |
+| Runs inside the workload | Operator, reads API | partly | ✅ |
+| Cloud metadata / node role reachable | — | partly | ✅ |
+| Unauthenticated internal services | — | partly | ✅ |
+| Egress / exfiltration paths | — | — | ✅ |
+| Safe to schedule in production | ✅ | active mode exploits | ✅ read-only |
+| Maintained | ✅ | deprecated | ✅ |
+
+## Safety
+
+`reachable` is read-only by design:
+
+- no exploits, no writes, no password guessing;
+- cloud checks read role *names*, never fetch credentials;
+- secret values are never printed, only the variable or file names;
+- every network operation has a short timeout.
+
+Only run it on infrastructure you own or are authorised to test.
+
+## Quick start
+
+```sh
+# from inside a pod or container
+reachable                       # Markdown report to stdout
+reachable --format json --out report.json
+reachable --fail-on high        # exit 2 if anything high or critical is found
+
+# one-off run in a namespace
+kubectl -n my-namespace apply -f deploy/job.yaml
+kubectl -n my-namespace logs job/reachable
+```
+
+## Checks
+
+| ID | What it looks for |
+|---|---|
+| `host.privileges` | root UID, dangerous capabilities, privileged mode, writable root filesystem |
+| `host.runtime_socket` | docker / containerd / CRI-O / podman sockets |
+| `k8s.sa_token` | mounted ServiceAccount token |
+| `secrets.env` | credentials in environment variables (AWS keys, tokens, connection strings) |
+| `cloud.metadata` | AWS IMDSv1/v2 and instance role, GCP and Azure metadata |
+| `network.egress` | outbound HTTP(S) and external DNS |
+| `network.unauth_services` | Redis, Memcached, Elasticsearch, etcd, kubelet, Prometheus answering without auth |
+
+`reachable list` prints the current set. What is coming next is in [PLAN.md](PLAN.md).
+
+## Flags
+
+```
+--format md|json     output format (default md)
+--out FILE           write the report to a file
+--timeout 2s         timeout for one network operation
+--no-network         only local checks
+--targets h:p,...    extra host:port targets to probe
+--only / --skip      run or skip checks by ID or prefix (e.g. --only network)
+--fail-on SEVERITY   exit 2 if a finding is at or above SEVERITY
+```
+
+## Build
+
+```sh
+go build -o reachable ./cmd/reachable
+go test ./...
+```
+
+## License
+
+Apache-2.0

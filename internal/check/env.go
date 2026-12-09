@@ -1,0 +1,124 @@
+package check
+
+import (
+	"context"
+	"crypto/tls"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"time"
+)
+
+// Resolver is the subset of *net.Resolver that checks use.
+type Resolver interface {
+	LookupHost(ctx context.Context, host string) ([]string, error)
+}
+
+// Dialer opens network connections.
+type Dialer func(ctx context.Context, network, addr string) (net.Conn, error)
+
+// IMDSEndpoints holds base URLs of cloud metadata services. Tests point
+// them at local fakes.
+type IMDSEndpoints struct {
+	AWS   string
+	GCP   string
+	Azure string
+}
+
+// Env is everything a check may touch. Production values come from
+// NewEnv; tests substitute fakes field by field.
+type Env struct {
+	// Root is the filesystem root used to read /proc, sockets and mounted
+	// secrets. "/" in production, a temp dir in tests.
+	Root string
+
+	Getenv  func(string) string
+	Environ func() []string
+
+	HTTP *http.Client
+	// InsecureHTTP skips TLS verification. Only used to ask "does this
+	// endpoint answer without credentials", never to send secrets.
+	InsecureHTTP *http.Client
+	Dial         Dialer
+	Resolver     Resolver
+
+	// Timeout bounds a single network operation.
+	Timeout time.Duration
+	// NoNetwork disables every check that sends packets.
+	NoNetwork bool
+
+	// Targets are extra host:port pairs to probe for unauthenticated services.
+	Targets []string
+	// EgressURLs are fetched to test outbound internet access.
+	EgressURLs []string
+	// EgressDNSName is resolved to test outbound DNS.
+	EgressDNSName string
+
+	IMDS IMDSEndpoints
+
+	// Context is filled in by DetectContext before checks run.
+	Context *Context
+}
+
+// Context describes where reachable is running.
+type Context struct {
+	Hostname           string `json:"hostname,omitempty"`
+	UID                int    `json:"uid"`
+	InContainer        bool   `json:"in_container"`
+	InKubernetes       bool   `json:"in_kubernetes"`
+	Namespace          string `json:"namespace,omitempty"`
+	ServiceAccountPath string `json:"service_account_path,omitempty"`
+	APIServer          string `json:"api_server,omitempty"`
+	DefaultGateway     string `json:"default_gateway,omitempty"`
+}
+
+// Path resolves an absolute in-system path against Root.
+func (e *Env) Path(p string) string {
+	if e.Root == "" || e.Root == "/" {
+		return p
+	}
+	return filepath.Join(e.Root, p)
+}
+
+// NewEnv returns an Env wired to the real system.
+func NewEnv(timeout time.Duration) *Env {
+	if timeout <= 0 {
+		timeout = 2 * time.Second
+	}
+	dialer := &net.Dialer{Timeout: timeout}
+	base := &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           dialer.DialContext,
+		TLSHandshakeTimeout:   timeout,
+		ResponseHeaderTimeout: timeout,
+		MaxIdleConns:          10,
+		IdleConnTimeout:       5 * time.Second,
+	}
+	insecure := base.Clone()
+	insecure.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // probe only, no credentials sent
+	// Metadata and in-cluster probes must not go through an egress proxy.
+	insecure.Proxy = nil
+
+	hostname, _ := os.Hostname()
+	return &Env{
+		Root:          "/",
+		Getenv:        os.Getenv,
+		Environ:       os.Environ,
+		HTTP:          &http.Client{Transport: base, Timeout: timeout * 2, CheckRedirect: noRedirect},
+		InsecureHTTP:  &http.Client{Transport: insecure, Timeout: timeout * 2, CheckRedirect: noRedirect},
+		Dial:          dialer.DialContext,
+		Resolver:      net.DefaultResolver,
+		Timeout:       timeout,
+		EgressURLs:    []string{"https://example.com/", "http://example.com/"},
+		EgressDNSName: "example.com",
+		IMDS: IMDSEndpoints{
+			AWS:   "http://169.254.169.254",
+			GCP:   "http://metadata.google.internal",
+			Azure: "http://169.254.169.254",
+		},
+		Context: &Context{Hostname: hostname},
+	}
+}
+
+func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }

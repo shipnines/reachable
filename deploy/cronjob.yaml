@@ -1,0 +1,29 @@
+# Scheduled scan; keep the JSON output from logs or ship it to your log stack.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: reachable
+  labels:
+    app.kubernetes.io/name: reachable
+spec:
+  schedule: "17 3 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: reachable
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: reachable
+              image: ghcr.io/rsk0-app/reachable:dev
+              args: ["scan", "--format", "json"]
+              resources:
+                requests: { cpu: 10m, memory: 16Mi }
+                limits: { cpu: 200m, memory: 64Mi }

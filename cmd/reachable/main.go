@@ -1,0 +1,141 @@
+// Command reachable shows what an attacker could reach from the place it
+// runs: a pod, a container or a VM. It is read-only by design.
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"strings"
+	"time"
+
+	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/rsk0-app/reachable/internal/checks"
+	"github.com/rsk0-app/reachable/internal/report"
+)
+
+// version is set at build time with -ldflags "-X main.version=...".
+var version = "dev"
+
+const usage = `reachable — what can an attacker reach from here?
+
+Usage:
+  reachable [flags]            run all checks (same as "reachable scan")
+  reachable scan [flags]
+  reachable list               list available checks
+  reachable version
+
+Flags:
+`
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	cmd := "scan"
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		cmd, args = args[0], args[1:]
+	}
+	switch cmd {
+	case "version":
+		fmt.Fprintln(stdout, "reachable", version)
+		return 0
+	case "list":
+		for _, c := range checks.All() {
+			fmt.Fprintf(stdout, "%-28s %-11s %s\n", c.ID(), c.Category(), c.Title())
+		}
+		return 0
+	case "scan":
+		return scan(args, stdout, stderr)
+	default:
+		fmt.Fprintf(stderr, "unknown command %q\n\n%s", cmd, usage)
+		return 64
+	}
+}
+
+func scan(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("scan", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() { fmt.Fprint(stderr, usage); fs.PrintDefaults() }
+
+	format := fs.String("format", "md", "output format: md or json")
+	out := fs.String("out", "", "write the report to this file instead of stdout")
+	timeout := fs.Duration("timeout", 2*time.Second, "timeout for a single network operation")
+	noNetwork := fs.Bool("no-network", false, "skip every check that sends packets")
+	targets := fs.String("targets", "", "extra host:port targets to probe, comma-separated")
+	only := fs.String("only", "", "run only these checks (IDs or prefixes, comma-separated)")
+	skip := fs.String("skip", "", "skip these checks (IDs or prefixes, comma-separated)")
+	failOn := fs.String("fail-on", "", "exit 2 if any finding is at or above this severity (info|low|medium|high|critical)")
+	if err := fs.Parse(args); err != nil {
+		return 64
+	}
+
+	var threshold check.Severity
+	if *failOn != "" {
+		s, err := check.ParseSeverity(*failOn)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 64
+		}
+		threshold = s
+	}
+	if *format != "md" && *format != "json" {
+		fmt.Fprintf(stderr, "unknown format %q (want md or json)\n", *format)
+		return 64
+	}
+
+	selected, err := checks.Select(checks.All(), splitList(*only), splitList(*skip))
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 64
+	}
+
+	env := check.NewEnv(*timeout)
+	env.NoNetwork = *noNetwork
+	env.Targets = splitList(*targets)
+	checks.DetectContext(env)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	results := check.Run(ctx, env, selected)
+	rep := report.New(version, env.Context, results, time.Now())
+
+	w := stdout
+	if *out != "" {
+		f, err := os.Create(*out)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		defer f.Close()
+		w = f
+	}
+	if *format == "json" {
+		err = rep.WriteJSON(w)
+	} else {
+		err = rep.WriteMarkdown(w)
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+
+	if *failOn != "" && rep.Summary.Total > 0 && rep.Summary.Worst >= threshold {
+		return 2
+	}
+	return 0
+}
+
+func splitList(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}

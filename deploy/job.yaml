@@ -1,0 +1,29 @@
+# One-off scan from inside a namespace:
+#   kubectl -n <namespace> apply -f deploy/job.yaml
+#   kubectl -n <namespace> logs job/reachable
+#
+# The pod deliberately uses the namespace's default ServiceAccount and
+# default settings, so the report shows what a typical workload there can
+# reach. Image: build with `make image` until releases are published.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: reachable
+  labels:
+    app.kubernetes.io/name: reachable
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: reachable
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: reachable
+          image: ghcr.io/rsk0-app/reachable:dev
+          args: ["scan", "--format", "md"]
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { cpu: 200m, memory: 64Mi }

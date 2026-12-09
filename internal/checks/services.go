@@ -1,0 +1,307 @@
+package checks
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"net"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/rsk0-app/reachable/internal/check"
+)
+
+// UnauthServices finds internal services that answer without credentials.
+// Probes are single, read-only requests: no writes, no password guessing.
+type UnauthServices struct{}
+
+func (UnauthServices) ID() string       { return "network.unauth_services" }
+func (UnauthServices) Title() string    { return "Internal services without authentication" }
+func (UnauthServices) Category() string { return "network" }
+
+// probe tests one protocol on an open host:port. It returns a finding if
+// the service answered without authentication.
+type probe struct {
+	name  string
+	ports []int
+	run   func(ctx context.Context, env *check.Env, addr string) (*check.Finding, error)
+}
+
+var probes = []probe{
+	{"redis", []int{6379}, probeRedis},
+	{"memcached", []int{11211}, probeMemcached},
+	{"elasticsearch", []int{9200}, probeElasticsearch},
+	{"etcd", []int{2379}, probeEtcd},
+	{"kubelet", []int{10250}, probeKubelet},
+	{"kubelet-readonly", []int{10255}, probeKubeletReadOnly},
+	{"prometheus", []int{9090}, probePrometheus},
+}
+
+// Target is a host:port to probe, with where it came from.
+type Target struct {
+	Addr   string
+	Source string
+}
+
+// DiscoverTargets collects candidates from Kubernetes service env vars,
+// the default gateway (often the node) and user-supplied targets.
+func DiscoverTargets(env *check.Env) []Target {
+	seen := map[string]bool{}
+	var out []Target
+	add := func(addr, src string) {
+		if addr == "" || seen[addr] {
+			return
+		}
+		seen[addr] = true
+		out = append(out, Target{Addr: addr, Source: src})
+	}
+
+	for _, t := range env.Targets {
+		add(strings.TrimSpace(t), "flag")
+	}
+
+	// Kubernetes injects FOO_SERVICE_HOST / FOO_SERVICE_PORT for services
+	// that existed when the pod started.
+	hosts := map[string]string{}
+	ports := map[string]string{}
+	for _, kv := range env.Environ() {
+		name, value, ok := strings.Cut(kv, "=")
+		if !ok {
+			continue
+		}
+		switch {
+		case strings.HasSuffix(name, "_SERVICE_HOST"):
+			hosts[strings.TrimSuffix(name, "_SERVICE_HOST")] = value
+		case strings.HasSuffix(name, "_SERVICE_PORT"):
+			ports[strings.TrimSuffix(name, "_SERVICE_PORT")] = value
+		}
+	}
+	names := make([]string, 0, len(hosts))
+	for n := range hosts {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		if n == "KUBERNETES" {
+			continue
+		}
+		if p := ports[n]; p != "" {
+			add(net.JoinHostPort(hosts[n], p), "service env "+strings.ToLower(n))
+		}
+	}
+
+	if env.Context != nil && env.Context.DefaultGateway != "" {
+		for _, p := range []int{10250, 10255} {
+			add(net.JoinHostPort(env.Context.DefaultGateway, strconv.Itoa(p)), "default gateway (node?)")
+		}
+	}
+	return out
+}
+
+func (UnauthServices) Run(ctx context.Context, env *check.Env) ([]check.Finding, error) {
+	if env.NoNetwork {
+		return nil, check.Skip("network checks disabled")
+	}
+	targets := DiscoverTargets(env)
+	if len(targets) == 0 {
+		return nil, check.Skip("no targets discovered; pass --targets host:port")
+	}
+
+	var out []check.Finding
+	var open []string
+	for _, t := range targets {
+		if ctx.Err() != nil {
+			break
+		}
+		if !tcpOpen(ctx, env, t.Addr) {
+			continue
+		}
+		open = append(open, t.Addr)
+		_, portStr, _ := net.SplitHostPort(t.Addr)
+		port, _ := strconv.Atoi(portStr)
+		for _, p := range probes {
+			if !containsInt(p.ports, port) {
+				continue
+			}
+			f, err := p.run(ctx, env, t.Addr)
+			if err == nil && f != nil {
+				f.Evidence = strings.TrimSpace(f.Evidence + " (target from " + t.Source + ")")
+				out = append(out, *f)
+			}
+		}
+	}
+	if len(open) > 0 {
+		out = append(out, check.Finding{
+			ID:       "network.unauth_services.reachable",
+			Severity: check.Info,
+			Title:    "Reachable internal endpoints",
+			Impact:   "These endpoints accept TCP connections from this workload; each is a potential lateral-movement target.",
+			Evidence: strings.Join(open, ", "),
+		})
+	}
+	return out, nil
+}
+
+func containsInt(xs []int, x int) bool {
+	for _, v := range xs {
+		if v == x {
+			return true
+		}
+	}
+	return false
+}
+
+func tcpOpen(ctx context.Context, env *check.Env, addr string) bool {
+	dctx, cancel := context.WithTimeout(ctx, env.Timeout)
+	defer cancel()
+	c, err := env.Dial(dctx, "tcp", addr)
+	if err != nil {
+		return false
+	}
+	c.Close()
+	return true
+}
+
+// exchange sends one line and returns the first response line.
+func exchange(ctx context.Context, env *check.Env, addr, send string) (string, error) {
+	dctx, cancel := context.WithTimeout(ctx, env.Timeout)
+	defer cancel()
+	c, err := env.Dial(dctx, "tcp", addr)
+	if err != nil {
+		return "", err
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(env.Timeout))
+	if _, err := c.Write([]byte(send)); err != nil {
+		return "", err
+	}
+	line, err := bufio.NewReader(c).ReadString('\n')
+	if err != nil && line == "" {
+		return "", err
+	}
+	return strings.TrimSpace(line), nil
+}
+
+func probeRedis(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	resp, err := exchange(ctx, env, addr, "PING\r\n")
+	if err != nil || !strings.HasPrefix(resp, "+PONG") {
+		return nil, err
+	}
+	return &check.Finding{
+		ID:          "network.unauth_services.redis",
+		Severity:    check.High,
+		Title:       "Redis answers without a password",
+		Impact:      "An attacker can read and modify cached data, sessions and queues, and on misconfigured servers write files to disk.",
+		Evidence:    addr + ": PING -> " + resp,
+		Remediation: "Enable requirepass / ACLs and restrict who can reach Redis with NetworkPolicy.",
+	}, nil
+}
+
+func probeMemcached(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	resp, err := exchange(ctx, env, addr, "version\r\n")
+	if err != nil || !strings.HasPrefix(resp, "VERSION") {
+		return nil, err
+	}
+	return &check.Finding{
+		ID:          "network.unauth_services.memcached",
+		Severity:    check.Medium,
+		Title:       "Memcached answers without authentication",
+		Impact:      "An attacker can read and poison cached data.",
+		Evidence:    addr + ": " + resp,
+		Remediation: "Enable SASL or restrict access with NetworkPolicy.",
+	}, nil
+}
+
+func httpProbe(ctx context.Context, env *check.Env, url string) (int, string, error) {
+	return get(ctx, env.InsecureHTTP, http.MethodGet, url, nil)
+}
+
+func probeElasticsearch(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	for _, scheme := range []string{"http", "https"} {
+		code, body, err := httpProbe(ctx, env, scheme+"://"+addr+"/")
+		if err != nil {
+			continue
+		}
+		if code == http.StatusOK && strings.Contains(body, "cluster_name") {
+			return &check.Finding{
+				ID:          "network.unauth_services.elasticsearch",
+				Severity:    check.High,
+				Title:       "Elasticsearch/OpenSearch answers without authentication",
+				Impact:      "An attacker can read every index and delete data.",
+				Evidence:    fmt.Sprintf("%s://%s/ -> %d", scheme, addr, code),
+				Remediation: "Enable security (xpack.security / OpenSearch security plugin) and restrict network access.",
+			}, nil
+		}
+		return nil, nil
+	}
+	return nil, nil
+}
+
+func probeEtcd(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	for _, scheme := range []string{"https", "http"} {
+		code, body, err := httpProbe(ctx, env, scheme+"://"+addr+"/version")
+		if err != nil {
+			continue
+		}
+		if code == http.StatusOK && strings.Contains(body, "etcdserver") {
+			return &check.Finding{
+				ID:          "network.unauth_services.etcd",
+				Severity:    check.Critical,
+				Title:       "etcd answers without a client certificate",
+				Impact:      "etcd holds every Kubernetes Secret; unauthenticated access means full cluster compromise.",
+				Evidence:    fmt.Sprintf("%s://%s/version -> %d", scheme, addr, code),
+				Remediation: "Require client certificate auth on etcd and firewall it to control-plane nodes only.",
+			}, nil
+		}
+		return nil, nil
+	}
+	return nil, nil
+}
+
+func probeKubelet(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	code, _, err := httpProbe(ctx, env, "https://"+addr+"/pods")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	return &check.Finding{
+		ID:          "network.unauth_services.kubelet",
+		Severity:    check.Critical,
+		Title:       "Kubelet API answers anonymously",
+		Impact:      "An attacker can list pods on the node and, via /exec and /run, execute commands in any of them.",
+		Evidence:    "https://" + addr + "/pods -> 200 without credentials",
+		Remediation: "Set kubelet --anonymous-auth=false and --authorization-mode=Webhook.",
+	}, nil
+}
+
+func probeKubeletReadOnly(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	code, _, err := httpProbe(ctx, env, "http://"+addr+"/pods")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	return &check.Finding{
+		ID:          "network.unauth_services.kubelet_readonly",
+		Severity:    check.High,
+		Title:       "Kubelet read-only port is open",
+		Impact:      "An attacker can list every pod on the node, including env vars and images, to plan lateral movement.",
+		Evidence:    "http://" + addr + "/pods -> 200",
+		Remediation: "Set kubelet --read-only-port=0.",
+	}, nil
+}
+
+func probePrometheus(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	code, body, err := httpProbe(ctx, env, "http://"+addr+"/api/v1/status/config")
+	if err != nil || code != http.StatusOK || !strings.Contains(body, "\"status\"") {
+		return nil, err
+	}
+	return &check.Finding{
+		ID:          "network.unauth_services.prometheus",
+		Severity:    check.Medium,
+		Title:       "Prometheus API answers without authentication",
+		Impact:      "The config and targets map the whole infrastructure, and scrape configs sometimes contain credentials.",
+		Evidence:    "http://" + addr + "/api/v1/status/config -> 200",
+		Remediation: "Put Prometheus behind an authenticating proxy and restrict network access.",
+	}, nil
+}

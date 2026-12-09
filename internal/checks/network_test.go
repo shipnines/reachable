@@ -1,0 +1,204 @@
+package checks
+
+import (
+	"bufio"
+	"context"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+// fakeAWS mimics the EC2 metadata service.
+func fakeAWS(t *testing.T, requireToken bool, role string) *httptest.Server {
+	t.Helper()
+	const token = "tok-123"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut && r.URL.Path == "/latest/api/token" {
+			w.Write([]byte(token))
+			return
+		}
+		if requireToken && r.Header.Get("X-aws-ec2-metadata-token") != token {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/latest/meta-data/":
+			w.Write([]byte("ami-id\niam/\n"))
+		case "/latest/meta-data/iam/security-credentials/":
+			if role == "" {
+				http.NotFound(w, r)
+				return
+			}
+			w.Write([]byte(role))
+		default:
+			t.Errorf("unexpected metadata request %s %s", r.Method, r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestCloudMetadataAWSv1WithRole(t *testing.T) {
+	env := testEnv(t)
+	env.IMDS.AWS = fakeAWS(t, false, "eks-node-role").URL
+	fs, err := CloudMetadata{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasFinding(fs, "cloud.metadata.aws_imdsv1") || !hasFinding(fs, "cloud.metadata.aws_role") {
+		t.Fatalf("got %v", findingIDs(fs))
+	}
+}
+
+func TestCloudMetadataAWSv2Only(t *testing.T) {
+	env := testEnv(t)
+	env.IMDS.AWS = fakeAWS(t, true, "app-role").URL
+	fs, err := CloudMetadata{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hasFinding(fs, "cloud.metadata.aws_imdsv1") {
+		t.Error("IMDSv1 reported when token is required")
+	}
+	if !hasFinding(fs, "cloud.metadata.aws_reachable") || !hasFinding(fs, "cloud.metadata.aws_role") {
+		t.Fatalf("got %v", findingIDs(fs))
+	}
+}
+
+func TestCloudMetadataUnreachable(t *testing.T) {
+	env := testEnv(t)
+	env.IMDS.AWS = "http://127.0.0.1:1"
+	fs, err := CloudMetadata{}.Run(context.Background(), env)
+	if err != nil || len(fs) != 0 {
+		t.Fatalf("expected clean, got %v %v", fs, err)
+	}
+}
+
+func TestEgress(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok")) }))
+	defer srv.Close()
+
+	env := testEnv(t)
+	env.EgressURLs = []string{srv.URL}
+	env.EgressDNSName = "example.com"
+	env.Resolver = fakeResolver{"example.com": {"93.184.215.14"}}
+	fs, err := Egress{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasFinding(fs, "network.egress.http") || !hasFinding(fs, "network.egress.dns") {
+		t.Fatalf("got %v", findingIDs(fs))
+	}
+
+	env.EgressURLs = []string{"http://127.0.0.1:1"}
+	env.Resolver = fakeResolver{}
+	fs, _ = Egress{}.Run(context.Background(), env)
+	if len(fs) != 0 {
+		t.Fatalf("expected no egress, got %v", findingIDs(fs))
+	}
+}
+
+// fakeLineServer answers each received line with reply.
+func fakeLineServer(t *testing.T, reply string) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				r := bufio.NewReader(c)
+				if _, err := r.ReadString('\n'); err != nil {
+					return
+				}
+				c.Write([]byte(reply))
+			}(c)
+		}
+	}()
+	return ln.Addr().String()
+}
+
+func TestProbeRedis(t *testing.T) {
+	env := testEnv(t)
+	open := fakeLineServer(t, "+PONG\r\n")
+	f, err := probeRedis(context.Background(), env, open)
+	if err != nil || f == nil {
+		t.Fatalf("expected finding for open redis, got %v %v", f, err)
+	}
+	locked := fakeLineServer(t, "-NOAUTH Authentication required.\r\n")
+	f, _ = probeRedis(context.Background(), env, locked)
+	if f != nil {
+		t.Fatalf("password-protected redis reported: %+v", f)
+	}
+}
+
+func TestProbeKubeletReadOnly(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/pods" {
+			w.Write([]byte(`{"kind":"PodList"}`))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	env := testEnv(t)
+	addr := strings.TrimPrefix(srv.URL, "http://")
+	f, err := probeKubeletReadOnly(context.Background(), env, addr)
+	if err != nil || f == nil {
+		t.Fatalf("expected finding, got %v %v", f, err)
+	}
+}
+
+func TestDiscoverTargets(t *testing.T) {
+	env := testEnv(t,
+		"KUBERNETES_SERVICE_HOST=10.96.0.1",
+		"KUBERNETES_SERVICE_PORT=443",
+		"REDIS_MASTER_SERVICE_HOST=10.96.12.7",
+		"REDIS_MASTER_SERVICE_PORT=6379",
+		"ORPHAN_SERVICE_HOST=10.96.1.1",
+	)
+	env.Targets = []string{"db:5432", "db:5432"}
+	env.Context.DefaultGateway = "172.17.0.1"
+	got := DiscoverTargets(env)
+	var addrs []string
+	for _, tg := range got {
+		addrs = append(addrs, tg.Addr)
+	}
+	want := []string{"db:5432", "10.96.12.7:6379", "172.17.0.1:10250", "172.17.0.1:10255"}
+	if strings.Join(addrs, ",") != strings.Join(want, ",") {
+		t.Fatalf("targets = %v, want %v", addrs, want)
+	}
+}
+
+func TestUnauthServicesEndToEnd(t *testing.T) {
+	addr := fakeLineServer(t, "+PONG\r\n")
+	_, port, _ := net.SplitHostPort(addr)
+	// Route the redis port to our fake: the probe table is keyed by port,
+	// so expose the fake as if it listened on 6379.
+	env := testEnv(t)
+	env.Targets = []string{"127.0.0.1:6379"}
+	dial := env.Dial
+	env.Dial = func(ctx context.Context, network, a string) (net.Conn, error) {
+		if a == "127.0.0.1:6379" {
+			a = "127.0.0.1:" + port
+		}
+		return dial(ctx, network, a)
+	}
+	fs, err := UnauthServices{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasFinding(fs, "network.unauth_services.redis") || !hasFinding(fs, "network.unauth_services.reachable") {
+		t.Fatalf("got %v", findingIDs(fs))
+	}
+}

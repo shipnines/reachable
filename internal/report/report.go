@@ -1,0 +1,147 @@
+// Package report renders scan results as JSON or Markdown.
+package report
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/rsk0-app/reachable/internal/check"
+)
+
+// Report is the full output of one scan.
+type Report struct {
+	Tool        string         `json:"tool"`
+	Version     string         `json:"version"`
+	GeneratedAt time.Time      `json:"generated_at"`
+	Context     *check.Context `json:"context"`
+	Summary     Summary        `json:"summary"`
+	Results     []check.Result `json:"results"`
+}
+
+// Summary counts findings by severity.
+type Summary struct {
+	Total int            `json:"total"`
+	BySev map[string]int `json:"by_severity"`
+	Worst check.Severity `json:"worst"`
+}
+
+// New builds a report from check results.
+func New(version string, ctx *check.Context, results []check.Result, now time.Time) *Report {
+	r := &Report{Tool: "reachable", Version: version, GeneratedAt: now.UTC(), Context: ctx, Results: results}
+	r.Summary.BySev = map[string]int{}
+	for _, f := range r.Findings() {
+		r.Summary.Total++
+		r.Summary.BySev[f.Severity.String()]++
+		if f.Severity > r.Summary.Worst {
+			r.Summary.Worst = f.Severity
+		}
+	}
+	return r
+}
+
+// Findings returns all findings sorted by severity (worst first), then ID.
+func (r *Report) Findings() []check.Finding {
+	var out []check.Finding
+	for _, res := range r.Results {
+		out = append(out, res.Findings...)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Severity != out[j].Severity {
+			return out[i].Severity > out[j].Severity
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out
+}
+
+// WriteJSON writes the report as indented JSON.
+func (r *Report) WriteJSON(w io.Writer) error {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(r)
+}
+
+// WriteMarkdown writes a human-readable report.
+func (r *Report) WriteMarkdown(w io.Writer) error {
+	var b strings.Builder
+	p := func(format string, args ...any) { fmt.Fprintf(&b, format, args...) }
+
+	p("# reachable report\n\n")
+	p("_Generated %s by reachable %s_\n\n", r.GeneratedAt.Format(time.RFC3339), r.Version)
+
+	p("## Where this ran\n\n")
+	c := r.Context
+	if c == nil {
+		c = &check.Context{}
+	}
+	p("| | |\n|---|---|\n")
+	p("| Host | %s |\n", orDash(c.Hostname))
+	p("| UID | %d |\n", c.UID)
+	p("| Container | %s |\n", yesNo(c.InContainer))
+	p("| Kubernetes | %s |\n", yesNo(c.InKubernetes))
+	if c.InKubernetes {
+		p("| Namespace | %s |\n", orDash(c.Namespace))
+		p("| API server | %s |\n", orDash(c.APIServer))
+	}
+	p("| Default gateway | %s |\n\n", orDash(c.DefaultGateway))
+
+	findings := r.Findings()
+	p("## From this foothold an attacker gets\n\n")
+	serious := 0
+	for _, f := range findings {
+		if f.Severity >= check.High {
+			p("- **[%s]** %s — %s\n", strings.ToUpper(f.Severity.String()), f.Title, f.Impact)
+			serious++
+		}
+	}
+	if serious == 0 {
+		p("Nothing rated high or critical. ")
+		if r.Summary.Total > 0 {
+			p("See lower-severity findings below.")
+		}
+		p("\n")
+	}
+	p("\n")
+
+	p("## Findings (%d)\n\n", r.Summary.Total)
+	if len(findings) == 0 {
+		p("No findings.\n\n")
+	}
+	for _, f := range findings {
+		p("### [%s] %s\n\n", strings.ToUpper(f.Severity.String()), f.Title)
+		p("- **ID:** `%s`\n", f.ID)
+		p("- **Impact:** %s\n", f.Impact)
+		if f.Evidence != "" {
+			p("- **Evidence:** `%s`\n", strings.ReplaceAll(f.Evidence, "`", "'"))
+		}
+		if f.Remediation != "" {
+			p("- **Fix:** %s\n", f.Remediation)
+		}
+		p("\n")
+	}
+
+	p("## Checks\n\n| Check | Status | Note |\n|---|---|---|\n")
+	for _, res := range r.Results {
+		p("| `%s` %s | %s | %s |\n", res.Check, res.Title, res.Status, strings.ReplaceAll(res.Note, "|", "\\|"))
+	}
+	_, err := io.WriteString(w, b.String())
+	return err
+}
+
+func orDash(s string) string {
+	if s == "" {
+		return "—"
+	}
+	return s
+}
+
+func yesNo(b bool) string {
+	if b {
+		return "yes"
+	}
+	return "no"
+}

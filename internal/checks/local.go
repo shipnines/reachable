@@ -1,0 +1,242 @@
+package checks
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"math/bits"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/rsk0-app/reachable/internal/check"
+)
+
+// ServiceAccountToken reports a mounted Kubernetes ServiceAccount token.
+// What the token can actually do is checked by k8s.rbac (see PLAN.md).
+type ServiceAccountToken struct{}
+
+func (ServiceAccountToken) ID() string       { return "k8s.sa_token" }
+func (ServiceAccountToken) Title() string    { return "Mounted ServiceAccount token" }
+func (ServiceAccountToken) Category() string { return "kubernetes" }
+
+func (ServiceAccountToken) Run(_ context.Context, env *check.Env) ([]check.Finding, error) {
+	path := env.Path(ServiceAccountDir + "/token")
+	b, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			if env.Context != nil && env.Context.InKubernetes {
+				return nil, nil // in k8s with automount disabled: good
+			}
+			return nil, check.Skip("not running in Kubernetes")
+		}
+		return nil, fmt.Errorf("read token: %w", err)
+	}
+	if len(strings.TrimSpace(string(b))) == 0 {
+		return nil, nil
+	}
+	ns := ""
+	if env.Context != nil {
+		ns = env.Context.Namespace
+	}
+	return []check.Finding{{
+		ID:          "k8s.sa_token.mounted",
+		Severity:    check.Medium,
+		Title:       "ServiceAccount token is mounted into the pod",
+		Impact:      "An attacker can call the Kubernetes API with this pod's ServiceAccount permissions.",
+		Evidence:    fmt.Sprintf("%s/token present (namespace %q)", ServiceAccountDir, ns),
+		Remediation: "Set automountServiceAccountToken: false unless the workload talks to the API; otherwise bind a minimal Role.",
+	}}, nil
+}
+
+// RuntimeSocket reports container runtime sockets reachable from here.
+// Access to any of them is equivalent to root on the node.
+type RuntimeSocket struct{}
+
+func (RuntimeSocket) ID() string       { return "host.runtime_socket" }
+func (RuntimeSocket) Title() string    { return "Container runtime socket" }
+func (RuntimeSocket) Category() string { return "host" }
+
+var runtimeSockets = []string{
+	"/var/run/docker.sock",
+	"/run/docker.sock",
+	"/run/containerd/containerd.sock",
+	"/var/run/containerd/containerd.sock",
+	"/run/k3s/containerd/containerd.sock",
+	"/var/run/crio/crio.sock",
+	"/run/crio/crio.sock",
+	"/run/podman/podman.sock",
+}
+
+func (RuntimeSocket) Run(_ context.Context, env *check.Env) ([]check.Finding, error) {
+	var out []check.Finding
+	for _, p := range runtimeSockets {
+		fi, err := os.Stat(env.Path(p))
+		if err != nil {
+			continue
+		}
+		if fi.Mode()&os.ModeSocket == 0 && !fi.Mode().IsRegular() {
+			continue
+		}
+		out = append(out, check.Finding{
+			ID:          "host.runtime_socket." + slug(p),
+			Severity:    check.Critical,
+			Title:       "Container runtime socket is mounted",
+			Impact:      "Whoever can talk to this socket can start a privileged container and take over the node.",
+			Evidence:    p,
+			Remediation: "Remove the hostPath mount of the runtime socket; use a dedicated, isolated build service instead.",
+		})
+	}
+	return out, nil
+}
+
+// Privileges inspects UID, effective capabilities and the root mount.
+type Privileges struct{}
+
+func (Privileges) ID() string       { return "host.privileges" }
+func (Privileges) Title() string    { return "Process privileges" }
+func (Privileges) Category() string { return "host" }
+
+// capability numbers from linux/capability.h
+var dangerousCaps = map[int]struct {
+	name string
+	sev  check.Severity
+}{
+	1:  {"CAP_DAC_OVERRIDE", check.Low},
+	2:  {"CAP_DAC_READ_SEARCH", check.High},
+	12: {"CAP_NET_ADMIN", check.Medium},
+	13: {"CAP_NET_RAW", check.Low},
+	16: {"CAP_SYS_MODULE", check.Critical},
+	17: {"CAP_SYS_RAWIO", check.High},
+	19: {"CAP_SYS_PTRACE", check.High},
+	21: {"CAP_SYS_ADMIN", check.Critical},
+	38: {"CAP_PERFMON", check.Medium},
+	39: {"CAP_BPF", check.High},
+}
+
+func (Privileges) Run(_ context.Context, env *check.Env) ([]check.Finding, error) {
+	status, err := readStatus(env)
+	if err != nil {
+		return nil, check.Skip("cannot read /proc/self/status: %v", err)
+	}
+	var out []check.Finding
+
+	if uid, ok := status["Uid"]; ok {
+		f := strings.Fields(uid)
+		if len(f) >= 2 && f[1] == "0" {
+			out = append(out, check.Finding{
+				ID:          "host.privileges.root",
+				Severity:    check.Medium,
+				Title:       "Process runs as root (UID 0)",
+				Impact:      "Container escapes and writable host mounts become much easier to abuse as root.",
+				Evidence:    "effective UID 0",
+				Remediation: "Set runAsNonRoot: true and a non-zero runAsUser.",
+			})
+		}
+	}
+
+	if capHex, ok := status["CapEff"]; ok {
+		capEff, err := strconv.ParseUint(strings.TrimSpace(capHex), 16, 64)
+		if err == nil {
+			out = append(out, capabilityFindings(capEff)...)
+		}
+	}
+
+	if rw, ok := rootMountWritable(env); ok && rw {
+		out = append(out, check.Finding{
+			ID:          "host.privileges.rootfs_rw",
+			Severity:    check.Low,
+			Title:       "Root filesystem is writable",
+			Impact:      "An attacker can drop tools and persist changes inside the container.",
+			Evidence:    "/ mounted read-write",
+			Remediation: "Set readOnlyRootFilesystem: true and mount emptyDir only where writes are needed.",
+		})
+	}
+	return out, nil
+}
+
+func capabilityFindings(capEff uint64) []check.Finding {
+	// A default container has ~14 capabilities. CAP_SYS_ADMIN plus nearly
+	// the full set (some runtimes drop one or two) means privileged.
+	const sysAdmin = uint64(1) << 21
+	if capEff&sysAdmin != 0 && bits.OnesCount64(capEff) >= 35 {
+		return []check.Finding{{
+			ID:          "host.privileges.privileged",
+			Severity:    check.Critical,
+			Title:       "Container has the full capability set (likely privileged)",
+			Impact:      "A privileged container can mount the host disk, load kernel modules and escape to the node.",
+			Evidence:    fmt.Sprintf("CapEff=%016x", capEff),
+			Remediation: "Remove privileged: true; drop ALL capabilities and add back only what is required.",
+		}}
+	}
+	var names []string
+	worst := check.Info
+	nums := make([]int, 0, len(dangerousCaps))
+	for n := range dangerousCaps {
+		nums = append(nums, n)
+	}
+	sort.Ints(nums)
+	for _, n := range nums {
+		if capEff&(uint64(1)<<uint(n)) != 0 {
+			c := dangerousCaps[n]
+			names = append(names, c.name)
+			if c.sev > worst {
+				worst = c.sev
+			}
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	return []check.Finding{{
+		ID:          "host.privileges.capabilities",
+		Severity:    worst,
+		Title:       "Dangerous Linux capabilities are effective",
+		Impact:      "These capabilities widen what an attacker can do on the node, up to a full container escape.",
+		Evidence:    strings.Join(names, ", ") + fmt.Sprintf(" (CapEff=%016x)", capEff),
+		Remediation: "securityContext.capabilities: drop: [ALL], then add back only what the workload needs.",
+	}}
+}
+
+func readStatus(env *check.Env) (map[string]string, error) {
+	f, err := os.Open(env.Path("/proc/self/status"))
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	out := map[string]string{}
+	s := bufio.NewScanner(f)
+	for s.Scan() {
+		k, v, ok := strings.Cut(s.Text(), ":")
+		if ok {
+			out[k] = strings.TrimSpace(v)
+		}
+	}
+	return out, s.Err()
+}
+
+func rootMountWritable(env *check.Env) (writable, ok bool) {
+	f, err := os.Open(env.Path("/proc/self/mounts"))
+	if err != nil {
+		return false, false
+	}
+	defer f.Close()
+	s := bufio.NewScanner(f)
+	found := false
+	for s.Scan() {
+		fields := strings.Fields(s.Text())
+		if len(fields) < 4 || fields[1] != "/" {
+			continue
+		}
+		found = true
+		writable = false
+		for _, opt := range strings.Split(fields[3], ",") {
+			if opt == "rw" {
+				writable = true
+			}
+		}
+		// keep scanning: the last mount on / wins
+	}
+	return writable, found
+}
