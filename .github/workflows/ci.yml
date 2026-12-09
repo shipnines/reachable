@@ -21,3 +21,16 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - run: go build ./cmd/reachable
+
+  image:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: build image
+        run: docker build --build-arg VERSION=ci -t reachable:ci .
+      - name: runs without capabilities, read-only, non-root
+        run: |
+          docker run --rm --cap-drop=ALL --security-opt no-new-privileges --read-only --user 65532:65532 reachable:ci version
+          docker run --rm --cap-drop=ALL --security-opt no-new-privileges --read-only --user 12345:12345 --network none reachable:ci scan --no-network --format json > report.json
+          grep -q '"tool": "reachable"' report.json

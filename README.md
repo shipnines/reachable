@@ -143,6 +143,17 @@ go build -o reachable ./cmd/reachable
 go test ./...
 ```
 
+### Container image
+
+```sh
+make image                 # ghcr.io/rsk0-app/reachable:<git describe>
+make image-test            # runs it with --cap-drop=ALL --read-only --security-opt no-new-privileges
+make image-multiarch       # linux/amd64 + linux/arm64 via buildx
+```
+
+The image is distroless `static` with a single static binary, runs as UID
+65532, and needs no Linux capabilities, no shell and no writable filesystem.
+
 ## License
 
 Apache-2.0

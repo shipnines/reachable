@@ -143,3 +143,11 @@ Newest entries at the bottom. One entry per iteration.
 - `--format` now defaults to `text` when stdout is a terminal and no `--out` is given; Markdown stays the default otherwise (pipes, files, CI logs).
 - Tests: plain/colour output, ordering, escape stripping, empty report, CLI text and non-TTY default.
 - 2026-12-09T22:22Z loop C: in progress — PLAN item 16
+
+## 2026-12-10 — loop C (container image)
+
+- Dockerfile: builder runs on `$BUILDPLATFORM` and cross-compiles for `$TARGETOS/$TARGETARCH` (fast buildx multi-arch), static `CGO_ENABLED=0` binary, distroless `static-debian12:nonroot` runtime as UID 65532, OCI labels. `.dockerignore` keeps `.git`, docs and deploy out of the context.
+- Makefile: `image`, `image-multiarch` (amd64+arm64), `image-test` (runs `version` and an offline scan with `--cap-drop=ALL --read-only --security-opt no-new-privileges`, two different non-root UIDs, no network).
+- CI: new `image` job builds the image and runs the same no-capabilities smoke test.
+- `TestDockerfileRequirements` guards multi-stage, distroless nonroot, UID 65532, static build, no setcap/setuid, no RUN in the final stage.
+- Not verified locally: this sandbox has no Docker daemon; the CI image job is the first real build. arm64 cross-compile checked with `go build`.
