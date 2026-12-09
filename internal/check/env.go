@@ -47,6 +47,9 @@ type Env struct {
 	Timeout time.Duration
 	// NoNetwork disables every check that sends packets.
 	NoNetwork bool
+	// Concurrency bounds parallel network probes within a check
+	// (0 = DefaultConcurrency).
+	Concurrency int
 
 	// Targets are extra host:port pairs to probe for unauthenticated services.
 	Targets []string
@@ -110,6 +113,7 @@ func NewEnv(timeout time.Duration) *Env {
 		Dial:          dialer.DialContext,
 		Resolver:      net.DefaultResolver,
 		Timeout:       timeout,
+		Concurrency:   DefaultConcurrency,
 		EgressURLs:    []string{"https://example.com/", "http://example.com/"},
 		EgressDNSName: "example.com",
 		IMDS: IMDSEndpoints{

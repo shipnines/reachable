@@ -25,6 +25,8 @@ func TestBadInput(t *testing.T) {
 		{"scan", "--format", "xml"},
 		{"scan", "--fail-on", "severe"},
 		{"scan", "--only", "nope"},
+		{"scan", "--concurrency", "0"},
+		{"scan", "--concurrency", "1000"},
 	} {
 		if code := run(args, &out, &errb); code != 64 {
 			t.Errorf("%v: exit %d, want 64", args, code)

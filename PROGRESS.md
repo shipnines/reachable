@@ -82,3 +82,10 @@ Newest entries at the bottom. One entry per iteration.
 - Each probe requires a body marker so unrelated 200s on shared ports (80/443/8080/9090) are not reported; response bodies never reach evidence.
 - Tests: per-probe positive / 401 / unrelated-200 cases, no credentials sent, no body leakage, TLS path for Argo CD, Vault open/locked/sealed/not-Vault and request count, port registration.
 - 2026-12-09T22:10Z loop C: in progress — PLAN item 8
+
+## 2026-12-10 — loop C (probe concurrency)
+
+- New `check.ForEach(ctx, n, workers, fn)`: bounded worker pool (default `check.DefaultConcurrency` = 16), stops handing out work when the context is cancelled. Reusable by later network items (9, 10, 13, 22).
+- `network.unauth_services` dials and probes targets in parallel; each target writes only its own result slot and findings are assembled in target order, so output is identical to the sequential version.
+- `Env.Concurrency` + `--concurrency N` flag (1–256, validated; default 16); README flag list updated.
+- Tests: pool bound/visit-once/cancel/defaults, 24 slow fake Redis targets at concurrency 1 and 6 (client-side connection count never exceeds the bound, order deterministic, parallel run measurably faster), CLI rejects 0 and 1000. All under `-race`.

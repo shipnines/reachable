@@ -81,6 +81,7 @@ kubectl -n my-namespace logs job/reachable
 --timeout 2s         timeout for one network operation
 --no-network         only local checks
 --targets h:p,...    extra host:port targets to probe
+--concurrency 16     maximum parallel network probes (1-256)
 --only / --skip      run or skip checks by ID or prefix (e.g. --only network)
 --fail-on SEVERITY   exit 2 if a finding is at or above SEVERITY
 ```

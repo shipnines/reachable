@@ -69,6 +69,7 @@ func scan(args []string, stdout, stderr io.Writer) int {
 	targets := fs.String("targets", "", "extra host:port targets to probe, comma-separated")
 	only := fs.String("only", "", "run only these checks (IDs or prefixes, comma-separated)")
 	skip := fs.String("skip", "", "skip these checks (IDs or prefixes, comma-separated)")
+	concurrency := fs.Int("concurrency", check.DefaultConcurrency, "maximum parallel network probes (1-256)")
 	failOn := fs.String("fail-on", "", "exit 2 if any finding is at or above this severity (info|low|medium|high|critical)")
 	if err := fs.Parse(args); err != nil {
 		return 64
@@ -83,6 +84,10 @@ func scan(args []string, stdout, stderr io.Writer) int {
 		}
 		threshold = s
 	}
+	if *concurrency < 1 || *concurrency > 256 {
+		fmt.Fprintf(stderr, "--concurrency must be between 1 and 256, got %d\n", *concurrency)
+		return 64
+	}
 	if *format != "md" && *format != "json" {
 		fmt.Fprintf(stderr, "unknown format %q (want md or json)\n", *format)
 		return 64
@@ -96,6 +101,7 @@ func scan(args []string, stdout, stderr io.Writer) int {
 
 	env := check.NewEnv(*timeout)
 	env.NoNetwork = *noNetwork
+	env.Concurrency = *concurrency
 	env.Targets = splitList(*targets)
 	checks.DetectContext(env)
 

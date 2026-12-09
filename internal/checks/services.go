@@ -126,28 +126,43 @@ func (UnauthServices) Run(ctx context.Context, env *check.Env) ([]check.Finding,
 		return nil, check.Skip("no targets discovered; pass --targets host:port")
 	}
 
-	var out []check.Finding
-	var open []string
-	for _, t := range targets {
-		if ctx.Err() != nil {
-			break
+	// Probe targets in parallel; each slot is written by one worker only,
+	// and results are assembled in target order for stable output.
+	type targetResult struct {
+		open     bool
+		findings []check.Finding
+	}
+	results := make([]targetResult, len(targets))
+	check.ForEach(ctx, len(targets), env.Concurrency, func(i int) {
+		t := targets[i]
+		if ctx.Err() != nil || !tcpOpen(ctx, env, t.Addr) {
+			return
 		}
-		if !tcpOpen(ctx, env, t.Addr) {
-			continue
-		}
-		open = append(open, t.Addr)
+		results[i].open = true
 		_, portStr, _ := net.SplitHostPort(t.Addr)
 		port, _ := strconv.Atoi(portStr)
 		for _, p := range probes {
+			if ctx.Err() != nil {
+				return
+			}
 			if !containsInt(p.ports, port) {
 				continue
 			}
 			f, err := p.run(ctx, env, t.Addr)
 			if err == nil && f != nil {
 				f.Evidence = strings.TrimSpace(f.Evidence + " (target from " + t.Source + ")")
-				out = append(out, *f)
+				results[i].findings = append(results[i].findings, *f)
 			}
 		}
+	})
+
+	var out []check.Finding
+	var open []string
+	for i, r := range results {
+		if r.open {
+			open = append(open, targets[i].Addr)
+		}
+		out = append(out, r.findings...)
 	}
 	if len(open) > 0 {
 		out = append(out, check.Finding{
