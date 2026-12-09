@@ -1,0 +1,67 @@
+# Changelog
+
+All notable changes are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/). Finding IDs are part of the
+public interface.
+
+## [Unreleased]
+
+Nothing yet.
+
+## [0.1.0] — not yet tagged
+
+First release.
+
+### Checks
+
+- `host.privileges` — root UID, dangerous capabilities, privileged mode,
+  writable root filesystem.
+- `host.runtime_socket` — Docker, containerd, CRI-O and Podman sockets.
+- `host.mounts` — sensitive hostPath mounts, writable `/proc/sys` and `/sys`,
+  host block devices, hostPID and hostNetwork.
+- `k8s.sa_token` — mounted ServiceAccount token.
+- `k8s.rbac` — dangerous ServiceAccount permissions via
+  SelfSubjectRulesReview (secrets, pod create/exec/attach, nodes/proxy,
+  wildcards, impersonate/escalate/bind, role bindings).
+- `k8s.api_anonymous` — anonymous access to secrets, pods and namespaces.
+- `secrets.env` — credentials in environment variables (names only).
+- `secrets.files` — readable credential files (paths only, never read).
+- `cloud.metadata` — AWS IMDSv1/v2 and instance role name, GCP, Azure.
+- `cloud.workload_identity` — IRSA, EKS Pod Identity, ECS task role, GCP and
+  Azure workload identities.
+- `network.egress` — outbound HTTP(S), DNS, direct-IP TCP, exfiltration
+  ports, proxy configuration.
+- `network.unauth_services` — Redis, Memcached, Elasticsearch, etcd,
+  kubelet, Prometheus, PostgreSQL, MongoDB, MySQL, Kafka, ZooKeeper,
+  RabbitMQ, Consul, Docker API, Grafana, Argo CD, Jenkins, Kibana,
+  Kubernetes Dashboard and Vault without authentication.
+- `network.expect_deny` — segmentation check for `--expect-deny` targets.
+
+### Scanning
+
+- Targets from `--targets`, Kubernetes service environment variables, the
+  default gateway, and the Kubernetes API when the ServiceAccount may list
+  services or endpoints.
+- Opt-in `--scan-cidr` (at most /22 per range) with `--ports`.
+- Bounded parallel probing (`--concurrency`, default 16) with deterministic
+  output.
+- Run-wide budget `--max-duration` (default 60s); unfinished checks are
+  reported as `budget exceeded`.
+
+### Reports
+
+- Markdown, JSON and compact coloured text (default on a terminal).
+- Attack paths that chain findings into concrete attacker moves.
+- Baseline comparison with `--baseline` and `--fail-on-new`; `--fail-on`
+  for CI gates.
+- Generated check catalog in `docs/checks.md`.
+
+### Packaging
+
+- Distroless, non-root, multi-arch container image that needs no
+  capabilities.
+- Hardened `deploy/job.yaml` and `deploy/cronjob.yaml`; Helm chart with
+  per-namespace Jobs/CronJobs and an RBAC-free ServiceAccount.
+- Release pipeline (goreleaser, checksums, ghcr.io image) triggered by
+  `v*` tags.

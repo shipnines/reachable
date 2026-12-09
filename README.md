@@ -4,15 +4,38 @@
 
 `reachable` answers one question: *if an attacker gets code execution right here — in this pod, container or VM — what can they get to?*
 
-It runs from the inside, the way an attacker with a foothold would look around, and turns what it sees into a short report:
+It runs from the inside, the way an attacker with a foothold would look around, and turns what it sees into a short report. This is real output from the project's kind integration test, scanning from a deliberately insecure pod (privileged, root, containerd socket mounted, a ServiceAccount that can read Secrets, a password-less Redis next door):
 
 ```
-## From this foothold an attacker gets
+reachable it — host reachable-insecure-q68w7, uid 0, kubernetes ns reachable-it
 
-- [CRITICAL] Container runtime socket is mounted — whoever can talk to it can take over the node.
-- [HIGH] Instance IAM role credentials are obtainable — act as role "eks-node-role".
-- [HIGH] Redis answers without a password — read and modify sessions and queues.
+attack paths:
+  CRIT  Escape to the node and harvest every pod's credentials
+        host.privileges.privileged|host.runtime_socket.run_containerd_containerd_sock
+  CRIT  Read cluster Secrets and send them out
+        k8s.rbac.secrets_read → network.egress.direct_ip|network.egress.http|network.egress.ports
+  HIGH  Dump an unauthenticated data store
+        network.unauth_services.redis → network.egress.direct_ip|network.egress.http|network.egress.ports
+
+CRIT  host.privileges.privileged                          Container has the full capability set (likely privileged)
+      CapEff=000001ffffffffff
+CRIT  host.runtime_socket.run_containerd_containerd_sock  Container runtime socket is mounted
+      /run/containerd/containerd.sock
+HIGH  host.mounts.block_devices                           Host block devices are visible in /dev
+      /dev: root, sda, sda1, sda13, sda14, sda15
+HIGH  host.mounts.proc_sys_rw                             /proc/sys is writable
+      /proc/sys is not mounted read-only
+HIGH  host.mounts.sys_rw                                  /sys is writable
+      /sys mounted rw
+HIGH  k8s.rbac.secrets_read                               ServiceAccount can read secrets
+      namespace "reachable-it": verbs [get,list] on [secrets] in groups [core]
+HIGH  network.unauth_services.redis                       Redis answers without a password
+      10.96.126.9:6379: PING -> +PONG (target from service env redis)
+…
+18 findings: 2 critical, 6 high, 6 medium, 2 low, 2 info (13 checks, 1 skipped, 0 errors)
 ```
+
+The same scan from the shipped, Pod Security "restricted" `deploy/job.yaml` in the same namespace drops to `9 findings: 1 high, 5 medium, 1 low, 2 info` — no root, no capabilities, no Secrets access; the open Redis and internet egress remain.
 
 > Status: early development (v0.1.0-dev). Interfaces and check IDs may change.
 
@@ -39,7 +62,9 @@ Scanners like Trivy read manifests, RBAC and package versions: what is *declared
 - secret values are never printed, only the variable or file names;
 - every network operation has a short timeout.
 
-Only run it on infrastructure you own or are authorised to test.
+Only run it on infrastructure you own or are authorised to test. If you find
+a way `reachable` breaks these promises, please report it as described in
+[SECURITY.md](SECURITY.md).
 
 ## Quick start
 
@@ -196,6 +221,13 @@ image is pushed to `ghcr.io/rsk0-app/reachable:<version>` (linux/amd64 +
 linux/arm64) after the same no-capability smoke test. CI checks the
 goreleaser config and does a snapshot build on every push; `make snapshot`
 does the same locally.
+
+## More
+
+- [docs/checks.md](docs/checks.md) — every check, its findings and fixes
+- [CHANGELOG.md](CHANGELOG.md) — what is in each release
+- [CONTRIBUTING.md](CONTRIBUTING.md) — safety rules and how to add a check
+- [SECURITY.md](SECURITY.md) — reporting vulnerabilities in reachable itself
 
 ## License
 

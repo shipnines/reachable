@@ -233,3 +233,11 @@ Newest entries at the bottom. One entry per iteration.
 
 - The real kind report (GitHub runners are Azure VMs) showed "Cloud credentials leave the network" built on `cloud.metadata.azure`, which only says IMDS answers. Path patterns may now carry a minimum severity (`id>=high`); the cloud path requires `cloud.metadata.gcp>=high` (service accounts listed) and no longer counts bare Azure IMDS reachability. Explicit identities still come from `cloud.workload_identity.*`.
 - Loop A's `TestAttackPathPatternsExist` strips the qualifier before catalog lookup; new test for the severity gate.
+
+## 2026-12-10 — loop C (docs pass)
+
+- README intro now shows real text output: the insecure-pod report from the kind integration run on GitHub Actions (extracted from the job log, rendered with the current report code), plus the summary of the restricted `deploy/job.yaml` run in the same namespace. Links to SECURITY, CONTRIBUTING, CHANGELOG and the check catalog.
+- `SECURITY.md`: private reporting via GitHub security advisories, and what counts as a vulnerability in a scanner that runs in production (writes, secret disclosure, token/credential use, unbounded probing, escalation via the binary/image/chart).
+- `CONTRIBUTING.md`: safety and code rules, dev commands, step-by-step "adding a check" (registry, stable IDs, Subject, fakes, catalog + `make docs`, attack paths, README/CHANGELOG).
+- `CHANGELOG.md` with the v0.1.0 contents (checks, scanning, reports, packaging); release date left open — no tag was created.
+- Integration workflow prints both JSON reports to the job log (artifact downloads are not reachable from these sessions) and also keeps them as artifacts.
