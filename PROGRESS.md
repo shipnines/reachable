@@ -29,3 +29,4 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: fake TLS API server, asserts no Authorization header is ever sent and no body data leaks into evidence.
 - Next: PLAN item 3 (`secrets.files`).
 - 2026-12-09T22:02Z session (interactive): in progress — PLAN item 4
+- 2026-12-09T22:03Z loop C: in progress — PLAN item 3
