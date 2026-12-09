@@ -41,6 +41,11 @@ var probes = []probe{
 	{"postgres", []int{5432}, probePostgres},
 	{"mongodb", []int{27017}, probeMongo},
 	{"mysql", []int{3306}, probeMySQL},
+	{"kafka", []int{9092}, probeKafka},
+	{"zookeeper", []int{2181}, probeZooKeeper},
+	{"rabbitmq", []int{15672}, probeRabbitMQ},
+	{"consul", []int{8500}, probeConsul},
+	{"docker-api", []int{2375}, probeDockerAPI},
 }
 
 // Target is a host:port to probe, with where it came from.

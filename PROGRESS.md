@@ -49,6 +49,7 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: temp-dir root with all file kinds and decoys, no content/temp-root in evidence, unreadable files (non-root), symlink dedup and no dir-follow, depth and entry caps.
 - Next: first unclaimed item (5 is claimed by the interactive session).
 - 2026-12-09T22:06Z loop C: in progress — PLAN item 6
+
 ## 2026-12-10 — interactive session (data-store probes)
 
 - `network.unauth_services` now probes PostgreSQL (5432), MongoDB (27017) and MySQL (3306).
@@ -63,3 +64,11 @@ Newest entries at the bottom. One entry per iteration.
 - New check `cloud.workload_identity`: AWS IRSA (`AWS_ROLE_ARN` + token file), EKS Pod Identity (`AWS_CONTAINER_CREDENTIALS_FULL_URI`, host only in evidence), ECS task role, GCP key file via `GOOGLE_APPLICATION_CREDENTIALS` (high: long-lived key; contents never read), GCP default service-account email from metadata, Azure Workload Identity (client ID + token file path). All medium except the GCP key file.
 - No token exchange, no credential fetch; GCP metadata skipped with `--no-network`.
 - Tests for each provider, plus a negative case.
+
+## 2026-12-10 — loop C (broker and coordination probes)
+
+- New probes in `network.unauth_services` (`services_brokers.go`), one request each:
+  - Kafka 9092: one Metadata v1 request with an empty topic list (brokers only). SASL listeners drop non-ApiVersions requests, so a parsed response = no SASL → `network.unauth_services.kafka` (high). ApiVersions from the PLAN text was dropped to honour the one-request-per-service rule; it would succeed on SASL listeners anyway.
+  - ZooKeeper 2181: `srvr` four-letter word → `.zookeeper` (medium), version only in evidence; "not in the whitelist" replies are ignored.
+  - RabbitMQ management 15672 `/api/overview` → `.rabbitmq` (high); Consul 8500 `/v1/agent/self` → `.consul` (high); Docker API 2375 `/version` → `.docker_api` (critical). Each requires a body marker so unrelated 200s are not reported; bodies never copied to evidence.
+- Tests: fake Kafka (open and SASL-like), junk server, ZooKeeper open/whitelisted-out, HTTP fixtures asserting no credentials sent, no body leakage, 401 and unrelated-200 negatives, probe-table registration.
