@@ -81,3 +81,4 @@ Newest entries at the bottom. One entry per iteration.
   - Vault 8200: `/v1/sys/health` identifies Vault by JSON shape (any status code), then `/v1/sys/mounts` without token: 200 → `.vault` (critical), otherwise `.vault_reachable` (info, sealed state + version).
 - Each probe requires a body marker so unrelated 200s on shared ports (80/443/8080/9090) are not reported; response bodies never reach evidence.
 - Tests: per-probe positive / 401 / unrelated-200 cases, no credentials sent, no body leakage, TLS path for Argo CD, Vault open/locked/sealed/not-Vault and request count, port registration.
+- 2026-12-09T22:10Z loop C: in progress — PLAN item 8
