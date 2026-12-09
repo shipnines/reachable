@@ -56,3 +56,34 @@ func TestSeverityJSON(t *testing.T) {
 		t.Fatal("expected error")
 	}
 }
+
+type budgetCheck struct {
+	budget   time.Duration
+	deadline *time.Duration
+}
+
+func (budgetCheck) ID() string       { return "budget" }
+func (budgetCheck) Title() string    { return "budget" }
+func (budgetCheck) Category() string { return "test" }
+func (b budgetCheck) Budget(*Env) time.Duration {
+	return b.budget
+}
+func (b budgetCheck) Run(ctx context.Context, _ *Env) ([]Finding, error) {
+	d, _ := ctx.Deadline()
+	*b.deadline = time.Until(d)
+	return nil, nil
+}
+
+func TestRunHonoursBudgeter(t *testing.T) {
+	env := &Env{Timeout: 10 * time.Millisecond}
+	var got time.Duration
+	Run(context.Background(), env, []Check{budgetCheck{budget: time.Minute, deadline: &got}})
+	if got < 50*time.Second {
+		t.Fatalf("budget not extended: %v", got)
+	}
+	// A smaller budget never shrinks the default.
+	Run(context.Background(), &Env{Timeout: time.Second}, []Check{budgetCheck{budget: time.Millisecond, deadline: &got}})
+	if got < 3*time.Second {
+		t.Fatalf("default budget shrunk: %v", got)
+	}
+}

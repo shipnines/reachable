@@ -87,9 +87,33 @@ or the pod's namespace on 403; capped at 256 targets).
 --no-network         only local checks
 --targets h:p,...    extra host:port targets to probe
 --concurrency 16     maximum parallel network probes (1-256)
+--scan-cidr CIDR,... opt-in: probe every host in these ranges (each at most /22)
+--ports p,...        extra TCP ports for --scan-cidr hosts
 --only / --skip      run or skip checks by ID or prefix (e.g. --only network)
 --fail-on SEVERITY   exit 2 if a finding is at or above SEVERITY
 ```
+
+## Scanning a range (`--scan-cidr`)
+
+By default reachable only probes targets it already knows about. With
+`--scan-cidr 10.0.4.0/24` it also connects to every host in the range on all
+ports the built-in probes understand (Redis, PostgreSQL, Kafka, Vault, kubelet,
+80/443/8080, …) plus `--ports`. Ranges larger than /22 (1024 addresses; /118
+for IPv6) are refused.
+
+This is noisy by design:
+
+- It opens one TCP connection per host × port (about 30 ports today), so a /22
+  is roughly 30 000 connection attempts. Network IDS, cloud flow-log
+  detections (GuardDuty, Defender, Security Command Center) and
+  NetworkPolicy deny logs will likely flag it as a port scan.
+- Open ports then get one protocol probe each, exactly as for discovered
+  targets: no credentials, no writes.
+- The scan gets its own time budget (up to 15 minutes); lower `--timeout` or
+  raise `--concurrency` to speed it up.
+
+Tell your security team before running it, and prefer the default discovery
+(service env vars, Kubernetes API, `--targets`) for scheduled runs.
 
 ## Build
 

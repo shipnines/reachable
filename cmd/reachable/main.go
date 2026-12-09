@@ -69,6 +69,8 @@ func scan(args []string, stdout, stderr io.Writer) int {
 	targets := fs.String("targets", "", "extra host:port targets to probe, comma-separated")
 	only := fs.String("only", "", "run only these checks (IDs or prefixes, comma-separated)")
 	skip := fs.String("skip", "", "skip these checks (IDs or prefixes, comma-separated)")
+	scanCIDR := fs.String("scan-cidr", "", "opt-in: probe every host in these CIDRs (each at most /22) on known service ports, comma-separated")
+	ports := fs.String("ports", "", "extra TCP ports to probe on --scan-cidr hosts, comma-separated")
 	concurrency := fs.Int("concurrency", check.DefaultConcurrency, "maximum parallel network probes (1-256)")
 	failOn := fs.String("fail-on", "", "exit 2 if any finding is at or above this severity (info|low|medium|high|critical)")
 	if err := fs.Parse(args); err != nil {
@@ -83,6 +85,22 @@ func scan(args []string, stdout, stderr io.Writer) int {
 			return 64
 		}
 		threshold = s
+	}
+	cidrs := splitList(*scanCIDR)
+	for _, c := range cidrs {
+		if _, err := checks.ParseScanCIDR(c); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 64
+		}
+	}
+	scanPorts, err := checks.ParsePorts(*ports)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 64
+	}
+	if len(scanPorts) > 0 && len(cidrs) == 0 {
+		fmt.Fprintln(stderr, "--ports only applies to --scan-cidr")
+		return 64
 	}
 	if *concurrency < 1 || *concurrency > 256 {
 		fmt.Fprintf(stderr, "--concurrency must be between 1 and 256, got %d\n", *concurrency)
@@ -102,6 +120,8 @@ func scan(args []string, stdout, stderr io.Writer) int {
 	env := check.NewEnv(*timeout)
 	env.NoNetwork = *noNetwork
 	env.Concurrency = *concurrency
+	env.ScanCIDRs = cidrs
+	env.ScanPorts = scanPorts
 	env.Targets = splitList(*targets)
 	checks.DetectContext(env)
 

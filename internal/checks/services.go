@@ -124,6 +124,11 @@ func (UnauthServices) Run(ctx context.Context, env *check.Env) ([]check.Finding,
 	targets := DiscoverTargets(env)
 	apiTargets, apiNote := APITargets(ctx, env)
 	targets = mergeTargets(targets, apiTargets)
+	scan, err := ScanTargets(env)
+	if err != nil {
+		return nil, err
+	}
+	targets = mergeTargets(targets, scan)
 	if len(targets) == 0 {
 		return nil, check.Skip("no targets discovered; pass --targets host:port")
 	}
@@ -172,10 +177,21 @@ func (UnauthServices) Run(ctx context.Context, env *check.Env) ([]check.Finding,
 			Severity: check.Info,
 			Title:    "Reachable internal endpoints",
 			Impact:   "These endpoints accept TCP connections from this workload; each is a potential lateral-movement target.",
-			Evidence: strings.Join(open, ", ") + noteSuffix(apiNote),
+			Evidence: joinCapped(open, maxReachableShown) + noteSuffix(apiNote),
 		})
 	}
 	return out, nil
+}
+
+// maxReachableShown caps the reachable-endpoint list in evidence (scans
+// can open hundreds).
+const maxReachableShown = 50
+
+func joinCapped(xs []string, n int) string {
+	if len(xs) <= n {
+		return strings.Join(xs, ", ")
+	}
+	return strings.Join(xs[:n], ", ") + fmt.Sprintf(" (+%d more)", len(xs)-n)
 }
 
 func noteSuffix(note string) string {

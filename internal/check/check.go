@@ -100,6 +100,13 @@ type Check interface {
 	Run(ctx context.Context, env *Env) ([]Finding, error)
 }
 
+// Budgeter is implemented by checks that legitimately need more than the
+// default per-check budget (4 × Env.Timeout), for example an opt-in scan.
+// The runner uses the larger of the two.
+type Budgeter interface {
+	Budget(env *Env) time.Duration
+}
+
 // SkipError marks a check as not applicable in the current environment.
 type SkipError struct{ Reason string }
 
@@ -135,6 +142,11 @@ func runOne(ctx context.Context, env *Env, c Check) (res Result) {
 	budget := env.Timeout * 4
 	if budget <= 0 {
 		budget = 10 * time.Second
+	}
+	if b, ok := c.(Budgeter); ok {
+		if d := b.Budget(env); d > budget {
+			budget = d
+		}
 	}
 	cctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()

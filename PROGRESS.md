@@ -99,3 +99,11 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: fake TLS API (cluster-wide list, 403 → namespace fallback, no permission → only the review is sent, no CA → zero requests, cap + 500 error note), end-to-end probe of an API-discovered Redis, `rulesAllow` semantics.
 - Known limit: the per-check budget (4 × `--timeout`) can cut probing of many API targets short; PLAN item 21 (global run budget) is the place to rework it.
 - 2026-12-09T22:14Z loop C: in progress — PLAN item 10
+
+## 2026-12-10 — loop C (`--scan-cidr`)
+
+- `--scan-cidr CIDR[,CIDR]` (opt-in) and `--ports p[,p]`: every host of each range × (all ports known to probes + `--ports`) becomes a `network.unauth_services` target with source `scan-cidr <prefix>`. Ranges over 1024 addresses (/22, IPv6 /118) are refused in the CLI (exit 64) and again in the check (error, nothing scanned). IPv4 network/broadcast addresses are skipped; `--ports` without `--scan-cidr` is rejected.
+- New `check.Budgeter` interface: a check may ask for more than the default 4 × timeout. `network.unauth_services` asks for ⌈targets/concurrency⌉ × 2 × timeout + 4 × timeout, capped at 15 min, only when a scan is requested.
+- `reachable` finding evidence is now capped at 50 endpoints (+N more).
+- README: flags and a "Scanning a range" section on connection counts, IDS/flow-log detection and time budget.
+- Tests: CIDR/port parsing limits, host expansion (/32, /31, /22, IPv6), target order and sources, budget, end-to-end scan finding a fake Redis, runner honours `Budgeter`, CLI rejections.

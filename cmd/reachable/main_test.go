@@ -27,6 +27,10 @@ func TestBadInput(t *testing.T) {
 		{"scan", "--only", "nope"},
 		{"scan", "--concurrency", "0"},
 		{"scan", "--concurrency", "1000"},
+		{"scan", "--scan-cidr", "10.0.0.0/16"},
+		{"scan", "--scan-cidr", "nope"},
+		{"scan", "--ports", "8080"},
+		{"scan", "--scan-cidr", "10.0.0.0/24", "--ports", "99999"},
 	} {
 		if code := run(args, &out, &errb); code != 64 {
 			t.Errorf("%v: exit %d, want 64", args, code)

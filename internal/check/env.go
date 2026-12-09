@@ -53,6 +53,11 @@ type Env struct {
 
 	// Targets are extra host:port pairs to probe for unauthenticated services.
 	Targets []string
+	// ScanCIDRs are opt-in ranges (each at most /22) whose hosts are probed
+	// on the known service ports plus ScanPorts.
+	ScanCIDRs []string
+	// ScanPorts are extra TCP ports probed on ScanCIDRs hosts.
+	ScanPorts []int
 	// EgressURLs are fetched to test outbound internet access.
 	EgressURLs []string
 	// EgressDNSName is resolved to test outbound DNS.
