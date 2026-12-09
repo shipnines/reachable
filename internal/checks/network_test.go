@@ -289,3 +289,25 @@ func TestExchangeBoundsReply(t *testing.T) {
 		t.Fatalf("reply not bounded: %d bytes", len(resp))
 	}
 }
+
+func TestProbeKubelet(t *testing.T) {
+	for _, tc := range []struct {
+		code int
+		want bool
+	}{{http.StatusOK, true}, {http.StatusUnauthorized, false}, {http.StatusForbidden, false}} {
+		srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/pods" || r.Header.Get("Authorization") != "" {
+				t.Errorf("unexpected request %s (auth %q)", r.URL.Path, r.Header.Get("Authorization"))
+			}
+			w.WriteHeader(tc.code)
+			_, _ = w.Write([]byte(`{"kind":"PodList","items":[]}`))
+		}))
+		env := testEnv(t)
+		env.InsecureHTTP = srv.Client()
+		f, _ := probeKubelet(context.Background(), env, strings.TrimPrefix(srv.URL, "https://"))
+		srv.Close()
+		if (f != nil) != tc.want {
+			t.Errorf("status %d: finding %v, want %v", tc.code, f != nil, tc.want)
+		}
+	}
+}

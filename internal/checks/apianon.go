@@ -43,6 +43,10 @@ var anonProbes = []anonProbe{
 	},
 }
 
+// anonListQuery restricts anonymous list probes to an object name that
+// cannot exist (authorization is checked before the selector applies).
+const anonListQuery = "?limit=1&fieldSelector=metadata.name%3Dreachable-probe-no-such-object"
+
 const anonRemediation = "Remove RoleBindings/ClusterRoleBindings that grant permissions to system:anonymous or system:unauthenticated, and consider --anonymous-auth=false on the API server."
 
 func (APIAnonymous) Run(ctx context.Context, env *check.Env) ([]check.Finding, error) {
@@ -64,7 +68,10 @@ func (APIAnonymous) Run(ctx context.Context, env *check.Env) ([]check.Finding, e
 	versionOpen := code == http.StatusOK
 
 	for _, p := range anonProbes {
-		code, _, err := get(ctx, client, http.MethodGet, base+p.path, nil)
+		// The selector matches no object, so a 200 proves list access
+		// without the server sending any Secret or pod spec; the body is
+		// not read either.
+		code, err := getStatus(ctx, client, base+p.path+anonListQuery)
 		if err != nil || code != http.StatusOK {
 			continue
 		}

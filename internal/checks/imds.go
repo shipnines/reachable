@@ -52,6 +52,22 @@ func get(ctx context.Context, c *http.Client, method, url string, hdr map[string
 	return code, body, err
 }
 
+// getStatus GETs url and returns only the status code. The body is closed
+// unread, for endpoints whose reply can carry secret values (kubelet /pods
+// lists env vars, the API server lists Secrets).
+func getStatus(ctx context.Context, c *http.Client, url string) (int, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return 0, err
+	}
+	resp, err := c.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode, nil
+}
+
 // getWithHeader is get that also returns the response headers.
 func getWithHeader(ctx context.Context, c *http.Client, method, url string, hdr map[string]string) (int, http.Header, string, error) {
 	req, err := http.NewRequestWithContext(ctx, method, url, nil)

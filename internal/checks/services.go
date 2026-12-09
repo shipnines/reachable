@@ -372,7 +372,7 @@ func probeEtcd(ctx context.Context, env *check.Env, addr string) (*check.Finding
 }
 
 func probeKubelet(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
-	code, _, err := httpProbe(ctx, env, "https://"+addr+"/pods")
+	code, err := getStatus(ctx, env.InsecureHTTP, "https://"+addr+"/pods") // body (pod specs, env values) never read
 	if err != nil || code != http.StatusOK {
 		return nil, err
 	}
@@ -387,7 +387,7 @@ func probeKubelet(ctx context.Context, env *check.Env, addr string) (*check.Find
 }
 
 func probeKubeletReadOnly(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
-	code, _, err := httpProbe(ctx, env, "http://"+addr+"/pods")
+	code, err := getStatus(ctx, env.InsecureHTTP, "http://"+addr+"/pods") // body (pod specs, env values) never read
 	if err != nil || code != http.StatusOK {
 		return nil, err
 	}

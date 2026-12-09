@@ -36,6 +36,9 @@ func newFakeAPI(t *testing.T, open ...string) *fakeAPI {
 			f.sawAuth = true
 		}
 		f.mu.Unlock()
+		if r.URL.Path != "/version" && (r.URL.Query().Get("fieldSelector") != "metadata.name=reachable-probe-no-such-object" || r.URL.Query().Get("limit") != "1") {
+			t.Errorf("anonymous list without an empty selector: %s", r.URL)
+		}
 		if allowed[r.URL.Path] {
 			_, _ = w.Write([]byte(`{"items":[{"data":{"password":"c2VjcmV0"}}]}`))
 			return
