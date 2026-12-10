@@ -1518,3 +1518,4 @@ Newest entries at the bottom. One entry per iteration.
 
 - Test gap: `FuzzHTTPProbeBodies` picked its probes from a hand-kept switch; a new HTTP probe left off it was silently never fuzzed. The list now lives in `fuzzedHTTPProbe`, and `TestFuzzCoversHTTPProbes` runs every probe against a plain-HTTP server answering `{}` and fails for any probe that sent a request but is not on the list (at least 40 HTTP probes must be seen, so a broken server cannot pass vacuously). Verified it fails when a listed probe is removed; all current HTTP probes are covered.
 - 2026-12-10T07:31Z loop C: done (review: fuzz coverage of HTTP probes).
+- 2026-12-10T07:33Z loop C: in progress — gap: Grafana Alloy HTTP server reachable (12345; pipeline UI, support bundle, pprof, config reload — no authentication)
