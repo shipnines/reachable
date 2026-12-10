@@ -1468,3 +1468,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: GEM case in `TestProbeMimir`; empty application added to the lookalikes.
 - 2026-12-10T07:21Z loop C: done (review: Mimir build-info match).
 - 2026-12-10T07:21Z loop C: in progress — gap: Thanos Query without authentication (10902; every metric across all connected Prometheus and object-storage stores)
+
+## 2026-12-10 — loop C (gap: Thanos Query)
+
+- Gap (false negative): Thanos Query (10902) was not probed; Prometheus was, but only on 9090. Thanos has no authentication of its own and the querier fans out to every sidecar, receiver and store gateway. New probe `thanos-query`: one `GET /api/v1/stores` (Thanos-only); success with at least one endpoint, every element carrying `name` and `lastCheck` → medium `network.unauth_services.thanos_query` (same level as an open Prometheus; read-only API). Endpoints counted; names and label sets not recorded.
+- Test: `TestProbeThanosQuery` (store addresses and labels must not leak), `TestProbeThanosQueryLookalikes` (11 replies incl. empty/null data, label list, error status, partial elements, 401/404); fuzz list and seed (fuzzed 8 s); request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T07:22Z loop C: done (gap: Thanos Query).
