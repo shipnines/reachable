@@ -23,7 +23,7 @@ ARG VERSION=dev
 LABEL org.opencontainers.image.title="reachable" \
       org.opencontainers.image.description="Read-only scanner: what can an attacker reach from this pod, container or VM?" \
       org.opencontainers.image.source="https://github.com/shipnines/reachable" \
-      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.licenses="FSL-1.1-ALv2" \
       org.opencontainers.image.version="${VERSION}"
 COPY --from=build /out/reachable /reachable
 USER 65532:65532

@@ -7,6 +7,10 @@ public interface.
 
 ## [Unreleased]
 
+### Changed
+
+- License: from Apache-2.0 to FSL-1.1-ALv2 (Functional Source License). Any use except a competing product or service is allowed; each version becomes Apache-2.0 two years after release. v0.2.0 and v0.2.1 stay under Apache-2.0.
+
 ## [0.2.1] — 2026-12-10
 
 ### Changed

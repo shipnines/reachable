@@ -2,7 +2,7 @@
 
 `reachable` is a read-only scanner that runs inside a pod, container or VM
 and reports what an attacker with a foothold there could reach. Go, stdlib
-only, Apache-2.0.
+only, FSL-1.1-ALv2 (source-available; each version becomes Apache-2.0 two years after release).
 
 ## Layout
 

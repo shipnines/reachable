@@ -391,4 +391,12 @@ does the same locally.
 
 ## License
 
-Apache-2.0
+[FSL-1.1-ALv2](LICENSE) (Functional Source License): use, modify and
+redistribute `reachable` for anything except a competing product, so you may
+run it on your own systems, inside your company, for research or teaching,
+and when you provide professional services to a client who uses it. You may
+not sell it, or a modified version, as a product or service that does what
+`reachable` does.
+
+Each version becomes Apache-2.0 two years after its release. v0.2.0 and
+v0.2.1 were released under Apache-2.0 and stay under it.
