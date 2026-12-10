@@ -574,3 +574,4 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: `TestProbeS3AnonymousOwner`, `TestProbeSpringActuatorWritableEndpoints`, `TestProbeHAProxyStatsAdmin` (all fail before the fix).
 - Reviewed without changes: ClickHouse `SELECT 1` match, InfluxDB 1.x result/error parsing, Cassandra v4 STARTUP framing and response header checks, Envoy `/server_info`, istiod `/debug/registryz`, Traefik overview shape, Linkerd `/ready`.
 - 2026-12-10T02:06Z loop C: review pass finished (storage and admin probes).
+- 2026-12-10T02:07Z loop C: in progress — review: ZooKeeper probe uses a session (ConnectRequest + getChildren /) instead of srvr (noted by loop B)
