@@ -111,6 +111,7 @@ var probes = []probe{
 	{"victoriametrics", []int{8428}, probeVictoriaMetrics},
 	{"vmselect", []int{8481}, probeVMSelect},
 	{"thanos-query", []int{10902}, probeThanosQuery},
+	{"graphite", []int{8080, 80}, probeGraphite},
 	{"jaeger", []int{16686}, probeJaeger},
 	{"zipkin", []int{9411}, probeZipkin},
 	// Registries and CI/CD.

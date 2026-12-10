@@ -1500,3 +1500,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeMetabase` (both cases; token and site name must not leak), `TestProbeMetabaseLookalikes` (null/empty/non-UUID token, non-bool flag, flag missing, 401/404), attack-path test extended; fuzz list and seed (fuzzed 8 s); request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T07:26Z loop C: done (gap: Metabase setup token).
 - 2026-12-10T07:28Z loop C: in progress — gap: Graphite-web without authentication (8080/80; every metric readable)
+
+## 2026-12-10 — loop C (gap: Graphite-web)
+
+- Gap (false negative): graphite-web was not probed; its read API has no authentication by default. New probe `graphite` (8080, 80): one `GET /metrics/find?query=*`; a non-empty list whose every node has `text`, `id`, `leaf`, `expandable` and `allowChildren` → medium `network.unauth_services.graphite` (same level as an open Prometheus). Nodes counted, names not recorded; `/render`, `/events/` and tag-series write endpoints added to the request guard.
+- Test: `TestProbeGraphite` (node names must not leak), `TestProbeGraphiteLookalikes` (11 replies incl. partial nodes, wrapped list, short broken reply, 401/404); fuzz list and seed (fuzzed 8 s); request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T07:29Z loop C: done (gap: Graphite-web).
