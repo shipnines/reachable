@@ -834,3 +834,4 @@ Newest entries at the bottom. One entry per iteration.
 - Gap: `secrets.files` missed several common stores. New IDs: `container_registry_auth` (medium: Podman/Buildah/Skopeo `~/.config/containers/auth.json`, `/run/containers/0/auth.json`, `/run/user/<uid>/containers/auth.json`; Helm `~/.config/helm/registry/config.json`), `mysql_client_config` (high: `~/.my.cnf`), `object_storage_client` (high: `.s3cfg`, `.boto`, `.mc/config.json`, `.config/rclone/rclone.conf`), `cloud_cli_credentials` (high: `.oci/config`, `.config/doctl/config.yaml`, `.databrickscfg`). Paths only, contents never read. The last two join `cloudCreds` (`cloud_credentials_exfiltrated`).
 - Tests: `TestFileSecretsCLICredentialStores` extended (11 IDs), attack path case. Catalog (description now lists the CLI stores), docs, README, CHANGELOG updated.
 - 2026-12-10T03:42Z loop A: done (secrets.files stores).
+- 2026-12-10T03:42Z loop A: in progress — gap: Kafka Connect REST API without authentication
