@@ -1467,3 +1467,4 @@ Newest entries at the bottom. One entry per iteration.
 - Review fix (false negative): `probeMimir` required the build-info `application` to equal "Grafana Mimir" exactly; Grafana Enterprise Metrics (built on Mimir, same API and anonymous-tenant mode) names itself differently and was missed. Now any application naming Mimir or Grafana Enterprise Metrics (case-insensitive) counts, and the evidence names which one. Prometheus/Thanos/VictoriaMetrics build info carries no `application` and stays out.
 - Test: GEM case in `TestProbeMimir`; empty application added to the lookalikes.
 - 2026-12-10T07:21Z loop C: done (review: Mimir build-info match).
+- 2026-12-10T07:21Z loop C: in progress — gap: Thanos Query without authentication (10902; every metric across all connected Prometheus and object-storage stores)
