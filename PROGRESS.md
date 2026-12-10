@@ -697,3 +697,4 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestWorkloadIdentityAlibabaAndOCI` (values never in evidence; role ARN alone stays quiet). Catalog, docs, README, CHANGELOG updated.
 - 2026-12-10T02:44Z loop A: done (workload identity Alibaba/OCI).
 - 2026-12-10T02:44Z loop B: in progress — review: reachable merge (grouping, matrix, input validation)
+- 2026-12-10T02:44Z loop A: in progress — gap: k8s.api_anonymous misses namespace-scoped anonymous grants
