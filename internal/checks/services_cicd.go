@@ -286,3 +286,28 @@ func dagsterVersion(v string) bool {
 	return len(v) >= 3 && len(v) <= 30 && v[0] >= '0' && v[0] <= '9' && strings.IndexAny(v, ".!") > 0 &&
 		!strings.ContainsAny(v, "\r\n\t ")
 }
+
+// probeArtifactory lists JFrog Artifactory's repositories as the anonymous
+// user. With anonymous access off the API answers 401; with it on, the list
+// holds the repositories the anonymous user may read, and each one's
+// artifacts can be downloaded. Repository keys are not recorded.
+func probeArtifactory(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/artifactory/api/repositories", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	// [{"key":"libs-release-local","type":"LOCAL","url":"http://…/artifactory/libs-release-local","packageType":"Maven"},…]
+	repos, complete, ok := jsonList(body, "")
+	if !ok || len(repos) == 0 || !jsonElemsHave(repos, map[string]string{"key": "", "type": "", "url": ""}) {
+		return nil, nil
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.artifactory",
+		Severity: check.Medium,
+		Title:    "JFrog Artifactory is readable anonymously",
+		Impact: "Anonymous users can browse and download artifacts from every repository the anonymous user can read: internal " +
+			"libraries, release builds and container images with the configuration and secrets baked into them.",
+		Evidence:    url + " -> 200 without credentials " + countNote(len(repos), complete, "repositories") + " (keys not recorded)",
+		Remediation: "Turn off anonymous access (Administration → Security → General) or remove the anonymous user's read permissions, and restrict ports 8081/8082 with NetworkPolicy.",
+	}, nil
+}

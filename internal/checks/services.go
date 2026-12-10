@@ -130,6 +130,7 @@ var probes = []probe{
 	{"chartmuseum", []int{8080}, probeChartMuseum},
 	{"harbor", []int{443, 80}, probeHarbor},
 	{"nexus", []int{8081}, probeNexus},
+	{"artifactory", []int{8081, 8082}, probeArtifactory},
 	{"argo-workflows", []int{2746}, probeArgoWorkflows},
 	{"airflow", []int{8080}, probeAirflow},
 	{"tekton-dashboard", []int{9097}, probeTektonDashboard},

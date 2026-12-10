@@ -1630,3 +1630,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeOPA` (one request; service/bundle names and instance id must not leak; minimal config), `TestProbeOPANotOpen` (12 replies incl. token-auth 401 and pre-config-API 404); fuzz list and seed (fuzzed 5 s); data, policy, query and compile paths added to the request guard. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T08:03Z loop B: done (gap: Open Policy Agent).
 - 2026-12-10T08:05Z loop B: in progress — gap: JFrog Artifactory with anonymous access (8081/8082; every repository's artifacts readable, internal builds and dependencies)
+
+## 2026-12-10 — loop B (gap: JFrog Artifactory anonymous access)
+
+- Gap (false negative): Artifactory was not probed (Nexus and Harbor were). With anonymous access on and read permissions for the anonymous user, every such repository's artifacts — internal libraries, release builds, container images with baked-in configuration — can be downloaded. New probe `artifactory` (8081, 8082) → medium `network.unauth_services.artifactory`: one `GET /artifactory/api/repositories`; at least one element, each with key, type and url (reply cut at the read limit accepted as for Nexus). Repository count only; keys not recorded.
+- Test: `TestProbeArtifactory` (one request; keys must not leak), `TestProbeArtifactoryNotOpen` (8 replies incl. 401, empty list, Nexus shape); fuzz list (fuzzed 5 s); Artifactory storage, search, security, configuration and export paths added to the request guard (prefixed: bare `/api/search` and `/api/security` are Tempo's and Zeppelin's safe probes). README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T08:07Z loop B: done (gap: JFrog Artifactory anonymous access).
