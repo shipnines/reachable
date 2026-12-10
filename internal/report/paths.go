@@ -81,6 +81,8 @@ var (
 		"cloud.workload_identity.",
 		"secrets.env.aws_access_key",
 		"secrets.files.aws_credentials",
+		// Cached assume-role credentials and Identity Center tokens.
+		"secrets.files.aws_cli_cache",
 		"secrets.files.gcloud_credentials",
 		// Static S3/GCS keys in s3cmd/boto/MinIO/rclone configs; OCI, DigitalOcean, Databricks CLI credentials.
 		"secrets.files.object_storage_client",

@@ -1236,3 +1236,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestRuntimeSocketHostBus` (7 cases + `/etc/ssl/private` negative); `TestAttackPathPrefixPatterns` gives the docker socket its real critical severity and checks a medium bus socket does not chain; userns condition mutation-checked. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T06:17Z loop C: done (gap: host D-Bus / systemd socket).
 - 2026-12-10T06:19Z loop C: in progress — gap: secrets.files misses build-tool registry credentials (Maven, Gradle, Cargo, RubyGems, Yarn, Composer, NuGet), GitLab CLI and AWS CLI/SSO token caches
+
+## 2026-12-10 — loop C (gap: secrets.files build-tool and CLI caches)
+
+- Gap (false negative): build and CI images commonly carry registry credentials that `secrets.files` did not know: Maven `~/.m2/settings.xml` (server passwords), `~/.gradle/gradle.properties`, Cargo `credentials(.toml)`, `~/.gem/credentials`, `~/.yarnrc.yml` (npmAuthToken), Composer `auth.json` (both locations), `NuGet.Config`. Reported under the existing `package_registry_config` (medium; impact text generalised). New `secrets.files.gitlab_cli` (high, glab token) and `secrets.files.aws_cli_cache` (high: `*.json` directly in `~/.aws/cli/cache` — assume-role STS credentials — and `~/.aws/sso/cache` — Identity Center access tokens); the latter joins `cloud_credentials_exfiltrated`.
+- Test: `TestFileSecretsCLICredentialStores` extended (10 new files; Gradle caches, non-JSON and nested cache files stay quiet); JSON filter mutation-checked. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T06:20Z loop C: done (gap: secrets.files build-tool and CLI caches).

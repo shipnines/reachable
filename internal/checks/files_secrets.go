@@ -88,8 +88,15 @@ var (
 		"The cached Hugging Face token gives access to the account's private models and datasets, and write access if the token allows it.",
 		"Do not bake the token into images or volumes; inject a read-only fine-grained token at runtime."}
 	kindRegistryRC = fileKind{"package_registry_config", check.Medium, "Package registry config readable",
-		".npmrc and .pypirc often carry publish tokens for npm or PyPI, which can push a malicious release of the organisation's packages.",
+		"Package manager configs (.npmrc, .pypirc, .yarnrc.yml, Maven settings.xml, gradle.properties, Cargo, RubyGems, Composer and NuGet credentials) " +
+			"often carry publish tokens or repository passwords, which can push a malicious release of the organisation's packages.",
 		"Keep registry tokens out of images; inject a read-only token at build time and never ship it in the final image."}
+	kindGitLabCLI = fileKind{"gitlab_cli", check.High, "GitLab CLI credentials readable",
+		"glab stores its personal access token in ~/.config/glab-cli/config.yml, with the user's access to GitLab projects, CI variables and runners.",
+		"Remove the glab config from the workload; use a short-lived, narrowly scoped token (CI job token, project access token) injected at runtime."}
+	kindAWSCache = fileKind{"aws_cli_cache", check.High, "AWS CLI credential cache readable",
+		"The AWS CLI caches temporary role credentials (~/.aws/cli/cache) and IAM Identity Center access tokens (~/.aws/sso/cache), usable from anywhere until they expire, often hours.",
+		"Do not ship or share ~/.aws caches; use the pod's own identity (IRSA, Pod Identity) and keep CLI sessions on workstations."}
 	kindRegistryAuth = fileKind{"container_registry_auth", check.Medium, "Container registry credentials readable",
 		"Podman, Buildah, Skopeo and Helm keep registry logins in auth.json / registry config.json, which allow pulling private images or pushing over them.",
 		"Do not ship registry logins in images or volumes; use imagePullSecrets for pulls and short-lived CI tokens for pushes."}
@@ -143,6 +150,16 @@ func (FileSecrets) Run(ctx context.Context, env *check.Env) ([]check.Finding, er
 		s.try(kindHFToken, path.Join(home, ".huggingface/token"))
 		s.try(kindRegistryRC, path.Join(home, ".npmrc"))
 		s.try(kindRegistryRC, path.Join(home, ".pypirc"))
+		for _, f := range []string{".yarnrc.yml", ".m2/settings.xml", ".gradle/gradle.properties", ".cargo/credentials.toml",
+			".cargo/credentials", ".gem/credentials", ".config/composer/auth.json", ".composer/auth.json", ".nuget/NuGet/NuGet.Config"} {
+			s.try(kindRegistryRC, path.Join(home, f))
+		}
+		s.try(kindGitLabCLI, path.Join(home, ".config/glab-cli/config.yml"))
+		for _, d := range []string{".aws/cli/cache", ".aws/sso/cache"} {
+			s.walk(ctx, path.Join(home, d), 1, func(rel string) (fileKind, bool) {
+				return kindAWSCache, strings.HasSuffix(rel, ".json")
+			})
+		}
 		s.try(kindRegistryAuth, path.Join(home, ".config/containers/auth.json"))
 		s.try(kindRegistryAuth, path.Join(home, ".config/helm/registry/config.json"))
 		s.try(kindMyCnf, path.Join(home, ".my.cnf"))

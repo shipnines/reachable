@@ -240,6 +240,16 @@ func TestFileSecretsCLICredentialStores(t *testing.T) {
 		"/home/app/.oci/config":                                         "secrets.files.cloud_cli_credentials",
 		"/home/app/.config/doctl/config.yaml":                           "secrets.files.cloud_cli_credentials",
 		"/home/ops/.databrickscfg":                                      "secrets.files.cloud_cli_credentials",
+		"/home/app/.m2/settings.xml":                                    "secrets.files.package_registry_config",
+		"/home/app/.gradle/gradle.properties":                           "secrets.files.package_registry_config",
+		"/root/.cargo/credentials.toml":                                 "secrets.files.package_registry_config",
+		"/home/ops/.gem/credentials":                                    "secrets.files.package_registry_config",
+		"/home/app/.yarnrc.yml":                                         "secrets.files.package_registry_config",
+		"/home/app/.config/composer/auth.json":                          "secrets.files.package_registry_config",
+		"/home/app/.nuget/NuGet/NuGet.Config":                           "secrets.files.package_registry_config",
+		"/home/app/.config/glab-cli/config.yml":                         "secrets.files.gitlab_cli",
+		"/home/app/.aws/cli/cache/3f2a9c.json":                          "secrets.files.aws_cli_cache",
+		"/root/.aws/sso/cache/7d1e44.json":                              "secrets.files.aws_cli_cache",
 	}
 	for f := range files {
 		writeFile(t, env, f, fileSecretMarker)
@@ -248,6 +258,9 @@ func TestFileSecretsCLICredentialStores(t *testing.T) {
 	writeFile(t, env, "/home/app/.config/gcloud/configurations/config_default", fileSecretMarker)
 	writeFile(t, env, "/home/app/.azure/azureProfile.json", fileSecretMarker)
 	writeFile(t, env, "/home/app/.config/gh/config.yml", fileSecretMarker)
+	writeFile(t, env, "/home/app/.gradle/caches/modules-2/x.json", fileSecretMarker)
+	writeFile(t, env, "/home/app/.aws/cli/cache/notes.txt", fileSecretMarker)
+	writeFile(t, env, "/home/app/.aws/sso/cache/nested/x.json", fileSecretMarker)
 
 	fs, err := FileSecrets{}.Run(context.Background(), env)
 	if err != nil {
@@ -259,7 +272,7 @@ func TestFileSecretsCLICredentialStores(t *testing.T) {
 		if strings.Contains(f.Evidence, fileSecretMarker) {
 			t.Fatalf("file content in evidence: %q", f.Evidence)
 		}
-		for _, notCred := range []string{"config_default", "azureProfile", "config.yml"} {
+		for _, notCred := range []string{"config_default", "azureProfile", "gh/config.yml", "modules-2", "notes.txt", "nested"} {
 			if strings.Contains(f.Evidence, notCred) {
 				t.Fatalf("%s reported: %q", notCred, f.Evidence)
 			}
@@ -270,7 +283,7 @@ func TestFileSecretsCLICredentialStores(t *testing.T) {
 			t.Errorf("%s: %s not in evidence %q", id, path, got[id])
 		}
 	}
-	if len(got) != 11 {
-		t.Errorf("got %d finding IDs, want 11: %v", len(got), findingIDs(fs))
+	if len(got) != 13 {
+		t.Errorf("got %d finding IDs, want 13: %v", len(got), findingIDs(fs))
 	}
 }
