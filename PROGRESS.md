@@ -1603,3 +1603,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeDevTools` (Chrome/Node/Deno; one request; debugger UUID must not leak), `TestProbeDevToolsHostRefusal`, `TestProbeDevToolsLookalikes` (12 replies), `TestAttackPathDevTools`; fuzz list and seed (fuzzed 5 s); /json/list, /json/new, /json/close, /json/activate and /devtools/ added to the request guard. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T07:57Z loop B: done (gap: Chrome DevTools / Node.js inspector).
 - 2026-12-10T07:58Z loop B: in progress — gap: Selenoid without authentication (4444; any client starts browsers inside the cluster: SSRF to internal services and metadata)
+
+## 2026-12-10 — loop A (gap: Prometheus blackbox exporter)
+
+- Gap (false negative): the blackbox exporter (9115) was not probed. It has no authentication and its `/probe` connects to whatever target and module the caller names, from the exporter's network position — usually a monitoring namespace allowed to reach everything — so it is a blind request forgery and port scanner past the NetworkPolicy that restricts this pod (status codes, TLS details, cloud metadata reachability). New probe `blackbox-exporter` → medium `network.unauth_services.blackbox_exporter`: one GET of the landing page, which must name the exporter and carry the sample `probe?target=` link. `/probe` is added to the request guard and never requested; the page's recent-probe targets are not recorded.
+- Test: `TestProbeBlackboxExporter` (recent-probe target must not leak; only `/` requested), `TestProbeBlackboxExporterLookalikes` (5 replies); fuzz list and seed (fuzzed 6 s). README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T07:57Z loop A: done (gap: Prometheus blackbox exporter).

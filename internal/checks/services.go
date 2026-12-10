@@ -109,6 +109,7 @@ var probes = []probe{
 	{"haproxy-stats", []int{8404, 1936}, probeHAProxyStats},
 	{"spring-actuator", []int{8080, 8081}, probeSpringActuator},
 	{"linkerd-admin", []int{4191}, probeLinkerdAdmin},
+	{"blackbox-exporter", []int{9115}, probeBlackboxExporter},
 	{"alertmanager", []int{9093}, probeAlertmanager},
 	{"pushgateway", []int{9091}, probePushgateway},
 	{"loki", []int{3100}, probeLoki},
