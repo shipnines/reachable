@@ -24,6 +24,7 @@ var probeGuardBodies = []string{"{}", "[]", `{"status":"success","data":{}}`, `{
 var forbiddenProbePaths = []string{
 	"/statements", "/completion", "/sessions/", "/batches/",
 	"/influx/write", "/api/v1/targets", "/service-discovery",
+	"/v1/data", "/v1/policies", "/v0/data", "/v1/query", "/v1/compile",
 	"/vnc/", "/logs/", "/download/", "/clipboard/", "/wd/hub/session",
 	"/json/list", "/json/new", "/json/close", "/json/activate", "/devtools/",
 	"/api/v1/messages", "/api/v1/message/", "/api/v1/send", "/api/v1/search", "/api/v1/release",

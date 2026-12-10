@@ -140,6 +140,7 @@ var probes = []probe{
 	{"n8n", []int{5678}, probeN8n},
 	{"gotenberg", []int{3000}, probeGotenberg},
 	{"mailpit", []int{8025}, probeMailpit},
+	{"opa", []int{8181}, probeOPA},
 	{"devtools", []int{9222, 9229, 3000}, probeDevTools},
 	{"temporal-ui", []int{8080}, probeTemporalUI},
 	{"portainer", []int{9000, 9443}, probePortainer},
