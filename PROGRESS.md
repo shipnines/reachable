@@ -1694,3 +1694,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeAKHQ` (admin, reader, metadata-only and old role names; one request; patterns/clusters must not leak), `TestProbeAKHQLookalikes` (9 replies incl. security on, logged-in user, other apps' /api/me), `TestAttackPathAKHQ`; fuzz list and seed (fuzzed 5 s). README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T08:22Z loop C: done (gap: AKHQ).
 - 2026-12-10T08:23Z loop C: in progress — gap: Redpanda Console without login (Kafka/Redpanda topics and messages, ACLs, connectors)
+
+## 2026-12-10 — loop C (gap: Redpanda Console)
+
+- Gap (false negative): Redpanda Console (8080) was not probed. Its free edition has no login (authentication and RBAC are enterprise), so every visitor reads and searches every topic's messages, produces and deletes records, and manages topics, consumer groups, ACLs, schemas and Kafka Connect connectors with the console's Kafka credentials. New probe `redpanda-console` → high `network.unauth_services.redpanda_console`: one GET of `/api/console/endpoints` (in the `/api` group the enterprise login guards, checked in backend/pkg/api/routes.go); `distribution` of `redpanda` or `apache_kafka` and a non-empty endpoint list with endpoint and method required. Only the distribution is recorded (not the version or endpoint list); `/api/acls`, `/api/kafka-connect`, `/api/schema-registry`, `/api/consumer-groups` added to the request guard. Joins "Dump an unauthenticated data store".
+- Test: `TestProbeRedpandaConsole` (both distributions; one request; version and endpoints must not leak), `TestProbeRedpandaConsoleLookalikes` (8 replies incl. enterprise 401, empty endpoint list, other distributions, SPA page); attack-path test; fuzz list and seed (fuzzed 5 s). README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T08:25Z loop C: done (gap: Redpanda Console).
