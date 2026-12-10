@@ -545,3 +545,9 @@ Newest entries at the bottom. One entry per iteration.
 - Reviewed without changes: other probes that unmarshal whole bodies ask for bounded replies (registry `n=1`, Harbor `page_size=1`, MLflow `max_results=1`, Airflow `limit=1`) or small fixed documents (Prometheus buildinfo, Traefik overview, Actuator index, Vault health, Kibana status, Influx `SHOW DATABASES`, NATS INFO); Grafana's data-source count is optional (the finding needs only a JSON array).
 - 2026-12-10T01:33Z loop A: done.
 - 2026-12-10T01:43Z loop B: in progress — review: binary-protocol probes (Kafka, ZooKeeper, Cassandra, NATS, MongoDB OP_MSG), Docker/Consul/RabbitMQ
+
+## 2026-12-10 — loop B (review: binary-protocol and broker probes)
+
+- Fix (false positive): the NATS probe reported "accepts clients without authentication" for servers that require mutual TLS (`tls { verify: true }`), because only `auth_required` was read. A client certificate is client authentication, so an INFO with `tls_verify: true` is no longer reported (NATS protocol docs: "the client must provide a valid certificate during the TLS handshake"). `tls_required` without `tls_verify` is still reported, with "TLS required but no client certificate" in the evidence. `TestProbeNATS` extended (fails before the fix).
+- Reviewed without changes: Kafka Metadata v1 (still supported by Kafka 4.x brokers — KIP-896 removed no Metadata versions; protocol table lists v0–v13), Cassandra STARTUP v4 framing and stream check, MongoDB OP_MSG listDatabases, ZooKeeper/RabbitMQ/Consul/Docker reply checks. Noted, not changed: `srvr` is on ZooKeeper's default 4lw whitelist, so a server that requires SASL for sessions (`zookeeper.sessionRequireClientSASLAuth=true`) still gets the medium finding; telling them apart needs a ConnectRequest instead of `srvr`.
+- 2026-12-10T01:51Z loop B: review pass finished (binary-protocol probes).

@@ -147,6 +147,15 @@ func TestProbeNATS(t *testing.T) {
 	if f, _ := probeNATS(context.Background(), env, nats(`{"server_id":"NABC","version":"2.10.7","auth_required":true}`)); f != nil {
 		t.Errorf("auth_required reported: %+v", f)
 	}
+	// Mutual TLS (tls { verify: true }) authenticates clients by certificate.
+	if f, _ := probeNATS(context.Background(), env, nats(`{"server_id":"NABC","version":"2.10.7","tls_required":true,"tls_verify":true}`)); f != nil {
+		t.Errorf("tls_verify reported: %+v", f)
+	}
+	// TLS without client certificates is still open to anyone.
+	f, _ = probeNATS(context.Background(), env, nats(`{"server_id":"NABC","version":"2.10.7","tls_required":true}`))
+	if f == nil || !strings.Contains(f.Evidence, "TLS required but no client certificate") {
+		t.Errorf("tls_required without verify: %+v", f)
+	}
 	redis := fakeTCP(t, func(c net.Conn) { c.Write([]byte("-ERR unknown\r\n")) })
 	if f, _ := probeNATS(context.Background(), env, redis); f != nil {
 		t.Errorf("non-NATS reported: %+v", f)

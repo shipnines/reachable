@@ -166,16 +166,24 @@ func probeNATS(ctx context.Context, env *check.Env, addr string) (*check.Finding
 		ServerID     string `json:"server_id"`
 		Version      string `json:"version"`
 		AuthRequired bool   `json:"auth_required"`
+		TLSRequired  bool   `json:"tls_required"`
+		TLSVerify    bool   `json:"tls_verify"`
 	}
-	if json.Unmarshal([]byte(js), &info) != nil || info.ServerID == "" || info.AuthRequired {
+	// tls_verify: the client must present a certificate the server trusts
+	// (mutual TLS), which is client authentication even without users.
+	if json.Unmarshal([]byte(js), &info) != nil || info.ServerID == "" || info.AuthRequired || info.TLSVerify {
 		return nil, nil
+	}
+	tlsNote := ""
+	if info.TLSRequired {
+		tlsNote = ", TLS required but no client certificate"
 	}
 	return &check.Finding{
 		ID:          "network.unauth_services.nats",
 		Severity:    check.Medium,
 		Title:       "NATS accepts clients without authentication",
 		Impact:      "Anyone who reaches it can subscribe to every subject (including `>`) and publish forged messages to the services behind it.",
-		Evidence:    fmt.Sprintf("%s: INFO without auth_required (version %s)", addr, truncate(oneLineASCII(info.Version), 32)),
+		Evidence:    fmt.Sprintf("%s: INFO without auth_required (version %s%s)", addr, truncate(oneLineASCII(info.Version), 32), tlsNote),
 		Remediation: "Configure authorization (accounts, users, nkeys or JWT) on client connections and restrict access with NetworkPolicy.",
 	}, nil
 }
