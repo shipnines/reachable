@@ -1250,3 +1250,4 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestAttackPathHostPIDRoot` (both, userns root, each alone). CHANGELOG updated.
 - 2026-12-10T06:22Z loop C: done (gap: hostPID + root attack path).
 - 2026-12-10T06:22Z loop C: D-Bus follow-up — re-checked the authorization path: systemd trusts UID 0 directly on /run/systemd/private; on the system bus a caller without CAP_SYS_ADMIN goes to polkit, which always authorizes UID 0. Finding impact and code comment now say so (severity unchanged).
+- 2026-12-10T06:23Z loop C: in progress — gap: cloud.metadata ignores the AWS IMDS IPv6 endpoint (fd00:ec2::254), which bypasses IPv4-only blocks
