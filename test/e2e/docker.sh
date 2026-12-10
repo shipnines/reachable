@@ -11,11 +11,23 @@ cd "$(dirname "$0")/../.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-CGO_ENABLED=0 go build -trimpath -o "$work/reachable" ./cmd/reachable
+# Build for the daemon's platform (Docker Desktop on macOS runs a Linux VM).
+arch=$(docker info --format '{{.Architecture}}')
+case $arch in x86_64 | amd64) goarch=amd64 ;; aarch64 | arm64) goarch=arm64 ;; *) goarch=$arch ;; esac
+CGO_ENABLED=0 GOOS=linux GOARCH=$goarch go build -trimpath -o "$work/reachable" ./cmd/reachable
 printf 'FROM scratch\nCOPY reachable /reachable\nENTRYPOINT ["/reachable"]\n' > "$work/Dockerfile"
 docker build -q -t reachable:e2e "$work" >/dev/null
 
 fail=0
+# A daemon configured with seccomp=unconfined (Docker Desktop can be) runs
+# every container without a filter: no_seccomp is then a true finding.
+noseccomp=host.sandbox.no_seccomp
+case $(docker info --format '{{.SecurityOptions}}') in
+*seccomp,profile=unconfined*)
+	noseccomp=
+	echo "note: daemon default seccomp profile is unconfined"
+	;;
+esac
 # scenario NAME "EXPECTED IDS" "FORBIDDEN IDS" -- docker run args...
 scenario() {
 	name=$1 want=$2 forbid=$3
@@ -32,9 +44,9 @@ scenario() {
 	if [ $bad = 1 ]; then fail=1; echo "     $name got: $ids"; else echo "ok   $name: $ids"; fi
 }
 
-scenario hardened "" "host.privileges.root host.privileges.privileged host.sandbox.no_seccomp host.mounts.host_pid" -- \
+scenario hardened "" "host.privileges.root host.privileges.privileged $noseccomp host.mounts.host_pid" -- \
 	--user 65532 --read-only --cap-drop ALL --security-opt no-new-privileges
-scenario default "host.privileges.root" "host.privileges.privileged host.sandbox.no_seccomp host.mounts.host_network" --
+scenario default "host.privileges.root" "host.privileges.privileged $noseccomp host.mounts.host_network" --
 scenario privileged "host.privileges.privileged host.mounts.proc_sys_rw host.mounts.sys_rw host.sandbox.no_seccomp" "" -- --privileged
 scenario privileged-nonroot "host.privileges.privileged host.sandbox.privilege_escalation" "host.privileges.root" -- --privileged --user 1000
 scenario docker-sock "host.runtime_socket.var_run_docker_sock" "host.mounts.hostpath_run host.mounts.hostpath_var_run" -- \

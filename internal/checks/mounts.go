@@ -334,6 +334,15 @@ func hostPathFindings(env *check.Env, mounts []MountInfo) []check.Finding {
 			hits = append(hits, hit{m, sp, slug(sp.path), sp.path})
 			continue
 		}
+		if m.FSType == "overlay" && m.Root == "/" && m.MountPoint != "/" &&
+			!benignMountPoints[m.MountPoint] && looksLikeOSRoot(env, m.MountPoint) {
+			// The node's root is itself an overlay: kind, k3d and minikube
+			// nodes run in containers, Docker Desktop's engine runs in one
+			// in its VM. Our own root is the overlay at "/".
+			hits = append(hits, hit{m, sensitiveHostPath{"/", check.Critical,
+				"The node's entire filesystem is mounted: kubelet credentials, other pods' secrets, SSH keys, everything."}, "root", "/"})
+			continue
+		}
 		if benignMountPoints[m.MountPoint] || !diskFSTypes[m.FSType] {
 			continue
 		}

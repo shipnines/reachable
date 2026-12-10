@@ -669,3 +669,71 @@ func TestHostMountsPartitionRelativeRoots(t *testing.T) {
 		})
 	}
 }
+
+// Nodes whose root is itself an overlay (kind, k3d and minikube nodes run
+// in containers; Docker Desktop's engine runs in one inside its VM) show a
+// host-root hostPath as an overlay with root "/". Taken from docker run
+// -v /:/host on Docker Desktop 4.x.
+const mountinfoOverlayHostRoot = `822 800 0:50 / / rw,relatime - overlay overlay rw,lowerdir=/l,upperdir=/u,workdir=/w
+823 822 0:51 / /proc rw,nosuid,nodev,noexec,relatime - proc proc rw
+824 823 0:51 /sys /proc/sys ro,relatime - proc proc rw
+825 822 0:52 / /sys ro,nosuid,nodev,noexec,relatime - sysfs sysfs ro
+860 822 0:60 / /host rw,relatime master:45 - overlay overlay rw,lowerdir=/containers/services/02-docker/lower,upperdir=/containers/services/02-docker/tmp/upper,workdir=/containers/services/02-docker/tmp/work
+861 860 0:5 / /host/dev rw,relatime master:7 - devtmpfs dev rw,size=10240k,nr_inodes=248418,mode=755
+868 860 254:1 /cni/conf /host/etc/cni/net.d rw,relatime master:30 - ext4 /dev/vda1 rw,discard
+875 860 0:64 / /host/proc rw,nosuid,nodev,noexec,relatime - proc proc rw
+880 860 0:65 / /host/sys rw,nosuid,nodev,noexec,relatime - sysfs sysfs rw
+881 860 254:1 /docker /host/var/lib/docker rw,relatime master:30 - ext4 /dev/vda1 rw,discard
+`
+
+func TestHostMountsOverlayHostRoot(t *testing.T) {
+	env := mountsEnv(t, mountinfoOverlayHostRoot)
+	for _, d := range []string{"/host/etc", "/host/usr"} {
+		if err := os.MkdirAll(env.Path(d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fs, err := HostMounts{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, f := range fs {
+		if strings.HasPrefix(f.ID, "host.mounts.hostpath_") {
+			ids = append(ids, f.ID)
+		}
+	}
+	if len(ids) != 1 || ids[0] != "host.mounts.hostpath_root" {
+		t.Fatalf("expected one host-root finding, got %v", findingIDs(fs))
+	}
+	for _, f := range fs {
+		if f.ID == "host.mounts.hostpath_root" {
+			for _, p := range []string{"/proc", "/sys", "/dev"} {
+				if !strings.Contains(f.Evidence, p) {
+					t.Errorf("evidence %q does not mention included %s", f.Evidence, p)
+				}
+			}
+		}
+	}
+}
+
+// An overlay mounted from its root somewhere that is not an OS root (no
+// etc and usr directories) is not the host.
+func TestHostMountsOverlayDataIsNotHostRoot(t *testing.T) {
+	env := mountsEnv(t, `822 800 0:50 / / rw,relatime - overlay overlay rw
+823 822 0:51 / /proc rw - proc proc rw
+824 823 0:51 /sys /proc/sys ro - proc proc rw
+825 822 0:52 / /sys ro - sysfs sysfs ro
+860 822 0:60 / /data rw,relatime - overlay overlay rw,lowerdir=/a,upperdir=/b,workdir=/c
+`)
+	if err := os.MkdirAll(env.Path("/data/etc"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fs, err := HostMounts{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 0 {
+		t.Fatalf("overlay data mount reported: %v", findingIDs(fs))
+	}
+}
