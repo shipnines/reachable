@@ -1555,3 +1555,9 @@ Newest entries at the bottom. One entry per iteration.
 - 2026-12-10T07:44Z loop A: done (gap: Docker API over TLS without client-certificate verification).
 - 2026-12-10T07:44Z loop B: in progress — gap: Apache Livy REST without authentication (8998; interactive Spark sessions = code execution on the cluster)
 - 2026-12-10T07:44Z loop A: in progress — gap: phpMyAdmin logged in without a login (config auth / AllowNoPassword; every database the configured MySQL user reaches)
+
+## 2026-12-10 — loop A (gap: phpMyAdmin without a login)
+
+- Gap (false negative): phpMyAdmin was not probed. With config authentication (the official image switches to it when PMA_USER/PMA_PASSWORD are set, a common compose/Helm shortcut) or AllowNoPassword, the start page opens logged in: every database the configured account reaches can be browsed, exported, changed and dropped, and SQL runs as that account. New probe `phpmyadmin` (80, 8080) → high `network.unauth_services.phpmyadmin`: one GET of the start page; it must name phpMyAdmin, carry the navigation panel (`id="pma_navigation"`, rendered only after login) and no login form fields. Cookie/HTTP auth, config auth with a wrong password, Adminer and lookalikes are not reported; server, user and database names are not recorded. Joins "Dump an unauthenticated data store" (with egress).
+- Test: `TestProbePhpMyAdmin` (server and database names must not leak; one request), `TestProbePhpMyAdminLookalikes` (8 replies); fuzz list and seed (fuzzed 6 s); export/import/SQL paths added to the request guard; attack-path test. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T07:46Z loop A: done (gap: phpMyAdmin without a login).

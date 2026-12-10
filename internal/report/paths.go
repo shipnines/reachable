@@ -154,6 +154,7 @@ var (
 		"network.unauth_services.kafka_rest",
 		"network.unauth_services.pulsar_admin",
 		"network.unauth_services.pgadmin",
+		"network.unauth_services.phpmyadmin",
 		"network.unauth_services.rabbitmq",
 		"network.unauth_services.s3_anonymous",
 		"network.unauth_services.clickhouse",

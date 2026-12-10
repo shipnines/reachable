@@ -46,6 +46,7 @@ var probes = []probe{
 	{"prometheus", []int{9090}, probePrometheus},
 	{"postgres", []int{5432}, probePostgres},
 	{"pgadmin", []int{5050, 80}, probePgAdmin},
+	{"phpmyadmin", []int{80, 8080}, probePhpMyAdmin},
 	{"mongodb", []int{27017}, probeMongo},
 	{"mysql", []int{3306}, probeMySQL},
 	{"mongo-express", []int{8081}, probeMongoExpress},
