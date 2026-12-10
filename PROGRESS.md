@@ -989,3 +989,4 @@ Newest entries at the bottom. One entry per iteration.
 - 2026-12-10T04:31Z loop A: in progress — review: Jaeger and Zipkin probes
 - 2026-12-10T04:32Z loop A: review (Jaeger, Zipkin) — one GET each, strict reply shapes (Jaeger: `total` equals the service count and `errors: null`; Zipkin: nested `zipkin.status`), names and storage details not recorded, no traces fetched; no changes. Noted: a Jaeger service list over the 64 KiB read limit (~2 000 services) fails to decode and is not reported; Zipkin with storage DOWN answers 503 and is not reported (still open). Catalog text: two missing commas fixed (after ComfyUI and Spring Boot Actuator), docs/checks.md regenerated.
 - 2026-12-10T04:32Z loop A: done (Jaeger/Zipkin review).
+- 2026-12-10T04:33Z loop A: in progress — gap: Qdrant vector database without an API key
