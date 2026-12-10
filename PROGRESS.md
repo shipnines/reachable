@@ -864,3 +864,4 @@ Newest entries at the bottom. One entry per iteration.
 - Bug (expect-deny): the same destination given twice (`db:5432,db:5432` or `db:05432`) was dialled twice and reported as two `network.expect_deny.connected` findings with the same ID and subject. `ParseExpectDeny`/`ParseTarget` now accept digit-only ports and normalise them (`+5432` rejected, `05432` → `5432`), and `ExpectDeny.Run` de-duplicates. `TestExpectDenyDuplicateTargets`, parser cases (fail before).
 - Reviewed without changes: serve loop (no overlap, cancelled scan not published, `--max-duration` capped by `--interval`, 1 m minimum), metric names/escaping, `/report.json` 503 before first scan; `ParseScanCIDRs` (containment de-dup, total cap), `scanHosts` edge skipping, scan budget.
 - 2026-12-10T03:48Z loop B: done (serve / expect-deny review).
+- 2026-12-10T03:48Z loop B: in progress — review: notify webhook, --fix snippets, cloud.workload_identity
