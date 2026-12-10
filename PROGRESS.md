@@ -1281,3 +1281,4 @@ Newest entries at the bottom. One entry per iteration.
 - 2026-12-10T06:30Z loop C: done (gap: shared process namespace).
 - 2026-12-10T06:32Z loop C: in progress — review: IMDS IPv6 fallback asked on Azure/OCI hosts where 169.254.169.254 answers (should only follow an IPv4 connection failure)
 - 2026-12-10T06:32Z loop C: done (review: IMDS IPv6 fallback) — the IPv6 endpoint was also asked when 169.254.169.254 answered as another cloud (Azure, OCI) or a proxy page, costing up to 3 × 2 × Timeout before Azure/OCI were probed on hosts with an IPv6 default route. It is now asked only after an IPv4 connection failure (`awsHostDown`). `TestCloudMetadataAWSIPv6Bypass` covers a non-AWS IPv4 answer (race-safe flag). CHANGELOG/catalog wording; docs/checks.md regenerated.
+- 2026-12-10T06:33Z loop C: in progress — gap: k8s.rbac update/patch on secrets without read (overwrite credentials, TLS keys and GitOps repository secrets others consume)
