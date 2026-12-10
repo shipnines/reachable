@@ -1220,3 +1220,4 @@ Newest entries at the bottom. One entry per iteration.
 - Gap (false negative): `create` on `persistentvolumes` — an escalation path in the Kubernetes RBAC good-practices guide: Pod Security admission does not inspect PVs, so a hostPath/local PV claimed by a pod mounts the node filesystem where hostPath pods are forbidden. New `k8s.rbac.persistentvolumes_create` (high).
 - Test: `TestRBACProxyAndPersistentVolumes` (8 shapes incl. `pods/*`, named Service proxy, PVC create not matched); services/proxy entry mutation-checked. Both standalone in `TestRBACFindingsInAttackPaths`. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T06:13Z loop C: done (gap: k8s.rbac proxy subresources, PersistentVolume create).
+- 2026-12-10T06:14Z loop C: in progress — gap: host.runtime_socket misses Docker's embedded containerd, dockershim, NRI, balena-engine and LXD sockets
