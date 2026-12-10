@@ -37,7 +37,10 @@ HIGH  network.unauth_services.redis                       Redis answers without 
 
 The same scan from the shipped, Pod Security "restricted" `deploy/job.yaml` in the same namespace drops to `9 findings: 1 high, 5 medium, 1 low, 2 info` — no root, no capabilities, no Secrets access; the open Redis and internet egress remain.
 
-> Status: early development (v0.2.0). Interfaces and check IDs may change.
+> Status: early (v0.2.1). Tested in a demo lab of real services, kind and one
+> production k3s cluster; not yet on EKS, GKE or AKS. Finding IDs stay stable;
+> flags and output may still change. Expect false positives and misses: please
+> [report them](https://github.com/shipnines/reachable/issues/new?template=false-result.yml).
 
 ## Why
 
