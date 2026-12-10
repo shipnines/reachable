@@ -148,7 +148,7 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "curl -fs http://127.0.0.1:9200/_cluster/health"]
       interval: 5s
-      retries: 40
+      retries: 120 # slow to start on 2-CPU CI runners
 
   traefik: # API and dashboard in insecure mode
     image: traefik:v3.2
@@ -250,7 +250,7 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:9200/ | grep -q 401"]
       interval: 5s
-      retries: 40
+      retries: 120 # slow to start on 2-CPU CI runners
 
   rabbitmq: # management UI; guest may only log in from localhost (the default)
     image: rabbitmq:3.13-management-alpine
