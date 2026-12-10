@@ -134,6 +134,9 @@ var (
 		"network.unauth_services.torchserve>=critical",
 		"network.unauth_services.portainer_uninitialized",
 		"network.unauth_services.ttyd",
+		// Processors / workflow nodes that run shell commands.
+		"network.unauth_services.nifi",
+		"network.unauth_services.n8n_uninitialized",
 	}
 	openDataStores = []string{
 		"network.unauth_services.redis",
@@ -143,6 +146,8 @@ var (
 		"network.unauth_services.memcached",
 		"network.unauth_services.kafka",
 		"network.unauth_services.kafka_ui",
+		"network.unauth_services.kafka_rest",
+		"network.unauth_services.pulsar_admin",
 		"network.unauth_services.rabbitmq",
 		"network.unauth_services.s3_anonymous",
 		"network.unauth_services.clickhouse",
@@ -226,7 +231,7 @@ var pathRules = []pathRule{
 		id: "exec_into_other_pods", severity: check.Critical,
 		title: "Run commands in other pods",
 		steps: []ruleStep{
-			{"This pod can execute code in other pods (pods/exec, pods/attach, a patched pod image, ephemeral containers, nodes/proxy, or an anonymous kubelet, Jupyter, Ray, Argo Workflows, YARN, Spark, Nomad, Selenium Grid, Flink, Kubeflow Pipelines, Weave Scope, Zeppelin, Prefect, Langflow, TorchServe, Portainer or ttyd)", codeExecElsewhere},
+			{"This pod can execute code in other pods (pods/exec, pods/attach, a patched pod image, ephemeral containers, nodes/proxy, or an anonymous kubelet, Jupyter, Ray, Argo Workflows, YARN, Spark, Nomad, Selenium Grid, Flink, Kubeflow Pipelines, Weave Scope, Zeppelin, Prefect, Langflow, TorchServe, Portainer, ttyd, NiFi or an n8n without owner)", codeExecElsewhere},
 			{"Each of those pods' tokens, secrets and network access become the attacker's", nil},
 		},
 	},

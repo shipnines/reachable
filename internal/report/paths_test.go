@@ -325,3 +325,21 @@ func findingIDsOf(fs []check.Finding) []string {
 	}
 	return out
 }
+
+// Probes added on 2026-12-10 that run code elsewhere or read whole brokers
+// join the existing paths.
+func TestAttackPathNewServiceFindings(t *testing.T) {
+	for _, id := range []string{"network.unauth_services.nifi", "network.unauth_services.n8n_uninitialized"} {
+		if got := pathIDs(AttackPaths(fs(id))); strings.Join(got, ",") != "exec_into_other_pods" {
+			t.Errorf("%s: got %v, want exec_into_other_pods", id, got)
+		}
+	}
+	for _, id := range []string{"network.unauth_services.kafka_rest", "network.unauth_services.pulsar_admin"} {
+		if got := pathIDs(AttackPaths(fs(id, "network.egress.http"))); strings.Join(got, ",") != "data_store_exfiltration" {
+			t.Errorf("%s + egress: got %v, want data_store_exfiltration", id, got)
+		}
+		if got := AttackPaths(fs(id)); len(got) != 0 {
+			t.Errorf("%s without egress: %v", id, pathIDs(got))
+		}
+	}
+}

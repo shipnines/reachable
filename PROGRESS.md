@@ -1405,3 +1405,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeCruiseControl` (idle and moving executor; task ID must not leak), `TestProbeCruiseControlLookalikes` (11 bodies; 401/403/404); fuzz list and seed (fuzzed 8 s); request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T07:06Z loop B: done (gap: Kafka Cruise Control).
 - 2026-12-10T07:06Z loop B: in progress — review: attack paths miss today's new code-execution and data findings (NiFi, n8n owner setup, Pulsar admin, Kafka REST Proxy)
+
+## 2026-12-10 — loop B (review: attack paths for today's new findings)
+
+- Gap: today's new code-execution and broker findings formed no attack path. `nifi` and `n8n_uninitialized` (both run shell commands by design) now join `exec_into_other_pods` (step text updated); `kafka_rest` (reads every topic with the proxy's principal) and `pulsar_admin` (reads/resets any subscription) join `data_store_exfiltration` with egress. Flower (registered tasks only), Spark UI, Cruise Control and Sentinel stay standalone: none gives code execution or bulk data by itself.
+- Test: `TestAttackPathNewServiceFindings` (each ID alone / with egress). CHANGELOG updated.
+- 2026-12-10T07:06Z loop B: done (review: attack paths for today's new findings).
