@@ -1213,3 +1213,10 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestRBACNetworkPolicies` (10 shapes incl. named delete, named create, wrong group); group entries mutation-checked. Both standalone in `TestRBACFindingsInAttackPaths`. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T06:12Z loop C: done (gap: k8s.rbac NetworkPolicy writes).
 - 2026-12-10T06:12Z loop C: in progress — gap: k8s.rbac pods/proxy and services/proxy (API server proxy past NetworkPolicy), persistentvolumes create (hostPath past Pod Security)
+
+## 2026-12-10 — loop C (gap: k8s.rbac proxy subresources, PersistentVolume create)
+
+- Gap (false negative): `pods/proxy` and `services/proxy` were not reported although they give the same reach as `pods/portforward` (HTTP from the API server to any pod/Service in scope, usually past NetworkPolicy). New `k8s.rbac.pods_proxy` (high; medium when limited by resourceNames; any verb, since HTTP methods map to get/create/update/patch/delete).
+- Gap (false negative): `create` on `persistentvolumes` — an escalation path in the Kubernetes RBAC good-practices guide: Pod Security admission does not inspect PVs, so a hostPath/local PV claimed by a pod mounts the node filesystem where hostPath pods are forbidden. New `k8s.rbac.persistentvolumes_create` (high).
+- Test: `TestRBACProxyAndPersistentVolumes` (8 shapes incl. `pods/*`, named Service proxy, PVC create not matched); services/proxy entry mutation-checked. Both standalone in `TestRBACFindingsInAttackPaths`. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T06:13Z loop C: done (gap: k8s.rbac proxy subresources, PersistentVolume create).

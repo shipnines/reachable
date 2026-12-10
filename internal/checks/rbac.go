@@ -251,6 +251,27 @@ var dangerousRBAC = []rbacRule{
 		verbs:       []string{"create", "get"}, group: "", resources: []string{"pods/portforward"},
 	},
 	{
+		// The API server proxies HTTP to pods and Services from its own
+		// network position; any HTTP method maps to one of these verbs.
+		id: "pods_proxy", sev: check.High,
+		title:       "ServiceAccount can proxy HTTP to pods and Services through the API server",
+		impact:      "pods/proxy and services/proxy send HTTP requests from the API server to any pod or Service in scope, usually past NetworkPolicy: admin endpoints, metrics and internal APIs of other workloads become reachable from this pod.",
+		remediation: "Remove pods/proxy and services/proxy from this ServiceAccount's roles; grant them to people, not workloads.",
+		verbs:       []string{"get", "create", "update", "patch", "delete"},
+		groupResources: []groupResource{
+			{"", "pods/proxy"}, {"", "services/proxy"},
+		},
+	},
+	{
+		// Pod Security admission inspects pod specs, not the volumes a
+		// PersistentVolumeClaim binds to.
+		id: "persistentvolumes_create", sev: check.High,
+		title:       "ServiceAccount can create PersistentVolumes",
+		impact:      "A PersistentVolume can be a hostPath or local volume on any node; Pod Security admission does not inspect PersistentVolumes, so a pod that claims it mounts the node's filesystem (kubelet credentials, other pods' tokens) even where privileged pods and hostPath are forbidden.",
+		remediation: "Remove create on persistentvolumes; only storage provisioners and cluster operators should create PVs.",
+		verbs:       []string{"create"}, group: "", resources: []string{"persistentvolumes"},
+	},
+	{
 		id: "nodes_proxy", sev: check.Critical,
 		title:       "ServiceAccount can use nodes/proxy",
 		impact:      "nodes/proxy reaches the kubelet API of every node, which can run commands in any pod on it.",

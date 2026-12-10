@@ -794,3 +794,41 @@ func TestRBACNetworkPolicies(t *testing.T) {
 		})
 	}
 }
+
+func TestRBACProxyAndPersistentVolumes(t *testing.T) {
+	cases := []struct {
+		name string
+		rule string
+		id   string
+		sev  check.Severity
+	}{
+		{"pods/proxy get", `{"verbs":["get"],"apiGroups":[""],"resources":["pods/proxy"]}`, "pods_proxy", check.High},
+		{"services/proxy create", `{"verbs":["create"],"apiGroups":[""],"resources":["services/proxy"]}`, "pods_proxy", check.High},
+		{"named service proxy", `{"verbs":["get"],"apiGroups":[""],"resources":["services/proxy"],"resourceNames":["grafana"]}`, "pods_proxy", check.Medium},
+		{"pods/* get", `{"verbs":["get"],"apiGroups":[""],"resources":["pods/*"]}`, "pods_proxy", check.High},
+		{"pods get is not proxy", `{"verbs":["get"],"apiGroups":[""],"resources":["pods"]}`, "", 0},
+		{"pv create", `{"verbs":["create"],"apiGroups":[""],"resources":["persistentvolumes"]}`, "persistentvolumes_create", check.High},
+		{"pv read", `{"verbs":["get","list"],"apiGroups":[""],"resources":["persistentvolumes"]}`, "", 0},
+		{"pvc create", `{"verbs":["create"],"apiGroups":[""],"resources":["persistentvolumeclaims"]}`, "", 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := analyzeRules(&RulesReview{Namespace: "app", ResourceRules: mustRules(t, tc.rule)})
+			var got []check.Finding
+			for _, f := range fs {
+				if f.ID == "k8s.rbac.pods_proxy" || f.ID == "k8s.rbac.persistentvolumes_create" {
+					got = append(got, f)
+				}
+			}
+			if tc.id == "" {
+				if len(got) != 0 {
+					t.Fatalf("unexpected %v", findingIDs(got))
+				}
+				return
+			}
+			if len(got) != 1 || got[0].ID != "k8s.rbac."+tc.id || got[0].Severity != tc.sev {
+				t.Fatalf("got %+v, want %s (%v)", got, tc.id, tc.sev)
+			}
+		})
+	}
+}

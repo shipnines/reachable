@@ -88,6 +88,8 @@ func TestRBACFindingsInAttackPaths(t *testing.T) {
 		"k8s.rbac.namespaces_modify":              "high: lifts Pod Security admission and NetworkPolicy isolation; turning that into a node takeover needs pod create, which pod_create_node_takeover chains",
 		"k8s.rbac.networkpolicies_modify":         "medium: removes segmentation; what then becomes reachable is reported by the network checks",
 		"k8s.rbac.cluster_networkpolicies_modify": "high: removes segmentation cluster-wide; what then becomes reachable is reported by the network checks",
+		"k8s.rbac.pods_proxy":                     "high: network reach past NetworkPolicy, like pods_portforward",
+		"k8s.rbac.persistentvolumes_create":       "high: bypasses Pod Security for hostPath, but a pod still has to claim the volume (pods_create chains that)",
 		"k8s.rbac.endpoints_hijack":               "high: intercepts part of a Service's traffic; whether it carries credentials depends on the clients",
 	}
 	inPath := func(id string) bool {
