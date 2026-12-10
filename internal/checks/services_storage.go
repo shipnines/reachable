@@ -222,3 +222,36 @@ func oneLineASCII(s string) string {
 		return r
 	}, s)
 }
+
+// probeDruid asks an Apache Druid process for its status (version, loaded
+// extensions, JVM memory). Druid only authenticates requests when the
+// basic-security (or Kerberos) extension is configured; then /status needs
+// credentials too. /status/properties, which returns the runtime
+// configuration including metadata-store and deep-storage credentials, is
+// never requested.
+func probeDruid(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/status", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	var st struct {
+		Version string            `json:"version"`
+		Modules []json.RawMessage `json:"modules"`
+		Memory  *struct {
+			MaxMemory *int64 `json:"maxMemory"`
+		} `json:"memory"`
+	}
+	if json.Unmarshal([]byte(body), &st) != nil || st.Version == "" || st.Modules == nil || st.Memory == nil || st.Memory.MaxMemory == nil {
+		return nil, nil
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.druid",
+		Severity: check.High,
+		Title:    "Apache Druid answers without authentication",
+		Impact: "Without an authenticator Druid accepts every request: anyone who reaches it can query every datasource with SQL, " +
+			"drop data, and submit ingestion tasks that read files and object storage with the cluster's credentials " +
+			"(older versions also run JavaScript from requests, CVE-2021-25646).",
+		Evidence:    url + " -> 200 without credentials (Druid " + truncate(st.Version, 20) + "; /status/properties not requested)",
+		Remediation: "Load druid-basic-security and configure an authenticator and authorizer (druid.auth.authenticatorChain), keep druid.javascript.enabled=false, and restrict the router/broker/coordinator ports with NetworkPolicy.",
+	}, nil
+}

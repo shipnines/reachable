@@ -31,6 +31,8 @@ func TestProbeStorageHTTP(t *testing.T) {
 		{"clickhouse", probeClickHouse, "/", "1\n", "network.unauth_services.clickhouse", "", "SELECT 1"},
 		{"influxdb", probeInfluxDB, "/query", `{"results":[{"statement_id":0,"series":[{"name":"databases","columns":["name"],"values":[["_internal"],["secret-db"]]}]}]}`,
 			"network.unauth_services.influxdb", "secret-db", "(2 database(s))"},
+		{"druid", probeDruid, "/status", `{"version":"28.0.1","modules":[{"name":"org.apache.druid.secret.Module","artifact":"secret-ext","version":"28.0.1"}],"memory":{"maxMemory":4294967296,"totalMemory":1073741824,"freeMemory":1,"usedMemory":2,"directMemory":3}}`,
+			"network.unauth_services.druid", "secret-ext", "(Druid 28.0.1;"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -184,5 +186,28 @@ func TestProbeS3AnonymousOwner(t *testing.T) {
 	f, _ := probeS3Anonymous(context.Background(), testEnv(t), addr)
 	if f == nil || !strings.Contains(f.Evidence, "at least ") {
 		t.Errorf("cut listing: %+v", f)
+	}
+}
+
+// Other /status replies on Druid's ports (Selenium, Flink's neighbours,
+// Spring-style health) are not Druid.
+func TestProbeDruidLookAlikes(t *testing.T) {
+	for _, body := range []string{`{"version":"1.0"}`, `{"version":"1.0","modules":[]}`, `{"version":"1.0","modules":[],"memory":{}}`,
+		`{"modules":[],"memory":{"maxMemory":1}}`, `{"value":{"ready":true,"message":"Selenium Grid ready."}}`} {
+		addr, _ := httpFixture(t, "/status", http.StatusOK, body)
+		if f, _ := probeDruid(context.Background(), testEnv(t), addr); f != nil {
+			t.Errorf("%s reported: %+v", body, f)
+		}
+	}
+	want := map[int]bool{8888: true, 8082: true, 8081: true}
+	for _, p := range probes {
+		if p.name == "druid" {
+			for _, port := range p.ports {
+				delete(want, port)
+			}
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("druid missing ports %v", want)
 	}
 }

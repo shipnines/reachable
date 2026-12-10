@@ -790,3 +790,9 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: open NameNode case, three look-alikes (FILE, RemoteException, no permission), `TestProbeWebHDFSNoUserName` (query is exactly `op=GETFILESTATUS`), registration, fuzz target + seed. Catalog, docs, README, CHANGELOG updated.
 - 2026-12-10T03:30Z loop A: done (WebHDFS).
 - 2026-12-10T03:30Z loop A: in progress — gap: Apache Druid without authentication
+
+## 2026-12-10 — loop A (gap: Apache Druid)
+
+- Gap: Druid authenticates nothing unless an authenticator extension (druid-basic-security, Kerberos) is configured; an open router/broker/coordinator gives SQL over every datasource, data deletion, and ingestion tasks that read files and object storage with the cluster's credentials (JavaScript RCE on old versions, CVE-2021-25646). New probe `druid` (8888, 8082, 8081): one `GET /status`; high when it returns Druid's version + modules + memory shape; extension names not recorded; `/status/properties` (runtime config with credentials) never requested. Counts as an open data store in attack paths.
+- Tests: storage table case (extension name must not leak), `TestProbeDruidLookAlikes` (partial shapes, Selenium `/status`, ports), fuzz target + seed. Catalog, docs, README, CHANGELOG updated.
+- 2026-12-10T03:31Z loop A: done (Druid).

@@ -132,6 +132,7 @@ var (
 		"network.unauth_services.couchdb",
 		"network.unauth_services.solr",
 		"network.unauth_services.webhdfs",
+		"network.unauth_services.druid",
 	}
 	// Services whose job is to hold other systems' credentials (Vault),
 	// that store them for their tasks (Airflow connections and variables),
