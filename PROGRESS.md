@@ -564,3 +564,4 @@ Newest entries at the bottom. One entry per iteration.
 - Fix (overstated severity): on GKE with Workload Identity and no linked IAM service account, the GKE metadata server lists only the pod's federated identity (`<project>.svc.id.goog`); that was reported High as "OAuth tokens for the node's service account(s)". It is now Medium with an impact that says node credentials are not exposed here and points to `cloud.workload_identity`. With an email listed it stays High; the impact now says it is the node's account unless Workload Identity gives the pod its own.
 - `TestCloudMetadataGCP` extended (federated-only, junk lines and duplicates, exact evidence; fail before the fix).
 - 2026-12-10T01:54Z loop B: review pass finished (cloud.metadata GCP).
+- 2026-12-10T02:03Z loop C: in progress — review: storage probes (S3, ClickHouse, InfluxDB, Cassandra) and proxy/admin probes (Envoy, istiod, Traefik, HAProxy, Actuator, Linkerd)
