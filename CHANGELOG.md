@@ -9,6 +9,7 @@ public interface.
 
 ### Fixed
 
+- `host.privileges` reads `/proc/self/uid_map`: in a user namespace (Kubernetes `hostUsers: false`, rootless Docker/Podman) UID 0 is an unprivileged host UID and capabilities cover only namespaced resources, so `root` is low and capability/privileged findings are capped at medium, with the host UID in the evidence. Same finding IDs. A user-namespaced "privileged" container no longer forms the node-escape attack path.
 - `reachable job --from` copies `hostUsers` and `hostAliases`: a workload in a user namespace (`hostUsers: false`) was mirrored as a host-user pod, so host checks over-reported, and names pinned in `hostAliases` resolved differently in the mirror.
 - Helm chart: container args are rendered as quoted strings; numeric `extraArgs` such as `[--concurrency, 4]` produced an integer that Kubernetes rejects in `args`.
 - Helm chart, `mode=fleet`: the JSON-output check now follows the last `--format` (`--format json` or `--format=json`); `--format=json` was refused, and a later `--format md` in `extraArgs` was accepted although the reports could then not be merged.

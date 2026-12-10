@@ -150,7 +150,7 @@ reachable merge reachable-*.json > cluster-report.md   # or --format json
 
 | ID | What it looks for |
 |---|---|
-| `host.privileges` | root UID, dangerous capabilities, privileged mode, writable root filesystem |
+| `host.privileges` | root UID, dangerous capabilities, privileged mode, writable root filesystem; lower severity inside a user namespace (`hostUsers: false`) |
 | `host.runtime_socket` | docker / containerd / CRI-O / podman / cri-dockerd sockets (incl. k3s, k0s, MicroK8s paths), also at non-standard mount points |
 | `host.mounts` | sensitive hostPath mounts (host `/`, `/var/lib/kubelet`, `/etc/kubernetes`, k3s/RKE2 `/etc/rancher` and `/var/lib/rancher`, `/var/lib/etcd`, `/var/log`, …), writable `/proc/sys` and `/sys`, block devices, hostPID, hostNetwork |
 | `host.sandbox` | missing seccomp, unconfined AppArmor / SELinux, privilege escalation not blocked |

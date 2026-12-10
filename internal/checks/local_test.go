@@ -295,3 +295,50 @@ func TestRuntimeSocketOtherDistributions(t *testing.T) {
 		})
 	}
 }
+
+// hostUsers: false (or a rootless runtime): UID 0 and the capabilities are
+// only namespaced. Findings keep their IDs, are capped at medium and say so.
+func TestPrivilegesUserNamespace(t *testing.T) {
+	for _, tc := range []struct {
+		name, uidMap string
+		userNS       bool
+	}{
+		{"initial namespace", "         0          0 4294967295\n", false},
+		{"kubernetes hostUsers false", "         0 1879441408      65536\n", true},
+		{"rootless podman", "         0       1000          1\n         1     100000      65536\n", true},
+		{"root not mapped first", "      1000       1000          1\n         0     200000       1000\n", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := testEnv(t)
+			env.Context.InContainer = true
+			writeFile(t, env, "/proc/self/status", "Uid:\t0\t0\t0\t0\nCapEff:\t000001ffffffffff\nCapBnd:\t000001ffffffffff\n")
+			writeFile(t, env, "/proc/self/uid_map", tc.uidMap)
+			fs, err := Privileges{}.Run(context.Background(), env)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !hasFinding(fs, "host.privileges.root") || !hasFinding(fs, "host.privileges.privileged") {
+				t.Fatalf("finding IDs must stay: %v", findingIDs(fs))
+			}
+			for _, f := range fs {
+				capped := f.Severity <= check.Medium && strings.Contains(f.Evidence, "user namespace")
+				if capped != tc.userNS {
+					t.Errorf("%s: severity %v, evidence %q; user namespace %v", f.ID, f.Severity, f.Evidence, tc.userNS)
+				}
+				if f.ID == "host.privileges.root" && tc.userNS && f.Severity != check.Low {
+					t.Errorf("root in a user namespace: severity %v, want low", f.Severity)
+				}
+			}
+		})
+	}
+	// No uid_map (not Linux, or /proc not mounted): unchanged.
+	env := testEnv(t)
+	env.Context.InContainer = true
+	writeFile(t, env, "/proc/self/status", "Uid:\t0\t0\t0\t0\nCapEff:\t000001ffffffffff\n")
+	fs, _ := Privileges{}.Run(context.Background(), env)
+	for _, f := range fs {
+		if f.ID == "host.privileges.privileged" && f.Severity != check.Critical {
+			t.Errorf("without uid_map: %v", f.Severity)
+		}
+	}
+}

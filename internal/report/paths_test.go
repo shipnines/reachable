@@ -266,3 +266,16 @@ func TestAttackPathDistributionStateMounts(t *testing.T) {
 		}
 	}
 }
+
+// A "privileged" container inside a user namespace (capped at medium by
+// host.privileges) has no host devices: it is not an escape to the node.
+func TestAttackPathPrivilegedInUserNamespace(t *testing.T) {
+	userNS := check.Finding{ID: "host.privileges.privileged", Severity: check.Medium}
+	host := check.Finding{ID: "host.privileges.privileged", Severity: check.Critical}
+	if got := AttackPaths([]check.Finding{userNS}); len(got) != 0 {
+		t.Fatalf("user-namespaced privileged container made a path: %v", pathIDs(got))
+	}
+	if got := AttackPaths([]check.Finding{host}); len(got) == 0 {
+		t.Fatal("privileged container made no path")
+	}
+}

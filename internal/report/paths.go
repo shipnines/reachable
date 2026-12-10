@@ -43,7 +43,8 @@ type ruleStep struct {
 
 var (
 	escapeToNode = []string{
-		"host.privileges.privileged",
+		// Medium when only in a user namespace (hostUsers: false): no host devices.
+		"host.privileges.privileged>=high",
 		"host.runtime_socket.",
 		"host.mounts.hostpath_root",
 		"host.cgroup_escape.release_agent",

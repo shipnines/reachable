@@ -193,18 +193,29 @@ func (Privileges) Run(_ context.Context, env *check.Env) ([]check.Finding, error
 		return nil, check.Skip("cannot read /proc/self/status: %v", err)
 	}
 	var out []check.Finding
+	// In a user namespace (Kubernetes hostUsers: false, rootless runtimes)
+	// UID 0 maps to an unprivileged host UID and capabilities only cover
+	// resources the namespace owns.
+	hostRoot, userNS := userNamespaceRoot(env)
 
 	if uid, ok := status["Uid"]; ok {
 		f := strings.Fields(uid)
 		if len(f) >= 2 && f[1] == "0" {
-			out = append(out, check.Finding{
+			root := check.Finding{
 				ID:          "host.privileges.root",
 				Severity:    check.Medium,
 				Title:       "Process runs as root (UID 0)",
 				Impact:      "Container escapes and writable host mounts become much easier to abuse as root.",
 				Evidence:    "effective UID 0",
 				Remediation: "Set runAsNonRoot: true and a non-zero runAsUser.",
-			})
+			}
+			if userNS {
+				root.Severity = check.Low
+				root.Impact = "Root only inside a user namespace: on the node this process is unprivileged, but it still " +
+					"owns everything in the container, and a kernel escape starts from the namespace's capabilities."
+				root.Evidence = fmt.Sprintf("effective UID 0, host UID %d (user namespace, /proc/self/uid_map)", hostRoot)
+			}
+			out = append(out, root)
 		}
 	}
 
@@ -217,6 +228,9 @@ func (Privileges) Run(_ context.Context, env *check.Env) ([]check.Finding, error
 			capBnd, berr := strconv.ParseUint(strings.TrimSpace(status["CapBnd"]), 16, 64)
 			if berr == nil && !hasID(fs, "host.privileges.privileged") {
 				fs = boundingFindings(fs, capEff, capBnd, strings.TrimSpace(status["NoNewPrivs"]) == "1")
+			}
+			if userNS {
+				fs = inUserNamespace(fs, hostRoot)
 			}
 			out = append(out, fs...)
 		}
@@ -233,6 +247,46 @@ func (Privileges) Run(_ context.Context, env *check.Env) ([]check.Finding, error
 		})
 	}
 	return out, nil
+}
+
+// userNamespaceRoot reports whether this process is in a user namespace
+// whose UID 0 maps to a non-root host UID. The initial namespace has the
+// identity map "0 0 4294967295"; an unreadable map counts as no namespace.
+func userNamespaceRoot(env *check.Env) (hostUID uint64, ok bool) {
+	b, err := os.ReadFile(env.Path("/proc/self/uid_map"))
+	if err != nil {
+		return 0, false
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		f := strings.Fields(line)
+		if len(f) != 3 {
+			continue
+		}
+		inside, e1 := strconv.ParseUint(f[0], 10, 32)
+		outside, e2 := strconv.ParseUint(f[1], 10, 32)
+		count, e3 := strconv.ParseUint(f[2], 10, 33)
+		if e1 != nil || e2 != nil || e3 != nil || inside != 0 || count == 0 {
+			continue
+		}
+		return outside, outside != 0
+	}
+	return 0, false
+}
+
+// inUserNamespace caps capability findings at medium: in a non-initial user
+// namespace they grant power over namespaced resources only (no host
+// devices, modules or host mounts), but they still open kernel code paths
+// that many escapes start from.
+func inUserNamespace(fs []check.Finding, hostRoot uint64) []check.Finding {
+	for i := range fs {
+		if fs[i].Severity > check.Medium {
+			fs[i].Severity = check.Medium
+		}
+		fs[i].Impact += fmt.Sprintf(" This process is in a user namespace (UID 0 is host UID %d): the capabilities cover "+
+			"only resources the namespace owns, but they expose kernel code paths used by container-escape exploits.", hostRoot)
+		fs[i].Evidence += "; user namespace"
+	}
+	return fs
 }
 
 func hasID(fs []check.Finding, id string) bool {
