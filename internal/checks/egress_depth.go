@@ -123,12 +123,26 @@ func tlsVerified(ctx context.Context, env *check.Env, addr string) bool {
 }
 
 // portquizAnswers sends one plain HTTP GET to the port-test host and
-// requires an HTTP response. portquiz.net answers HTTP on every port, so a
-// reply proves the port is open end to end; a transparent proxy that only
-// accepts the TCP handshake (and then closes or stalls) does not count.
+// requires a 2xx HTTP response. portquiz.net answers 200 on every port, so
+// that proves the port is open end to end. A transparent proxy that only
+// accepts the TCP handshake (and then closes or stalls) does not count, nor
+// does a firewall or proxy that recognises HTTP on any port and answers
+// with its own block page (403/503), proxy-auth demand (407) or captive
+// portal redirect (302).
 func portquizAnswers(ctx context.Context, env *check.Env, addr, host string) bool {
 	resp, err := exchange(ctx, env, addr, "GET / HTTP/1.0\r\nHost: "+host+"\r\nUser-Agent: reachable\r\n\r\n")
-	return err == nil && strings.HasPrefix(resp, "HTTP/")
+	return err == nil && httpStatus2xx(resp)
+}
+
+// httpStatus2xx reports whether line is an HTTP status line with a 2xx code.
+func httpStatus2xx(line string) bool {
+	proto, rest, ok := strings.Cut(line, " ")
+	if !ok || !strings.HasPrefix(proto, "HTTP/") {
+		return false
+	}
+	code, _, _ := strings.Cut(rest, " ")
+	n, err := strconv.Atoi(code)
+	return err == nil && len(code) == 3 && n >= 200 && n <= 299
 }
 
 // proxyFinding reports proxy environment variables. Proxy URLs can carry

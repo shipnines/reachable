@@ -240,3 +240,35 @@ func TestPortquizRequest(t *testing.T) {
 		t.Fatalf("request = %q", got)
 	}
 }
+
+// Firewalls that identify HTTP on any port (application-aware policies)
+// answer with their own block page, a proxy-auth demand or a captive-portal
+// redirect: an HTTP reply, but the port is not open to the internet.
+func TestPortquizBlockPages(t *testing.T) {
+	cases := []struct {
+		reply string
+		want  bool
+	}{
+		{"HTTP/1.1 200 OK\r\n\r\nport 22 open", true},
+		{"HTTP/1.0 204 No Content\r\n\r\n", true},
+		{"HTTP/1.1 403 Forbidden\r\n\r\n<html>Web Page Blocked</html>", false},
+		{"HTTP/1.1 503 Application Blocked\r\n\r\n", false},
+		{"HTTP/1.1 407 Proxy Authentication Required\r\n\r\n", false},
+		{"HTTP/1.1 302 Found\r\nLocation: http://portal.example/login\r\n\r\n", false},
+		{"HTTP/1.1 2000 OK\r\n\r\n", false},
+		{"HTTP/1.1\r\n\r\n", false},
+		{"SSH-2.0-OpenSSH_9.6\r\n", false},
+	}
+	for _, tc := range cases {
+		env := depthEnv(t)
+		reply := tc.reply
+		addr := fakeConnServer(t, func(c net.Conn) {
+			buf := make([]byte, 256)
+			_, _ = c.Read(buf)
+			_, _ = c.Write([]byte(reply))
+		})
+		if got := portquizAnswers(context.Background(), env, addr, "portquiz.net"); got != tc.want {
+			t.Errorf("%q: got %v, want %v", strings.SplitN(tc.reply, "\r\n", 2)[0], got, tc.want)
+		}
+	}
+}

@@ -618,3 +618,10 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestRBACWildcardScope` (10 cases).
 - 2026-12-10T02:31Z loop A: review pass finished (cloud.metadata, network.egress, serve reviewed without changes; ProbeByName and helpers fine; `go test -race -count=4 ./...` clean, no flaky tests).
 - 2026-12-10T02:29Z loop A: in progress — review: egress depth (direct IP TLS, exfil ports), network.expect_deny
+
+## 2026-12-10 — loop A (review: egress depth)
+
+- Fix (false positive): `network.egress.ports` counted any line starting with `HTTP/` as an open exfiltration port. Application-aware firewalls (App-ID style policies, web filters) and intercepting proxies recognise HTTP on any port and answer with their own block page (403/503), a proxy-auth demand (407) or a captive-portal redirect (302); all of those were reported as open. The port tester's reply must now be a 2xx status line. README and CHANGELOG updated.
+- Test: `TestPortquizBlockPages` (200/204 open; 403, 503, 407, 302, malformed status, SSH banner → not open).
+- Reviewed without changes: direct-IP TLS verification (IP SAN, ClientHello only), proxy env redaction, `network.expect_deny` interception canaries and budget.
+- 2026-12-10T02:36Z loop A: review pass finished (egress depth).
