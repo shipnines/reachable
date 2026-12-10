@@ -1,0 +1,113 @@
+package checks
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"strconv"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/rsk0-app/reachable/internal/check"
+)
+
+// silentListener accepts connections and never answers, like a hung
+// service or a black-holing middlebox.
+func silentListener(t *testing.T) (addr string, port int) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		var held []net.Conn
+		defer func() {
+			for _, c := range held {
+				c.Close()
+			}
+		}()
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			held = append(held, c)
+		}
+	}()
+	return ln.Addr().String(), ln.Addr().(*net.TCPAddr).Port
+}
+
+// After one probe times out on a target, the other probes for that port
+// are skipped: each would wait as long again.
+func TestProbeTargetStopsAfterTimeout(t *testing.T) {
+	addr, port := silentListener(t)
+	env := testEnv(t)
+	env.InsecureHTTP = &http.Client{Timeout: 150 * time.Millisecond}
+	var later int32
+	list := []probe{
+		{"first", []int{port}, func(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+			_, _, _, err := anonGET(ctx, env, addr, "/", "http", "https")
+			return nil, err
+		}},
+		{"second", []int{port}, func(context.Context, *check.Env, string) (*check.Finding, error) {
+			atomic.AddInt32(&later, 1)
+			return nil, nil
+		}},
+	}
+	start := time.Now()
+	if f := probeTarget(context.Background(), env, list, Target{Addr: addr, Source: "test"}); len(f) != 0 {
+		t.Fatalf("findings from a silent service: %+v", f)
+	}
+	if atomic.LoadInt32(&later) != 0 {
+		t.Errorf("probes after a timeout still ran")
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("took %v", d)
+	}
+}
+
+// Other errors (refused, reset, TLS mismatch) and findings do not stop the
+// remaining probes, and only probes registered for the port run.
+func TestProbeTargetContinuesAfterOtherErrors(t *testing.T) {
+	addr, _ := httpFixture(t, "/x", http.StatusOK, "x")
+	_, ps, _ := net.SplitHostPort(addr)
+	port, _ := strconv.Atoi(ps)
+	var ran []string
+	mk := func(name string, ports []int, f *check.Finding, err error) probe {
+		return probe{name, ports, func(context.Context, *check.Env, string) (*check.Finding, error) {
+			ran = append(ran, name)
+			return f, err
+		}}
+	}
+	list := []probe{
+		mk("refused", []int{port}, nil, errors.New("connection refused")),
+		mk("other-port", []int{port + 1}, nil, nil),
+		mk("found", []int{port}, &check.Finding{ID: "x.found", Evidence: "e"}, nil),
+		mk("last", []int{port}, nil, nil),
+	}
+	got := probeTarget(context.Background(), testEnv(t), list, Target{Addr: addr, Source: "flag"})
+	if fmt.Sprint(ran) != "[refused found last]" {
+		t.Errorf("ran %v", ran)
+	}
+	if len(got) != 1 || got[0].Subject != addr || got[0].Evidence != "e (target from flag)" {
+		t.Errorf("findings %+v", got)
+	}
+}
+
+func TestIsTimeout(t *testing.T) {
+	if isTimeout(nil) || isTimeout(errors.New("x")) {
+		t.Error("non-timeouts")
+	}
+	if !isTimeout(context.DeadlineExceeded) || !isTimeout(fmt.Errorf("wrapped: %w", context.DeadlineExceeded)) {
+		t.Error("deadline")
+	}
+	addr, _ := silentListener(t)
+	_, err := (&http.Client{Timeout: 50 * time.Millisecond}).Get("http://" + addr + "/")
+	if !isTimeout(err) {
+		t.Errorf("client timeout not recognised: %v", err)
+	}
+}

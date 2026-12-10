@@ -4,10 +4,12 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -241,22 +243,7 @@ func (UnauthServices) Run(ctx context.Context, env *check.Env) ([]check.Finding,
 			return
 		}
 		results[i].open = true
-		_, portStr, _ := net.SplitHostPort(t.Addr)
-		port, _ := strconv.Atoi(portStr)
-		for _, p := range probes {
-			if ctx.Err() != nil {
-				return
-			}
-			if !containsInt(p.ports, port) {
-				continue
-			}
-			f, err := p.run(ctx, env, t.Addr)
-			if err == nil && f != nil {
-				f.Evidence = strings.TrimSpace(f.Evidence + " (target from " + t.Source + ")")
-				f.Subject = t.Addr
-				results[i].findings = append(results[i].findings, *f)
-			}
-		}
+		results[i].findings = probeTarget(ctx, env, probes, t)
 	})
 
 	var out []check.Finding
@@ -565,6 +552,49 @@ func probePrometheus(ctx context.Context, env *check.Env, addr string) (*check.F
 		Evidence:    fmt.Sprintf("%s -> 200 without credentials (Prometheus %q)", url, version),
 		Remediation: "Put Prometheus behind an authenticating proxy and restrict network access.",
 	}, nil
+}
+
+// probeTarget runs every probe in list registered for the target's port,
+// in order. Several probes share the common HTTP ports (8080 has six), and
+// each may try plain HTTP and then TLS with a 2 × Timeout client. When one
+// times out, the service accepts connections but does not answer in time:
+// the remaining probes would each wait as long (most of the run budget on a
+// single target) and pile requests onto a service that may be struggling,
+// so they are skipped.
+func probeTarget(ctx context.Context, env *check.Env, list []probe, t Target) []check.Finding {
+	_, portStr, _ := net.SplitHostPort(t.Addr)
+	port, _ := strconv.Atoi(portStr)
+	var out []check.Finding
+	for _, p := range list {
+		if ctx.Err() != nil {
+			break
+		}
+		if !containsInt(p.ports, port) {
+			continue
+		}
+		f, err := p.run(ctx, env, t.Addr)
+		if err == nil && f != nil {
+			f.Evidence = strings.TrimSpace(f.Evidence + " (target from " + t.Source + ")")
+			f.Subject = t.Addr
+			out = append(out, *f)
+		}
+		if isTimeout(err) {
+			break
+		}
+	}
+	return out
+}
+
+// isTimeout reports whether err is a network or request timeout.
+func isTimeout(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, os.ErrDeadlineExceeded) {
+		return true
+	}
+	var ne net.Error
+	return errors.As(err, &ne) && ne.Timeout()
 }
 
 // ProbeByName runs the named protocol probe (e.g. "ollama") against addr,
