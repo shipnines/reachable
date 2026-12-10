@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/rsk0-app/reachable/internal/check"
 )
@@ -21,17 +22,13 @@ func probeLocust(ctx context.Context, env *check.Env, addr string) (*check.Findi
 	if err != nil || code != http.StatusOK {
 		return nil, err
 	}
-	var r struct {
-		Stats     []json.RawMessage `json:"stats"`
-		Errors    []json.RawMessage `json:"errors"`
-		State     string            `json:"state"`
-		UserCount *float64          `json:"user_count"`
-		TotalRPS  *float64          `json:"total_rps"`
-		FailRatio *float64          `json:"fail_ratio"`
-	}
-	if json.Unmarshal([]byte(body), &r) != nil || r.Stats == nil || r.Errors == nil || r.UserCount == nil ||
-		r.TotalRPS == nil || r.FailRatio == nil || !isLocustState(r.State) {
+	state, complete, ok := parseLocustStats(body)
+	if !ok {
 		return nil, nil
+	}
+	cut := ""
+	if !complete {
+		cut = ", reply cut at the read limit"
 	}
 	return &check.Finding{
 		ID:       "network.unauth_services.locust",
@@ -40,7 +37,7 @@ func probeLocust(ctx context.Context, env *check.Env, addr string) (*check.Findi
 		Impact: "Anyone who reaches it starts load tests with any number of users against any host it names — request forgery and " +
 			"denial of service from the Locust workers' network position, past the NetworkPolicy that restricts this pod — " +
 			"and stops or resets running tests.",
-		Evidence:    url + " -> 200 (runner state " + r.State + "; request names and errors not recorded)",
+		Evidence:    url + " -> 200 (runner state " + state + cut + "; request names and errors not recorded)",
 		Remediation: "Run Locust with --web-login (or behind an authenticating proxy), fix the target with --host and restrict the workers' egress to it, remove the web UI when it is not used (--headless), and restrict port 8089 with NetworkPolicy.",
 	}, nil
 }
@@ -52,4 +49,85 @@ func isLocustState(s string) bool {
 		return true
 	}
 	return false
+}
+
+// parseLocustStats checks a /stats/requests reply and returns the runner state.
+// The stats and errors arrays (up to 500 entries each) often take the
+// reply past the read limit. Flask sorts the keys, so errors, fail_ratio
+// and state come before stats, and a reply cut inside stats (or later) is
+// accepted when those were seen, stats had begun and the body is as long
+// as the read limit; complete is then false. A complete reply also needs
+// the numeric user_count and total_rps.
+func parseLocustStats(body string) (state string, complete, ok bool) {
+	dec := json.NewDecoder(strings.NewReader(body))
+	if !expectDelim(dec, '{') {
+		return "", false, false
+	}
+	var stats, errs, failRatio, userCount, totalRPS bool
+	atLimit := len(body) >= probeBodyLimit
+	cut := func(err error) (string, bool, bool) {
+		if atLimit && truncatedJSON(err) && stats && errs && failRatio && isLocustState(state) {
+			return state, false, true
+		}
+		return "", false, false
+	}
+	number := func(raw json.RawMessage) bool {
+		var f float64
+		return json.Unmarshal(raw, &f) == nil && string(raw) != "null"
+	}
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return cut(err)
+		}
+		key, _ := tok.(string)
+		if key == "stats" || key == "errors" {
+			tok, err := dec.Token()
+			if err != nil {
+				return cut(err)
+			}
+			if tok != json.Delim('[') {
+				return "", false, false
+			}
+			if key == "stats" {
+				stats = true // begun; may be cut below
+			}
+			for dec.More() {
+				var e json.RawMessage
+				if err := dec.Decode(&e); err != nil {
+					return cut(err)
+				}
+			}
+			if _, err := dec.Token(); err != nil { // ']'
+				return cut(err)
+			}
+			if key == "errors" {
+				errs = true
+			}
+			continue
+		}
+		var raw json.RawMessage
+		if err := dec.Decode(&raw); err != nil {
+			return cut(err)
+		}
+		switch key {
+		case "state":
+			if json.Unmarshal(raw, &state) != nil {
+				return "", false, false
+			}
+		case "fail_ratio":
+			failRatio = number(raw)
+		case "user_count":
+			userCount = number(raw)
+		case "total_rps":
+			totalRPS = number(raw)
+		}
+	}
+	if _, err := dec.Token(); err != nil { // closing '}'
+		return cut(err)
+	}
+	if !stats || !errs || !failRatio || !userCount || !totalRPS || !isLocustState(state) {
+		return "", false, false
+	}
+	return state, true, true
 }
