@@ -869,3 +869,27 @@ func TestRBACOperatorWorkloads(t *testing.T) {
 		})
 	}
 }
+
+func TestRBACSecretsWrite(t *testing.T) {
+	for rule, want := range map[string]bool{
+		`{"verbs":["patch"],"apiGroups":[""],"resources":["secrets"]}`:                              true,
+		`{"verbs":["update"],"apiGroups":[""],"resources":["secrets"],"resourceNames":["app-tls"]}`: true,
+		`{"verbs":["create"],"apiGroups":[""],"resources":["secrets"]}`:                             false,
+		`{"verbs":["get","list"],"apiGroups":[""],"resources":["secrets"]}`:                         false,
+		`{"verbs":["patch"],"apiGroups":[""],"resources":["configmaps"]}`:                           false,
+	} {
+		fs := analyzeRules(&RulesReview{Namespace: "app", ResourceRules: mustRules(t, rule)})
+		got := false
+		for _, f := range fs {
+			if f.ID == "k8s.rbac.secrets_write" {
+				got = true
+				if f.Severity != check.Medium {
+					t.Errorf("%s: severity %v", rule, f.Severity)
+				}
+			}
+		}
+		if got != want {
+			t.Errorf("%s: secrets_write = %v, want %v (%v)", rule, got, want, findingIDs(fs))
+		}
+	}
+}

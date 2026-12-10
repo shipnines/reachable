@@ -448,6 +448,17 @@ var dangerousRBAC = []rbacRule{
 		verbs:       []string{"get", "list", "watch"}, group: "", resources: []string{"secrets"},
 	},
 	{
+		// Writing a Secret replaces what its consumers trust: TLS keys,
+		// webhook and client credentials, and GitOps repository/cluster
+		// Secrets (an Argo CD repository Secret's url decides which
+		// manifests get applied).
+		id: "secrets_write", sev: check.Medium,
+		title:       "ServiceAccount can modify secrets",
+		impact:      "update/patch on Secrets replaces credentials other workloads consume: a TLS key (traffic interception), client or webhook credentials, or a GitOps repository Secret whose URL then points the controller at attacker-controlled manifests.",
+		remediation: "Remove update/patch on secrets, or limit it with resourceNames to the Secrets the workload owns.",
+		verbs:       []string{"update", "patch"}, group: "", resources: []string{"secrets"},
+	},
+	{
 		id: "configmaps_list", sev: check.Low,
 		title:       "ServiceAccount can list configmaps",
 		impact:      "ConfigMaps often hold internal endpoints and sometimes credentials that were put there by mistake.",

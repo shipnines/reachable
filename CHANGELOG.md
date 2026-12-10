@@ -73,6 +73,7 @@ public interface.
 
 ### Added
 
+- `k8s.rbac.secrets_write` (medium): update/patch on `secrets`, even without read: replaces TLS keys, client and webhook credentials, or a GitOps repository Secret's URL that other workloads and controllers trust.
 - `secrets.env.other_containers` (medium): in a pod with `shareProcessNamespace: true` (PID 1 is the pause container), other containers' processes whose `/proc/<pid>/environ` this process can open are listed by name and PID (opened, never read); this container's own processes (same mount namespace) are skipped, hostPID is left to `host.mounts`.
 - `k8s.rbac.operator_workloads_create` (critical): create/update/patch on operator resources that start pods with a chosen spec and ServiceAccount (Argo `workflows`/`cronworkflows`, Tekton `taskruns`/`pipelineruns`, Spark `sparkapplications`, Ray `rayjobs`/`rayclusters`) or that make a GitOps controller apply chosen manifests with its own identity (Flux `kustomizations`/`helmreleases`, Argo CD `applications`/`applicationsets`). Joins `pod_create_node_takeover`.
 - `cloud.metadata`: when 169.254.169.254 cannot be reached at all (an IPv4 block, or an IPv6-only pod), the IPv6 endpoint `fd00:ec2::254` (Nitro, `HttpProtocolIpv6=enabled`) is tried. A NetworkPolicy or iptables block for `169.254.169.254/32` does not cover it; findings keep their IDs (`aws_reachable`, `aws_imdsv1`, `aws_role`) and say the IPv4 block is bypassed. The `--fix` IMDS policy already excluded both addresses.

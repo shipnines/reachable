@@ -1282,3 +1282,9 @@ Newest entries at the bottom. One entry per iteration.
 - 2026-12-10T06:32Z loop C: in progress — review: IMDS IPv6 fallback asked on Azure/OCI hosts where 169.254.169.254 answers (should only follow an IPv4 connection failure)
 - 2026-12-10T06:32Z loop C: done (review: IMDS IPv6 fallback) — the IPv6 endpoint was also asked when 169.254.169.254 answered as another cloud (Azure, OCI) or a proxy page, costing up to 3 × 2 × Timeout before Azure/OCI were probed on hosts with an IPv6 default route. It is now asked only after an IPv4 connection failure (`awsHostDown`). `TestCloudMetadataAWSIPv6Bypass` covers a non-AWS IPv4 answer (race-safe flag). CHANGELOG/catalog wording; docs/checks.md regenerated.
 - 2026-12-10T06:33Z loop C: in progress — gap: k8s.rbac update/patch on secrets without read (overwrite credentials, TLS keys and GitOps repository secrets others consume)
+
+## 2026-12-10 — loop C (gap: k8s.rbac secrets write)
+
+- Gap (false negative): update/patch on `secrets` without read was silent. Overwriting a Secret replaces what its consumers trust: a TLS key (interception), client/webhook credentials, or an Argo CD repository/cluster Secret whose URL then points the controller at attacker manifests. New `k8s.rbac.secrets_write` (medium; named rules stay medium). Standalone in `TestRBACFindingsInAttackPaths` (impact depends on the consumer).
+- Test: `TestRBACSecretsWrite` (patch, named update, create-only, read-only, configmaps). README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T06:34Z loop C: done (gap: k8s.rbac secrets write).
