@@ -26,6 +26,7 @@ public interface.
 - HAProxy stats probe reports medium instead of low when the page offers server actions (`stats admin`).
 - ZooKeeper probe opens a session and lists the root znode (child count only; the session is closed right after) instead of sending `srvr`: servers that require SASL for sessions answered `srvr` and were reported (the four-letter word stays on the default whitelist), and servers with four-letter words disabled but open sessions were missed. Evidence no longer carries the server version.
 - Attack paths: new `credential_store_exfiltrated` (high) — an unauthenticated Vault, Airflow or Spring Boot Actuator plus outbound internet access. These critical/high findings were in no path.
+- etcd probe sends one count-only range over the keyspace through the v3 gRPC gateway (no key names or values returned) instead of `GET /version`: etcd clusters with user authentication (`etcdctl auth enable`) answer `/version` openly and were reported critical. `/version` is asked only when the gateway is disabled (404). Evidence shows the key count.
 
 ### Fixed (found by running against real services and containers)
 

@@ -409,25 +409,85 @@ func probeElasticsearch(ctx context.Context, env *check.Env, addr string) (*chec
 	return nil, nil
 }
 
+// etcdCountAll is a v3 Range over the whole keyspace ("\x00" to "\x00")
+// that returns only the number of keys: no key names, no values.
+const etcdCountAll = `{"key":"AA==","range_end":"AA==","count_only":true}`
+
+// probeEtcd asks etcd's gRPC gateway for a count-only range over every key.
+// A reply proves that keys can be read without a client certificate and
+// without etcd user authentication (`etcdctl auth enable` answers
+// "user name is empty"); /version alone answers either way. Only when the
+// gateway is turned off (404) is /version asked instead.
 func probeEtcd(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
 	for _, scheme := range []string{"https", "http"} {
-		code, body, err := httpProbe(ctx, env, scheme+"://"+addr+"/version")
+		base := scheme + "://" + addr
+		code, body, err := postJSON(ctx, env.InsecureHTTP, base+"/v3/kv/range", etcdCountAll)
 		if err != nil {
 			continue
 		}
-		if code == http.StatusOK && strings.Contains(body, "etcdserver") {
-			return &check.Finding{
-				ID:          "network.unauth_services.etcd",
-				Severity:    check.Critical,
-				Title:       "etcd answers without a client certificate",
-				Impact:      "etcd holds every Kubernetes Secret; unauthenticated access means full cluster compromise.",
-				Evidence:    fmt.Sprintf("%s://%s/version -> %d", scheme, addr, code),
-				Remediation: "Require client certificate auth on etcd and firewall it to control-plane nodes only.",
-			}, nil
+		if code == http.StatusNotFound {
+			code, body, err = httpProbe(ctx, env, base+"/version")
+			if err != nil || code != http.StatusOK || !strings.Contains(body, "etcdserver") {
+				return nil, err
+			}
+			return etcdFinding(base + "/version -> 200 without a client certificate (gRPC gateway disabled; key access not verified)"), nil
 		}
-		return nil, nil
+		n, ok := etcdRangeCount(body)
+		if code != http.StatusOK || !ok {
+			return nil, nil // auth enabled, or not etcd
+		}
+		return etcdFinding(fmt.Sprintf("%s/v3/kv/range -> 200 without credentials (count only: %d key(s); no keys or values read)", base, n)), nil
 	}
 	return nil, nil
+}
+
+func etcdFinding(evidence string) *check.Finding {
+	return &check.Finding{
+		ID:          "network.unauth_services.etcd",
+		Severity:    check.Critical,
+		Title:       "etcd answers without a client certificate",
+		Impact:      "etcd holds every Kubernetes Secret (or whatever the application keeps there); unauthenticated access means reading and changing all of it.",
+		Evidence:    evidence,
+		Remediation: "Require client certificate auth on etcd (and etcd user auth for application clusters), and firewall it to control-plane nodes or its clients only.",
+	}
+}
+
+// etcdRangeCount parses a gateway RangeResponse: a header with a cluster
+// ID and an int64 count (a JSON string; omitted when zero).
+func etcdRangeCount(body string) (int64, bool) {
+	var r struct {
+		Header *struct {
+			ClusterID string `json:"cluster_id"`
+		} `json:"header"`
+		Count json.Number `json:"count"`
+	}
+	d := json.NewDecoder(strings.NewReader(body))
+	d.UseNumber()
+	if d.Decode(&r) != nil || r.Header == nil || r.Header.ClusterID == "" {
+		return 0, false
+	}
+	if r.Count == "" {
+		return 0, true
+	}
+	n, err := r.Count.Int64()
+	return n, err == nil && n >= 0
+}
+
+// postJSON POSTs a small JSON body and returns the status and the start of
+// the reply (probeBodyLimit).
+func postJSON(ctx context.Context, c *http.Client, url, payload string) (int, string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, strings.NewReader(payload))
+	if err != nil {
+		return 0, "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.Do(req)
+	if err != nil {
+		return 0, "", err
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, probeBodyLimit))
+	return resp.StatusCode, string(b), nil
 }
 
 func probeKubelet(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {

@@ -594,3 +594,10 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: `TestBuildFixes` cases (runtime socket, host mounts, privileged → both securityContext and baseline), `TestFixPodSecurityBaseline`; `TestFixTriggersExist` covers the new triggers.
 - 2026-12-10T02:12Z loop C: done (--fix pod_security_baseline).
 - 2026-12-10T02:13Z loop C: in progress — review: etcd probe verifies key access (count-only range) instead of /version
+
+## 2026-12-10 — loop C (etcd probe verifies key access)
+
+- Fix (false positive): the etcd probe reported Critical "answers without a client certificate" on any `GET /version` 200. `/version` is open even when etcd user authentication is on (`etcdctl auth enable`, common for application etcd clusters such as APISIX or Patroni that use passwords instead of client certificates), so those were reported as full compromise. The probe now POSTs one count-only Range over the whole keyspace to the v3 gRPC gateway (`/v3/kv/range`, `{"key":"AA==","range_end":"AA==","count_only":true}`): no key names or values come back, only the count. Reported only for a RangeResponse with a header `cluster_id`; "user name is empty" and other errors stay quiet. When the gateway is turned off (404), `/version` is asked as before and the evidence says key access was not verified.
+- Safety: read-only Range, count only (same index walk etcd does for every paginated Kubernetes list); still one request per service except the 404 fallback.
+- Tests: `TestProbeEtcd` rewritten (TLS without client cert → count in evidence and exactly one count-only request; empty keyspace (count omitted); auth enabled → quiet with one request; gateway disabled → `/version` fallback; non-etcd bodies, negative count → quiet). `FuzzEtcdRangeCount` (15 s locally).
+- 2026-12-10T02:14Z loop C: done (etcd probe).

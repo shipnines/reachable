@@ -130,3 +130,15 @@ func FuzzZooKeeperReplies(f *testing.F) {
 		_, _ = readZKGetChildren(bytes.NewReader(data), 1)
 	})
 }
+
+func FuzzEtcdRangeCount(f *testing.F) {
+	f.Add(`{"header":{"cluster_id":"1","revision":"5"},"count":"3"}`)
+	f.Add(`{"header":{"cluster_id":"1"}}`)
+	f.Add(`{"header":{"cluster_id":"1"},"count":1e400}`)
+	f.Add(`{"error":"etcdserver: user name is empty","code":3}`)
+	f.Fuzz(func(t *testing.T, body string) {
+		if n, ok := etcdRangeCount(body); ok && n < 0 {
+			t.Fatalf("negative count %d accepted", n)
+		}
+	})
+}

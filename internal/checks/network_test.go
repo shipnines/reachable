@@ -3,11 +3,15 @@ package checks
 import (
 	"bufio"
 	"context"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+
+	"github.com/rsk0-app/reachable/internal/check"
 )
 
 // fakeAWS mimics the EC2 metadata service.
@@ -424,43 +428,84 @@ func TestProbePrometheusTLS(t *testing.T) {
 	}
 }
 
+// fakeEtcd serves the gRPC gateway's count-only range (or 404 when gateway
+// is false) and /version, recording the request bodies.
+func fakeEtcd(gateway bool, rangeCode int, rangeBody string, bodies *[]string, mu *sync.Mutex) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		*bodies = append(*bodies, r.Method+" "+r.URL.Path+" "+string(b))
+		mu.Unlock()
+		switch {
+		case r.URL.Path == "/v3/kv/range" && gateway && r.Method == http.MethodPost:
+			w.WriteHeader(rangeCode)
+			w.Write([]byte(rangeBody))
+		case r.URL.Path == "/version":
+			w.Write([]byte(`{"etcdserver":"3.5.12","etcdcluster":"3.5.0"}`))
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
 func TestProbeEtcd(t *testing.T) {
-	handler := func(body string) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path != "/version" {
-				http.NotFound(w, r)
-				return
-			}
-			w.Write([]byte(body))
-		})
-	}
-	const etcd = `{"etcdserver":"3.5.12","etcdcluster":"3.5.0"}`
+	const open = `{"header":{"cluster_id":"14841639068965178418","member_id":"10276657743932975437","revision":"812","raft_term":"2"},"count":"1234"}`
+	var mu sync.Mutex
 	t.Run("tls without client cert", func(t *testing.T) {
-		srv := httptest.NewTLSServer(handler(etcd))
+		var bodies []string
+		srv := httptest.NewTLSServer(fakeEtcd(true, 200, open, &bodies, &mu))
 		defer srv.Close()
 		env := testEnv(t)
 		env.InsecureHTTP = srv.Client()
 		f, err := probeEtcd(context.Background(), env, strings.TrimPrefix(srv.URL, "https://"))
-		if err != nil || f == nil || f.ID != "network.unauth_services.etcd" || !strings.HasPrefix(f.Evidence, "https://") {
+		if err != nil || f == nil || f.ID != "network.unauth_services.etcd" || f.Severity != check.Critical ||
+			!strings.HasPrefix(f.Evidence, "https://") || !strings.Contains(f.Evidence, "1234 key(s)") {
+			t.Fatalf("got %+v %v", f, err)
+		}
+		// One request, count only: never keys or values.
+		if len(bodies) != 1 || !strings.Contains(bodies[0], `"count_only":true`) || strings.Contains(bodies[0], "keys_only") {
+			t.Errorf("requests = %q", bodies)
+		}
+	})
+	t.Run("plain http, empty keyspace", func(t *testing.T) {
+		var bodies []string
+		srv := httptest.NewServer(fakeEtcd(true, 200, `{"header":{"cluster_id":"1","revision":"1"}}`, &bodies, &mu))
+		defer srv.Close()
+		f, err := probeEtcd(context.Background(), testEnv(t), strings.TrimPrefix(srv.URL, "http://"))
+		if err != nil || f == nil || !strings.HasPrefix(f.Evidence, "http://") || !strings.Contains(f.Evidence, "0 key(s)") {
 			t.Fatalf("got %+v %v", f, err)
 		}
 	})
-	t.Run("plain http", func(t *testing.T) {
-		srv := httptest.NewServer(handler(etcd))
+	t.Run("etcd user auth enabled", func(t *testing.T) {
+		// /version answers 200 here too; it must not be asked or matter.
+		var bodies []string
+		srv := httptest.NewServer(fakeEtcd(true, 400, `{"error":"etcdserver: user name is empty","code":3,"message":"etcdserver: user name is empty"}`, &bodies, &mu))
 		defer srv.Close()
-		env := testEnv(t)
-		f, err := probeEtcd(context.Background(), env, strings.TrimPrefix(srv.URL, "http://"))
-		if err != nil || f == nil || !strings.HasPrefix(f.Evidence, "http://") {
-			t.Fatalf("got %+v %v", f, err)
+		if f, _ := probeEtcd(context.Background(), testEnv(t), strings.TrimPrefix(srv.URL, "http://")); f != nil {
+			t.Fatalf("auth-enabled etcd reported: %+v", f)
+		}
+		if len(bodies) != 1 {
+			t.Errorf("requests = %q", bodies)
+		}
+	})
+	t.Run("gateway disabled falls back to version", func(t *testing.T) {
+		var bodies []string
+		srv := httptest.NewServer(fakeEtcd(false, 0, "", &bodies, &mu))
+		defer srv.Close()
+		f, _ := probeEtcd(context.Background(), testEnv(t), strings.TrimPrefix(srv.URL, "http://"))
+		if f == nil || !strings.Contains(f.Evidence, "/version") || !strings.Contains(f.Evidence, "gateway disabled") {
+			t.Fatalf("got %+v", f)
 		}
 	})
 	t.Run("not etcd", func(t *testing.T) {
-		srv := httptest.NewTLSServer(handler(`{"version":"1.0"}`))
-		defer srv.Close()
-		env := testEnv(t)
-		env.InsecureHTTP = srv.Client()
-		if f, _ := probeEtcd(context.Background(), env, strings.TrimPrefix(srv.URL, "https://")); f != nil {
-			t.Fatalf("non-etcd reported: %+v", f)
+		for _, body := range []string{`{"version":"1.0"}`, `{"header":{}}`, `{"header":{"cluster_id":"1"},"count":"-1"}`, `<html>`} {
+			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(body)) }))
+			env := testEnv(t)
+			env.InsecureHTTP = srv.Client()
+			if f, _ := probeEtcd(context.Background(), env, strings.TrimPrefix(srv.URL, "https://")); f != nil {
+				t.Errorf("%s reported: %+v", body, f)
+			}
+			srv.Close()
 		}
 	})
 }
