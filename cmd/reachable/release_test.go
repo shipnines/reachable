@@ -50,7 +50,7 @@ func TestReleaseConfig(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"goreleaser/goreleaser-action@v6",
+		"goreleaser/goreleaser-action@", // pinned to a commit SHA
 		"registry: ghcr.io",
 		"IMAGE: ghcr.io/${{ github.repository }}",
 		"platforms: linux/amd64,linux/arm64",
@@ -59,6 +59,18 @@ func TestReleaseConfig(t *testing.T) {
 	} {
 		if !strings.Contains(wf, want) {
 			t.Errorf("release workflow missing %q", want)
+		}
+	}
+	// Release jobs can write packages and releases: a moved tag in a
+	// third-party action must not be able to change what runs there.
+	pinned := regexp.MustCompile(`@[0-9a-f]{40}\b`)
+	for _, line := range strings.Split(wf, "\n") {
+		_, ref, ok := strings.Cut(line, "uses: ")
+		if !ok || strings.HasPrefix(strings.TrimSpace(ref), "actions/") {
+			continue
+		}
+		if !pinned.MatchString(ref) {
+			t.Errorf("third-party action not pinned to a commit SHA: %s", strings.TrimSpace(ref))
 		}
 	}
 	// Default token scope stays read-only; jobs widen it individually.
