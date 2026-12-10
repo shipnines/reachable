@@ -52,8 +52,9 @@ var docs = map[string]Doc{
 	"host.mounts": {
 		Min: check.High, Max: check.Critical,
 		Does: "Parses /proc/self/mounts for sensitive host paths (host `/`, /etc, /var/lib/kubelet, /etc/kubernetes, /var/lib/docker, " +
-			"/var/log, /proc, …), writable /proc/sys and /sys and block devices in /dev. Detects hostPID (PID 1 is an init system) " +
-			"and hostNetwork (node interfaces such as cni0, docker0, flannel.1, cali* visible).",
+			"/var/log, /proc, …), writable /proc/sys and /sys and block devices in /dev. Detects hostPID (kthreadd visible, or an init system as PID 1 in another mount namespace) " +
+			"and hostNetwork (node interfaces such as cni0, cbr0, flannel.1, cali*, cilium_* or the host-side pod veths of EKS, AKS, GKE and Cilium visible; " +
+			"kernel fallback tunnels such as tunl0 and a Docker-in-Docker sidecar's docker0 do not count).",
 		Findings: []string{"host.mounts.hostpath_<path>", "host.mounts.proc_sys_rw", "host.mounts.sys_rw", "host.mounts.block_devices",
 			"host.mounts.host_pid", "host.mounts.host_network"},
 		Fix: "Drop hostPath volumes, `hostPID` and `hostNetwork` unless the workload is a node agent that needs them; mount what remains " +
