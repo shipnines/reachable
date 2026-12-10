@@ -1448,3 +1448,8 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeTriton` (full and restricted extension lists), `TestProbeTritonLookalikes` (10 bodies incl. KServe, capitalised name, hostile version; 401/403/404); fuzz list and seed (fuzzed 8 s); request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T07:13Z loop B: done (gap: NVIDIA Triton).
 - 2026-12-10T07:15Z loop B: in progress — review: no test guards probe-table integrity (unique names, valid ports, no duplicate port per probe)
+
+## 2026-12-10 — loop B (review: probe-table integrity)
+
+- Test gap: the probe table grows from three parallel loops, and nothing checked it. Probe names key the fuzz list, the request-safety tests and `--scan-cidr` port selection, so a duplicated (copy-pasted) entry would be probed twice and conflated in those tests. New `TestProbeTableIntegrity`: names unique and `[a-z0-9-]`, `run` set, at least one port, ports in range and not repeated within a probe. Passes on the current table (no duplicates found).
+- 2026-12-10T07:16Z loop B: done (review: probe-table integrity).
