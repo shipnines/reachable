@@ -123,6 +123,7 @@ var probes = []probe{
 	{"jaeger", []int{16686}, probeJaeger},
 	{"zipkin", []int{9411}, probeZipkin},
 	// Registries and CI/CD.
+	{"gitea-install", []int{3000}, probeGiteaInstall},
 	{"docker-registry", []int{5000}, probeDockerRegistry},
 	{"chartmuseum", []int{8080}, probeChartMuseum},
 	{"harbor", []int{443, 80}, probeHarbor},

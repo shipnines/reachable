@@ -1590,3 +1590,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeMailpit` (one request; database path and tag names must not leak), `TestProbeMailpitNotOpen` (13 replies: UI auth 401, 403, wrong shapes/types, unread above total); fuzz list and seed (fuzzed 5 s); message, search, send and release paths added to the request guard. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T07:53Z loop B: done (gap: Mailpit).
 - 2026-12-10T07:55Z loop B: in progress — gap: Chrome DevTools / Node.js inspector debug ports reachable (9222, 9229; browserless without token on 3000: script execution, local files, SSRF)
+
+## 2026-12-10 — loop A (gap: Gitea / Forgejo / Gogs install page)
+
+- Gap (false negative): self-hosted Git servers before installation were not probed. Until INSTALL_LOCK is set the install form is open to the first visitor, who chooses the database connection (any host and credentials the server reaches), repository and run-user paths and the administrator, and then owns the code host. New probe `gitea-install` (3000) → high `network.unauth_services.gitea_install`: GET `/` (Gitea 1.17+/Forgejo serve the form there); a redirect whose Location path ends in `/install` (Gogs, older Gitea) is followed once; the page must carry all four form fields `db_type`, `app_name`, `repo_root_path`, `run_user`. Nothing is submitted; form values are not recorded.
+- Test: `TestProbeGiteaInstall` (Gitea 1.17+, Gogs redirect, redirect with query; exact request sequence; prefilled DB host must not leak), `TestProbeGiteaInstallLookalikes` (8 cases incl. installed home page, login redirect, partial form, 403; at most two requests); fuzz list and seed (fuzzed 6 s); `/post-install` and sign-up paths added to the request guard. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T07:55Z loop A: done (gap: Gitea / Forgejo / Gogs install page).
