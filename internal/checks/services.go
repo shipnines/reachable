@@ -40,6 +40,7 @@ var probes = []probe{
 	{"memcached", []int{11211}, probeMemcached},
 	{"elasticsearch", []int{9200}, probeElasticsearch},
 	{"etcd", []int{2379}, probeEtcd},
+	{"kube-api-http", []int{8001, 8080}, probeKubeAPIHTTP},
 	{"kubelet", []int{10250}, probeKubelet},
 	{"kubelet-readonly", []int{10255}, probeKubeletReadOnly},
 	{"prometheus", []int{9090}, probePrometheus},

@@ -360,3 +360,15 @@ func TestAttackPathTraceAndMetricStores(t *testing.T) {
 		}
 	}
 }
+
+// An exposed kubectl proxy (critical) acts with its own identity; the Host
+// filter variant (medium) forms no path on its own.
+func TestAttackPathKubeAPIHTTP(t *testing.T) {
+	crit := check.Finding{ID: "network.unauth_services.kube_api_http", Severity: check.Critical}
+	if got := pathIDs(AttackPaths([]check.Finding{crit})); strings.Join(got, ",") != "exec_into_other_pods" {
+		t.Errorf("critical: got %v, want exec_into_other_pods", got)
+	}
+	if got := AttackPaths(fs("network.unauth_services.kube_api_http")); len(got) != 0 {
+		t.Errorf("medium: %v", pathIDs(got))
+	}
+}

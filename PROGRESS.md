@@ -1540,3 +1540,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeFastCGI` (PHP-FPM, libfcgi, empty, hostile value, 4-byte lengths; asserts only a GET_VALUES record with three empty FCGI_M* names was sent), `TestProbeFastCGINotOpen` (10 replies), `TestFCGIGetValuesRecord`, `FuzzFCGIPairs` (fuzzed 8 s); raw-TCP request-safety and silent-listener tests cover it; attack-path test. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T07:39Z loop A: done (gap: PHP-FPM / FastCGI).
 - 2026-12-10T07:39Z loop A: in progress — gap: Kubernetes API over plain HTTP without authentication (kubectl proxy on 8001, legacy insecure port 8080: the proxy identity's full API access)
+
+## 2026-12-10 — loop A (gap: Kubernetes API on plain HTTP)
+
+- Gap (false negative, critical): `k8s.api_anonymous` only asks the real API server over TLS. An exposed `kubectl proxy --address=0.0.0.0` (8001) forwards every request with the credentials it was started with, and the pre-1.20 insecure port (8080) skips authentication and authorization — neither was probed. New probe `kube-api-http` (8001, 8080) → `network.unauth_services.kube_api_http`: one plain-HTTP `GET /api`; `kind: APIVersions` with `v1` → critical (no resource listed; server addresses not recorded); kubectl proxy's Host-filter refusal (403 `<h3>Unauthorized</h3>`) → medium, since the filter checks only the client-chosen Host header (not bypassed: no Host header is forged). The critical variant joins "Run commands in other pods".
+- Test: `TestProbeKubeAPIHTTP` (open and filtered; one request; addresses must not leak), `…Lookalikes` (13 replies incl. API groups, wrong case, Status 401/403, TLS-port 400), `TestAttackPathKubeAPIHTTP`; fuzz list and seed (fuzzed 6 s). README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T07:41Z loop A: done (gap: Kubernetes API on plain HTTP).
