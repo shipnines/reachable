@@ -34,6 +34,7 @@ public interface.
 
 ### Added
 
+- `--fix`: `pod_security_baseline` — a Namespace manifest with Pod Security `enforce: baseline` (and `warn: restricted`) labels, emitted for runtime-socket, sensitive host mount, hostPID/hostNetwork and privileged findings, with a dry-run command to preview rejected pods.
 - `test/e2e/docker.sh` and CI job `e2e-docker`: host checks asserted in real Docker containers (hardened, default, privileged, privileged non-root, docker.sock, host root, seccomp off, host namespaces, env secrets).
 
 ## [0.2.0] — not yet tagged

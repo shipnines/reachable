@@ -66,6 +66,28 @@ var fixRules = []fixRule{
 		},
 	},
 	{
+		id:    "pod_security_baseline",
+		title: "Enforce Pod Security baseline in the namespace (no host access)",
+		note: "Remove the hostPath volume, runtime socket mount, privileged flag or hostPID/hostNetwork from the workload first, then " +
+			"label the namespace so new pods cannot bring them back. Baseline rejects privileged containers, hostPath volumes, " +
+			"hostPID/hostIPC/hostNetwork and added capabilities. Preview the pods that would be rejected with: " +
+			"kubectl label --dry-run=server --overwrite ns NAMESPACE pod-security.kubernetes.io/enforce=baseline. " +
+			"Node agents that need host access (CNI, CSI, log shippers) belong in their own namespace.",
+		triggers: []string{"host.runtime_socket.", "host.mounts.", "host.privileges.privileged"},
+		snippet: func(ns string) string {
+			return `apiVersion: v1
+kind: Namespace
+metadata:
+  name: ` + ns + `
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest
+`
+		},
+	},
+	{
 		id:    "default_deny_egress",
 		title: "Default-deny egress for the namespace (DNS allowed)",
 		note: "Allow-list the destinations the workloads need with further policies. This also blocks the cloud metadata " +

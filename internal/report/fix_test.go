@@ -40,6 +40,9 @@ func TestBuildFixes(t *testing.T) {
 		// policy next to it would undo it.
 		{"egress and imds", []string{"network.egress.http", "cloud.metadata.aws_role"}, "default_deny_egress"},
 		{"kubelet", []string{"network.unauth_services.kubelet_readonly"}, "kubelet_auth"},
+		{"runtime socket", []string{"host.runtime_socket.run_containerd_containerd_sock"}, "pod_security_baseline"},
+		{"host mounts", []string{"host.mounts.hostpath_root", "host.mounts.host_pid"}, "pod_security_baseline"},
+		{"privileged", []string{"host.privileges.privileged"}, "pod_security_context,pod_security_baseline"},
 		{"unrelated", []string{"secrets.env.aws_access_key", "network.unauth_services.kubeletx"}, ""},
 	}
 	for _, tc := range cases {
@@ -108,5 +111,14 @@ func TestFixesRendered(t *testing.T) {
 	}
 	if err := json.Unmarshal(js.Bytes(), &back); err != nil || len(back.Fixes) != 2 {
 		t.Errorf("json fixes: %v %+v", err, back.Fixes)
+	}
+}
+
+func TestFixPodSecurityBaseline(t *testing.T) {
+	fx := BuildFixes(reportWith("shop", "host.mounts.hostpath_root"))
+	if len(fx) != 1 || !strings.Contains(fx[0].Snippet, "name: shop") ||
+		!strings.Contains(fx[0].Snippet, "pod-security.kubernetes.io/enforce: baseline") ||
+		!strings.Contains(fx[0].Note, "ns shop pod-security") {
+		t.Fatalf("got %+v", fx)
 	}
 }

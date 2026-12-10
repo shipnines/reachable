@@ -587,3 +587,9 @@ Newest entries at the bottom. One entry per iteration.
 
 - Gap (noted by loop A): the critical `network.unauth_services.vault` (anonymous `sys/mounts`) and `airflow` (variables and connections) findings, and the high `spring_actuator` (env/heapdump), joined no attack path. New path `credential_store_exfiltrated` (high, same shape as `cluster_secrets_exfiltrated`): a service holding other systems' credentials answers without authentication + outbound internet access. `vault_reachable` (info) is deliberately not part of it. `TestAttackPathCredentialStores` (each finding with egress → path; without egress or with only `vault_reachable` → none).
 - 2026-12-10T02:10Z loop C: done (credential store attack path).
+
+## 2026-12-10 — loop C (--fix for host access findings)
+
+- Gap (noted by loop A): `--fix` had no snippet for `host.runtime_socket.*` or sensitive host mounts, the findings that most directly hand over the node. New fix `pod_security_baseline`: a Namespace manifest with `pod-security.kubernetes.io/enforce: baseline` (+ `warn: restricted`, `latest` versions), triggered by `host.runtime_socket.`, `host.mounts.` and `host.privileges.privileged`. The note says to remove the host access from the workload first and gives the `kubectl label --dry-run=server` preview command with the namespace filled in. Flag help and README updated.
+- Tests: `TestBuildFixes` cases (runtime socket, host mounts, privileged → both securityContext and baseline), `TestFixPodSecurityBaseline`; `TestFixTriggersExist` covers the new triggers.
+- 2026-12-10T02:12Z loop C: done (--fix pod_security_baseline).
