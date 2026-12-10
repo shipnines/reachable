@@ -21,6 +21,11 @@ public interface.
   OpenAI-compatible APIs on 8000/4000 (`/v1/models` without a key, medium),
   Jupyter (`/api/kernels` without a token, critical), Ray dashboard
   (`/api/jobs/` by status code only, critical), MLflow (medium).
+- `network.unauth_services`: storage and analytics probes — S3-compatible
+  anonymous ListBuckets (MinIO, high, bucket count only), ClickHouse HTTP
+  `SELECT 1` as default (high), InfluxDB 1.x `SHOW DATABASES` (high),
+  Cassandra STARTUP → READY (high), NATS INFO without `auth_required`
+  (medium).
 
 ## [0.1.0] — not yet tagged
 

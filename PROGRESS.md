@@ -346,3 +346,9 @@ Newest entries at the bottom. One entry per iteration.
 - Jupyter and Ray join the `exec_into_other_pods` attack path. Ports also flow into `--scan-cidr` automatically. Catalog, docs/checks.md, README, CHANGELOG updated.
 - Tests: `TestProbeAIServices` (open, empty, 401 elsewhere, unrelated 200s, no credentials, no body in evidence), `TestProbeAIServicesLocked` (Jupyter 403, OpenAI 401), `TestProbeRay` (secret job body never in evidence, jobs 401, non-Ray `/api/version`), `TestAIProbesRegistered`. Item 29 `[x]`.
 - 2026-12-10T00:00Z loop B: in progress — PLAN item 30
+
+## 2026-12-10 — loop B (PLAN item 30: storage and analytics probes)
+
+- New `network.unauth_services` probes: S3-compatible anonymous ListBuckets on `:9000` (`GET /` → `ListAllMyBucketsResult`, high, bucket count only), ClickHouse HTTP `:8123` (`/?query=SELECT%201` → `1` as the default user, high), InfluxDB 1.x `:8086` (`/query?q=SHOW%20DATABASES` → results without error, high, database count only), Cassandra `:9042` (one protocol-v4 STARTUP frame, no OPTIONS, so one request per service; READY → high, AUTHENTICATE/ERROR → nothing; body never read), NATS `:4222` (reads the server's INFO line, sends nothing; no `auth_required` → medium; version filtered to printable ASCII, 32 chars).
+- New stores join the `data_store_exfiltration` attack path. Catalog, docs/checks.md, README, CHANGELOG updated.
+- Tests: `TestProbeStorageHTTP` (open, unrelated 200s, no credentials, no names in evidence), `TestProbeStorageHTTPLocked` (MinIO 403, ClickHouse auth failure, Influx auth error), `TestProbeCassandra` (exactly one frame, AUTHENTICATE, non-CQL), `TestProbeNATS` (nothing sent, auth_required, escape sequences stripped, non-NATS). Item 30 `[x]`.

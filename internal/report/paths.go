@@ -102,6 +102,11 @@ var (
 		"network.unauth_services.memcached",
 		"network.unauth_services.kafka",
 		"network.unauth_services.rabbitmq",
+		"network.unauth_services.s3_anonymous",
+		"network.unauth_services.clickhouse",
+		"network.unauth_services.influxdb",
+		"network.unauth_services.cassandra",
+		"network.unauth_services.nats",
 	}
 	localCreds = []string{
 		"secrets.env.",

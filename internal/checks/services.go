@@ -61,6 +61,12 @@ var probes = []probe{
 	{"jupyter", []int{8888}, probeJupyter},
 	{"ray", []int{8265}, probeRay},
 	{"mlflow", []int{5000}, probeMLflow},
+	// Storage, analytics and messaging.
+	{"s3", []int{9000}, probeS3Anonymous},
+	{"clickhouse", []int{8123}, probeClickHouse},
+	{"influxdb", []int{8086}, probeInfluxDB},
+	{"cassandra", []int{9042}, probeCassandra},
+	{"nats", []int{4222}, probeNATS},
 	// Node-local services, mostly reached via 127.0.0.1 with hostNetwork.
 	{"kubelet-healthz", []int{10248}, probeKubeletHealthz},
 	{"node-exporter", []int{9100}, probeNodeExporter},

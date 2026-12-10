@@ -1,0 +1,156 @@
+package checks
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"io"
+	"net"
+	"net/http"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/rsk0-app/reachable/internal/check"
+)
+
+func TestProbeStorageHTTP(t *testing.T) {
+	type probeFn func(context.Context, *check.Env, string) (*check.Finding, error)
+	cases := []struct {
+		name   string
+		probe  probeFn
+		path   string
+		body   string
+		id     string
+		secret string
+		want   string
+	}{
+		{"s3", probeS3Anonymous, "/", `<?xml version="1.0"?><ListAllMyBucketsResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Owner><ID>x</ID></Owner><Buckets><Bucket><Name>secret-backups</Name></Bucket><Bucket><Name>b</Name></Bucket></Buckets></ListAllMyBucketsResult>`,
+			"network.unauth_services.s3_anonymous", "secret-backups", "(2 bucket(s))"},
+		{"clickhouse", probeClickHouse, "/", "1\n", "network.unauth_services.clickhouse", "", "SELECT 1"},
+		{"influxdb", probeInfluxDB, "/query", `{"results":[{"statement_id":0,"series":[{"name":"databases","columns":["name"],"values":[["_internal"],["secret-db"]]}]}]}`,
+			"network.unauth_services.influxdb", "secret-db", "(2 database(s))"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := testEnv(t)
+			addr, auth := httpFixture(t, tc.path, http.StatusOK, tc.body)
+			f, err := tc.probe(context.Background(), env, addr)
+			if err != nil || f == nil || f.ID != tc.id || f.Severity != check.High {
+				t.Fatalf("open: %+v %v", f, err)
+			}
+			if (tc.secret != "" && strings.Contains(f.Evidence, tc.secret)) || !strings.Contains(f.Evidence, tc.want) {
+				t.Errorf("evidence = %q", f.Evidence)
+			}
+			if atomic.LoadInt32(auth) != 0 {
+				t.Errorf("probe sent credentials")
+			}
+			for _, other := range []string{`<html>other app</html>`, `{"status":"ok"}`, "10\n"} {
+				addr, _ := httpFixture(t, tc.path, http.StatusOK, other)
+				if f, _ := tc.probe(context.Background(), env, addr); f != nil {
+					t.Errorf("unrelated 200 %q reported: %+v", other, f)
+				}
+			}
+		})
+	}
+}
+
+func TestProbeStorageHTTPLocked(t *testing.T) {
+	env := testEnv(t)
+	// MinIO without anonymous access: 403 AccessDenied.
+	addr, _ := httpFixture(t, "/", http.StatusForbidden, `<Error><Code>AccessDenied</Code></Error>`)
+	if f, _ := probeS3Anonymous(context.Background(), env, addr); f != nil {
+		t.Errorf("s3 403 reported: %+v", f)
+	}
+	// ClickHouse with a password: 516 / 401 with an auth error.
+	addr, _ = httpFixture(t, "/", http.StatusUnauthorized, "Code: 516. DB::Exception: default: Authentication failed")
+	if f, _ := probeClickHouse(context.Background(), env, addr); f != nil {
+		t.Errorf("clickhouse 401 reported: %+v", f)
+	}
+	// InfluxDB with auth-enabled answers 401; some versions 200 with an error.
+	addr, _ = httpFixture(t, "/query", http.StatusOK, `{"results":[{"error":"unable to parse authentication credentials"}]}`)
+	if f, _ := probeInfluxDB(context.Background(), env, addr); f != nil {
+		t.Errorf("influx error reported: %+v", f)
+	}
+}
+
+// cassandraFake answers a STARTUP frame with the given opcode and records
+// every frame it receives.
+func cassandraFake(t *testing.T, reply byte, frames *int32) string {
+	return fakeTCP(t, func(c net.Conn) {
+		for {
+			var h [9]byte
+			if _, err := io.ReadFull(c, h[:]); err != nil {
+				return
+			}
+			atomic.AddInt32(frames, 1)
+			body := make([]byte, binary.BigEndian.Uint32(h[5:]))
+			if _, err := io.ReadFull(c, body); err != nil {
+				return
+			}
+			if h[0] != 0x04 || h[4] != cqlOpStartup || !bytes.Contains(body, []byte("CQL_VERSION")) {
+				t.Errorf("unexpected frame %x %q", h, body)
+				return
+			}
+			resp := []byte{0x84, 0, h[2], h[3], reply, 0, 0, 0, 0}
+			if reply == cqlOpAuthenticate {
+				authn := "org.apache.cassandra.auth.PasswordAuthenticator"
+				resp[8] = byte(2 + len(authn))
+				resp = append(resp, 0, byte(len(authn)))
+				resp = append(resp, authn...)
+			}
+			c.Write(resp)
+		}
+	})
+}
+
+func TestProbeCassandra(t *testing.T) {
+	env := testEnv(t)
+	var frames int32
+	f, err := probeCassandra(context.Background(), env, cassandraFake(t, cqlOpReady, &frames))
+	if err != nil || f == nil || f.ID != "network.unauth_services.cassandra" || f.Severity != check.High {
+		t.Fatalf("open: %+v %v", f, err)
+	}
+	if n := atomic.LoadInt32(&frames); n != 1 {
+		t.Errorf("sent %d frames, want exactly one STARTUP", n)
+	}
+	if f, _ := probeCassandra(context.Background(), env, cassandraFake(t, cqlOpAuthenticate, &frames)); f != nil {
+		t.Errorf("AUTHENTICATE reported: %+v", f)
+	}
+	// Something else on the port that answers garbage.
+	other := fakeTCP(t, func(c net.Conn) { c.Write([]byte("HTTP/1.1 400 Bad Request\r\n\r\n")) })
+	if f, _ := probeCassandra(context.Background(), env, other); f != nil {
+		t.Errorf("non-CQL reply reported: %+v", f)
+	}
+}
+
+func TestProbeNATS(t *testing.T) {
+	env := testEnv(t)
+	nats := func(info string) string {
+		return fakeTCP(t, func(c net.Conn) {
+			c.Write([]byte("INFO " + info + "\r\n"))
+			c.SetReadDeadline(timeNowPlus(200))
+			buf := make([]byte, 1)
+			if n, _ := c.Read(buf); n > 0 {
+				t.Errorf("probe sent data to NATS")
+			}
+		})
+	}
+	f, err := probeNATS(context.Background(), env, nats(`{"server_id":"NABC","version":"2.10.7\u001b[2J","proto":1,"max_payload":1048576}`))
+	if err != nil || f == nil || f.ID != "network.unauth_services.nats" || f.Severity != check.Medium {
+		t.Fatalf("open: %+v %v", f, err)
+	}
+	if strings.Contains(f.Evidence, "\x1b") || !strings.Contains(f.Evidence, "version 2.10.7[2J") {
+		t.Errorf("evidence = %q", f.Evidence)
+	}
+	if f, _ := probeNATS(context.Background(), env, nats(`{"server_id":"NABC","version":"2.10.7","auth_required":true}`)); f != nil {
+		t.Errorf("auth_required reported: %+v", f)
+	}
+	redis := fakeTCP(t, func(c net.Conn) { c.Write([]byte("-ERR unknown\r\n")) })
+	if f, _ := probeNATS(context.Background(), env, redis); f != nil {
+		t.Errorf("non-NATS reported: %+v", f)
+	}
+}
+
+func timeNowPlus(ms int) time.Time { return time.Now().Add(time.Duration(ms) * time.Millisecond) }
