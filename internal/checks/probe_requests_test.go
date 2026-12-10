@@ -22,6 +22,7 @@ var probeGuardBodies = []string{"{}", "[]", `{"status":"success","data":{}}`, `{
 // forbiddenProbePaths are endpoints whose replies hold secret values or
 // that change state. No probe may ever request them (safety rules 3 and 5).
 var forbiddenProbePaths = []string{
+	"/api/v1/push", "/ingester/", "/purger/", "/delete_tenant", "/config/v1/rules", "/api/v1/query", "/api/v1/series",
 	"/config_dump", "/actuator/env", "/actuator/heapdump", "/actuator/threaddump", "/heapdump", "/env",
 	"/security-credentials/", "/user-data", "/key/list", "/v1/secret", "/api/v1/secrets", "/_search",
 	"/flushall", "/shutdown", "/quitquitquit", "/healthcheck/fail", "/logging", "/cpuprofiler",

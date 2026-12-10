@@ -1412,3 +1412,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestAttackPathNewServiceFindings` (each ID alone / with egress). CHANGELOG updated.
 - 2026-12-10T07:06Z loop B: done (review: attack paths for today's new findings).
 - 2026-12-10T07:07Z loop B: in progress — gap: ZooKeeper AdminServer (8080 /commands, on by default since 3.5 even when four-letter words are disabled)
+
+## 2026-12-10 — loop C (gap: Grafana Mimir / Cortex)
+
+- Gap (false negative): Grafana Mimir and Cortex were not probed (Prometheus, Loki and Tempo were). With multitenancy off Mimir serves everyone as the anonymous tenant: every metric series readable, remote-write pushes and ruler/Alertmanager config changes accepted on the same port. New probe `mimir` (8080, 9009): `GET /prometheus/api/v1/labels`; a success string list confirmed by the tenant-free `/prometheus/api/v1/status/buildinfo` naming "Grafana Mimir" → high (label names counted, cut lists handled); 401 "no org id" → medium (multi-tenant, reachable past the gateway; no tenant header sent). A Prometheus under a /prometheus route prefix is not taken for Mimir. Push, ingester, purger, delete-tenant, rules, query and series endpoints added to the request guard.
+- Test: `TestProbeMimir` (open, empty, cut list, multi-tenant; request counts; no tenant/credential header; label names must not leak), `TestProbeMimirLookalikes` (15 cases incl. prefixed Prometheus build info, Loki build info, error status, non-string labels, short broken reply); fuzz list and seed (fuzzed 8 s); request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T07:09Z loop C: done (gap: Grafana Mimir / Cortex).

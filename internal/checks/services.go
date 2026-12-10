@@ -105,6 +105,7 @@ var probes = []probe{
 	{"pushgateway", []int{9091}, probePushgateway},
 	{"loki", []int{3100}, probeLoki},
 	{"tempo", []int{3200}, probeTempo},
+	{"mimir", []int{8080, 9009}, probeMimir},
 	{"jaeger", []int{16686}, probeJaeger},
 	{"zipkin", []int{9411}, probeZipkin},
 	// Registries and CI/CD.
