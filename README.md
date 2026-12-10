@@ -157,7 +157,7 @@ reachable merge reachable-*.json > cluster-report.md   # or --format json
 | `k8s.rbac` | dangerous ServiceAccount permissions via SelfSubjectRulesReview (secrets read, pod create/exec/attach/patch, port-forward, workload controller create/patch, nodes/proxy, wildcards, impersonate/escalate/bind, rolebinding create, token minting, ephemeral containers, admission webhooks) |
 | `k8s.api_anonymous` | API server answering anonymous requests for secrets, pods or namespaces |
 | `secrets.env` | credentials in environment variables (AWS keys, GitHub/GitLab/Slack/Stripe tokens, OpenAI/Anthropic/Hugging Face keys, npm/PyPI/Docker Hub tokens, connection strings) |
-| `secrets.files` | readable credential files: ~/.aws/credentials, kubeconfig, docker config, SSH keys, .git-credentials, .netrc, .pgpass, .env, TLS keys, /run/secrets (paths only, contents never read) |
+| `secrets.files` | readable credential files: ~/.aws/credentials, gcloud and Azure CLI credentials, kubeconfig, docker config, SSH keys, .git-credentials, gh CLI, .vault-token, Terraform CLI, Hugging Face token, .npmrc/.pypirc, .netrc, .pgpass, .env, TLS keys, /run/secrets (paths only, contents never read) |
 | `cloud.metadata` | AWS IMDSv1/v2 and instance role, GCP and Azure metadata |
 | `cloud.workload_identity` | cloud identities the workload can assume: AWS IRSA / Pod Identity / ECS task role, GCP service account or key file, Azure Workload Identity |
 | `network.egress` | outbound HTTP(S), external DNS, TLS to a bare IP (1.1.1.1:443, certificate verified so transparent proxies do not count), exfiltration ports 22/25/53/587/8443 (one HTTP GET to portquiz.net per port, 2xx reply required so firewall block pages do not count), proxy env vars (credentials redacted) |

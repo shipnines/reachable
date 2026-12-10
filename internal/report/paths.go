@@ -71,6 +71,8 @@ var (
 		"cloud.workload_identity.",
 		"secrets.env.aws_access_key",
 		"secrets.files.aws_credentials",
+		"secrets.files.gcloud_credentials",
+		"secrets.files.azure_cli_credentials",
 	}
 	clusterAdminRBAC = []string{
 		"k8s.rbac.impersonate",

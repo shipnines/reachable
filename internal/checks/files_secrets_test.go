@@ -213,3 +213,53 @@ func TestFileSecretsSkipsSATokenByRealPath(t *testing.T) {
 		t.Fatal("unrelated dir treated as ServiceAccount dir")
 	}
 }
+
+// Cloud and tool CLIs keep long-lived credentials under the home directory;
+// only the paths are reported.
+func TestFileSecretsCLICredentialStores(t *testing.T) {
+	env := testEnv(t, "HOME=/home/app")
+	files := map[string]string{
+		"/home/app/.config/gcloud/application_default_credentials.json": "secrets.files.gcloud_credentials",
+		"/root/.config/gcloud/credentials.db":                           "secrets.files.gcloud_credentials",
+		"/home/app/.azure/msal_token_cache.json":                        "secrets.files.azure_cli_credentials",
+		"/home/ops/.azure/service_principal_entries.json":               "secrets.files.azure_cli_credentials",
+		"/home/app/.config/gh/hosts.yml":                                "secrets.files.github_cli",
+		"/root/.vault-token":                                            "secrets.files.vault_token",
+		"/home/app/.terraform.d/credentials.tfrc.json":                  "secrets.files.terraform_credentials",
+		"/home/app/.cache/huggingface/token":                            "secrets.files.huggingface_token",
+		"/home/app/.npmrc":                                              "secrets.files.package_registry_config",
+		"/home/ops/.pypirc":                                             "secrets.files.package_registry_config",
+	}
+	for f := range files {
+		writeFile(t, env, f, fileSecretMarker)
+	}
+	// Configuration next to the credentials is not a credential.
+	writeFile(t, env, "/home/app/.config/gcloud/configurations/config_default", fileSecretMarker)
+	writeFile(t, env, "/home/app/.azure/azureProfile.json", fileSecretMarker)
+	writeFile(t, env, "/home/app/.config/gh/config.yml", fileSecretMarker)
+
+	fs, err := FileSecrets{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, f := range fs {
+		got[f.ID] = f.Evidence
+		if strings.Contains(f.Evidence, fileSecretMarker) {
+			t.Fatalf("file content in evidence: %q", f.Evidence)
+		}
+		for _, notCred := range []string{"config_default", "azureProfile", "config.yml"} {
+			if strings.Contains(f.Evidence, notCred) {
+				t.Fatalf("%s reported: %q", notCred, f.Evidence)
+			}
+		}
+	}
+	for path, id := range files {
+		if !strings.Contains(got[id], path) {
+			t.Errorf("%s: %s not in evidence %q", id, path, got[id])
+		}
+	}
+	if len(got) != 7 {
+		t.Errorf("got %d finding IDs, want 7: %v", len(got), findingIDs(fs))
+	}
+}

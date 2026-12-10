@@ -38,6 +38,7 @@ public interface.
 
 ### Added
 
+- `secrets.files`: CLI credential stores in home directories — gcloud (`application_default_credentials.json`, `credentials.db`), Azure CLI (token cache, service principal entries), GitHub CLI `hosts.yml`, `~/.vault-token`, Terraform CLI `credentials.tfrc.json`, Hugging Face token, `.npmrc`/`.pypirc` (medium). gcloud and Azure CLI files count as cloud credentials in `cloud_credentials_exfiltrated`. Paths only, contents never read.
 - `secrets.env`: value patterns for Anthropic, OpenAI (project, service-account, admin and legacy keys) and Hugging Face keys, and npm, PyPI and Docker Hub tokens (`secrets.env.anthropic_api_key`, `openai_api_key`, `hugging_face_token`, `npm_token`, `pypi_token`, `docker_hub_token`). Under a neutral variable name they were missed.
 - `k8s.rbac`: `pods_modify` (critical) — update/patch on pods swaps a running pod's container image, running attacker code with that pod's token, Secrets and network (part of `exec_into_other_pods`); `pods_portforward` (high) — tunnels to any pod's ports through the API server, past NetworkPolicy. Both were missed.
 - `--fix`: `pod_security_baseline` — a Namespace manifest with Pod Security `enforce: baseline` (and `warn: restricted`) labels, emitted for runtime-socket, sensitive host mount, hostPID/hostNetwork and privileged findings, with a dry-run command to preview rejected pods.

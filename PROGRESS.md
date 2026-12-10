@@ -640,3 +640,10 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestEnvSecretsAIAndRegistryKeys` (7 key shapes, 3 look-alikes; test values are assembled at run time so no literal in the repo looks like a key to secret scanners; values never in evidence).
 - 2026-12-10T02:33Z loop A: review pass finished (secrets.env).
 - 2026-12-10T02:33Z loop A: in progress — review: secrets.files coverage of cloud/CLI credential stores
+
+## 2026-12-10 — loop A (review: secrets.files coverage)
+
+- Gap (false negative): only AWS, kubeconfig, docker, SSH, git, netrc and pgpass were looked for in home directories. Added (paths only, never read): gcloud ADC / `credentials.db` → `secrets.files.gcloud_credentials`; Azure CLI `msal_token_cache.json`, `accessTokens.json`, `service_principal_entries.json` → `azure_cli_credentials`; `~/.config/gh/hosts.yml` → `github_cli`; `~/.vault-token` → `vault_token`; `~/.terraform.d/credentials.tfrc.json` → `terraform_credentials`; `~/.cache/huggingface/token`, `~/.huggingface/token` → `huggingface_token` (all High); `.npmrc`/`.pypirc` → `package_registry_config` (Medium, may not hold a token). gcloud and Azure CLI join `cloud_credentials_exfiltrated`.
+- Tests: `TestFileSecretsCLICredentialStores` (10 files, config files next to them not reported, no content in evidence), `TestAttackPathCLICloudCredentials` (also pins `pods_modify` → `exec_into_other_pods` and wildcard-alone → no path).
+- Catalog, docs/checks.md, README, CHANGELOG updated.
+- 2026-12-10T02:34Z loop A: review pass finished (secrets.files).

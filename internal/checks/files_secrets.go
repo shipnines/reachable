@@ -68,6 +68,27 @@ var (
 	kindPgpass = fileKind{"pgpass", check.High, ".pgpass readable",
 		".pgpass stores PostgreSQL passwords in plain text.",
 		"Remove .pgpass; use a secret manager or IAM database authentication."}
+	kindGcloud = fileKind{"gcloud_credentials", check.High, "gcloud credentials readable",
+		"gcloud's application default credentials or credential database hold refresh tokens or service account keys that work from anywhere.",
+		"Do not ship ~/.config/gcloud in images or volumes; use GKE Workload Identity for the pod's Google identity."}
+	kindAzureCLI = fileKind{"azure_cli_credentials", check.High, "Azure CLI credentials readable",
+		"The Azure CLI token cache and service principal entries hold refresh tokens or client secrets for Azure tenants.",
+		"Do not ship ~/.azure in images or volumes; use Azure Workload Identity for the pod's Azure identity."}
+	kindGHCLI = fileKind{"github_cli", check.High, "GitHub CLI credentials readable",
+		"gh stores its OAuth token in ~/.config/gh/hosts.yml when no keyring is available, with access to the user's repositories.",
+		"Remove the gh config from the workload; use a short-lived, narrowly scoped token injected at runtime."}
+	kindVaultToken = fileKind{"vault_token", check.High, "Vault token file readable",
+		"~/.vault-token is the Vault CLI's login token, valid for every secret its policies allow until it expires.",
+		"Do not leave a CLI token in the workload; use the Vault agent or Kubernetes auth with short TTLs."}
+	kindTerraform = fileKind{"terraform_credentials", check.High, "Terraform CLI credentials readable",
+		"credentials.tfrc.json holds API tokens for HCP Terraform / Terraform Enterprise, which can run plans with the workspaces' cloud credentials.",
+		"Remove the Terraform CLI credentials from the workload; use short-lived team or run tokens injected at runtime."}
+	kindHFToken = fileKind{"huggingface_token", check.High, "Hugging Face token file readable",
+		"The cached Hugging Face token gives access to the account's private models and datasets, and write access if the token allows it.",
+		"Do not bake the token into images or volumes; inject a read-only fine-grained token at runtime."}
+	kindRegistryRC = fileKind{"package_registry_config", check.Medium, "Package registry config readable",
+		".npmrc and .pypirc often carry publish tokens for npm or PyPI, which can push a malicious release of the organisation's packages.",
+		"Keep registry tokens out of images; inject a read-only token at build time and never ship it in the final image."}
 	kindDotenv = fileKind{"dotenv", check.Medium, ".env file readable",
 		".env files commonly hold database passwords and API keys for the application.",
 		"Do not ship .env files in images; inject configuration from Secrets at runtime and keep secrets out of the image."}
@@ -97,6 +118,18 @@ func (FileSecrets) Run(ctx context.Context, env *check.Env) ([]check.Finding, er
 		s.try(kindGit, path.Join(home, ".git-credentials"))
 		s.try(kindNetrc, path.Join(home, ".netrc"))
 		s.try(kindPgpass, path.Join(home, ".pgpass"))
+		s.try(kindGcloud, path.Join(home, ".config/gcloud/application_default_credentials.json"))
+		s.try(kindGcloud, path.Join(home, ".config/gcloud/credentials.db"))
+		s.try(kindAzureCLI, path.Join(home, ".azure/msal_token_cache.json"))
+		s.try(kindAzureCLI, path.Join(home, ".azure/accessTokens.json"))
+		s.try(kindAzureCLI, path.Join(home, ".azure/service_principal_entries.json"))
+		s.try(kindGHCLI, path.Join(home, ".config/gh/hosts.yml"))
+		s.try(kindVaultToken, path.Join(home, ".vault-token"))
+		s.try(kindTerraform, path.Join(home, ".terraform.d/credentials.tfrc.json"))
+		s.try(kindHFToken, path.Join(home, ".cache/huggingface/token"))
+		s.try(kindHFToken, path.Join(home, ".huggingface/token"))
+		s.try(kindRegistryRC, path.Join(home, ".npmrc"))
+		s.try(kindRegistryRC, path.Join(home, ".pypirc"))
 		s.walk(ctx, path.Join(home, ".ssh"), 1, func(rel string) (fileKind, bool) {
 			base := path.Base(rel)
 			if strings.HasPrefix(base, "id_") && !strings.HasSuffix(base, ".pub") {

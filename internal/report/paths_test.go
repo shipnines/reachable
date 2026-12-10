@@ -240,3 +240,20 @@ func TestAttackPathCredentialStores(t *testing.T) {
 		t.Errorf("vault_reachable: paths %v", got)
 	}
 }
+
+func TestAttackPathCLICloudCredentials(t *testing.T) {
+	for _, id := range []string{"secrets.files.gcloud_credentials", "secrets.files.azure_cli_credentials"} {
+		got := pathIDs(AttackPaths(fs(id, "network.egress.http")))
+		if !strings.Contains(strings.Join(got, ","), "cloud_credentials_exfiltrated") {
+			t.Errorf("%s + egress: got %v, want cloud_credentials_exfiltrated", id, got)
+		}
+	}
+	// Patching pods counts as running code in other pods; wildcards alone
+	// no longer claim a path.
+	if got := pathIDs(AttackPaths(fs("k8s.rbac.pods_modify"))); strings.Join(got, ",") != "exec_into_other_pods" {
+		t.Errorf("pods_modify: got %v, want exec_into_other_pods", got)
+	}
+	if got := pathIDs(AttackPaths(fs("k8s.sa_token.mounted", "k8s.rbac.wildcard"))); len(got) != 0 {
+		t.Errorf("wildcard alone: got %v, want none", got)
+	}
+}
