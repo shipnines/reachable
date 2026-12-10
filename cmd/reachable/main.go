@@ -249,6 +249,27 @@ func (o *scanOptions) build(fs *flag.FlagSet, stderr io.Writer) (*scanner, bool)
 	if err != nil {
 		return fail(err)
 	}
+	// Flags that name what to probe must reach the check that probes it.
+	// Otherwise the check is skipped (or never runs), nothing is reported,
+	// and a --fail-on gate passes on segmentation that was never tested.
+	for _, need := range []struct {
+		flag, check string
+		set         bool
+	}{
+		{"--expect-deny", "network.expect_deny", len(denies) > 0},
+		{"--scan-cidr", "network.unauth_services", len(cidrs) > 0},
+		{"--targets", "network.unauth_services", len(extraTargets) > 0},
+	} {
+		if !need.set {
+			continue
+		}
+		if *o.noNetwork {
+			return fail(fmt.Errorf("%s needs the network: it cannot be combined with --no-network", need.flag))
+		}
+		if !selectedID(selected, need.check) {
+			return fail(fmt.Errorf("%s is used by check %s, which --only/--skip leaves out", need.flag, need.check))
+		}
+	}
 	return &scanner{
 		selected: selected, timeout: *o.timeout, noNetwork: *o.noNetwork,
 		concurrency: *o.concurrency, cidrs: cidrs, denies: denies, ports: scanPorts,
@@ -408,7 +429,7 @@ func scan(args []string, stdout, stderr io.Writer) int {
 	fix := fs.Bool("fix", false, "add a \"How to close this\" section with ready-to-apply snippets (securityContext patch, Pod Security namespace labels, NetworkPolicies, kubelet config, commands to find the RBAC bindings); never applied")
 	failOn := fs.String("fail-on", "", "exit 2 if any finding is at or above this severity (info|low|medium|high|critical)")
 	notifyURL := fs.String("notify-url", "", "with --baseline: POST a summary of NEW and escalated findings (IDs, titles, severities; never evidence) to this webhook (Slack-compatible)")
-	notifyMin := fs.String("notify-min", "low", "with --notify-url: only notify for new findings at or above this severity")
+	notifyMin := fs.String("notify-min", "low", "with --notify-url: only notify for new or escalated findings at or above this severity")
 	if err := fs.Parse(args); err != nil {
 		return 64
 	}
@@ -689,6 +710,15 @@ func colorAllowed() bool {
 }
 
 // failedChecks returns the IDs of checks that ended with an error.
+func selectedID(cs []check.Check, id string) bool {
+	for _, c := range cs {
+		if c.ID() == id {
+			return true
+		}
+	}
+	return false
+}
+
 func failedChecks(rep *report.Report) []string {
 	var out []string
 	for _, r := range rep.Results {

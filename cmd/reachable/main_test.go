@@ -390,3 +390,30 @@ func TestMirrorReadinessProbeNeverSucceeds(t *testing.T) {
 		t.Fatalf("readiness command %q exits 0: the mirror pod would become ready", cmd)
 	}
 }
+
+// Flags naming what to probe must reach a check that probes it; otherwise
+// the scan reports nothing about them and a --fail-on gate passes.
+func TestScanRejectsProbeFlagsThatCannotRun(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		msg  string
+	}{
+		{[]string{"scan", "--no-network", "--expect-deny", "10.0.0.1:5432"}, "--expect-deny needs the network"},
+		{[]string{"scan", "--no-network", "--targets", "10.0.0.1:6379"}, "--targets needs the network"},
+		{[]string{"scan", "--no-network", "--scan-cidr", "10.0.0.0/30"}, "--scan-cidr needs the network"},
+		{[]string{"scan", "--only", "host", "--expect-deny", "10.0.0.1:5432"}, "--expect-deny is used by check network.expect_deny"},
+		{[]string{"scan", "--skip", "network", "--expect-deny", "10.0.0.1:5432"}, "network.expect_deny, which --only/--skip leaves out"},
+		{[]string{"scan", "--skip", "network.unauth_services", "--targets", "10.0.0.1:6379"}, "--targets is used by check network.unauth_services"},
+		{[]string{"serve", "--only", "secrets", "--scan-cidr", "10.0.0.0/30"}, "--scan-cidr is used by check network.unauth_services"},
+	} {
+		var out, errb bytes.Buffer
+		if code := run(tc.args, &out, &errb); code != 64 || !strings.Contains(errb.String(), tc.msg) {
+			t.Errorf("%v: exit %d, stderr %q; want 64 and %q", tc.args, code, errb.String(), tc.msg)
+		}
+	}
+	// Selecting the check by its prefix is enough.
+	var out, errb bytes.Buffer
+	if code := run([]string{"scan", "--only", "network.expect_deny", "--expect-deny", "127.0.0.1:1", "--timeout", "200ms", "--format", "json"}, &out, &errb); code != 0 && code != 2 {
+		t.Errorf("--only network.expect_deny --expect-deny: exit %d, stderr %q", code, errb.String())
+	}
+}

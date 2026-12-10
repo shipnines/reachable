@@ -1131,3 +1131,10 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: `TestBaselineEscalation` (JSON round trip, gate, Markdown, text, severity drop, re-baselining clears state), `TestBuildIncludesEscalated`; both mutation-checked. README and CHANGELOG updated.
 - 2026-12-10T05:27Z loop A: done (review: baseline diff and core runner).
 - 2026-12-10T05:27Z loop A: in progress — review: CLI flag handling (cmd/reachable scan)
+
+## 2026-12-10 — loop A (review: CLI flag handling)
+
+- Bug (silent CI pass): `--expect-deny`, `--targets` and `--scan-cidr` were accepted together with `--no-network` or with `--only`/`--skip` that drops the check using them; the check was skipped or never ran, skipped checks are not "failed", and `--no-network --only network.expect_deny --expect-deny db:5432 --fail-on low` exited 0. `scanOptions.build` (shared by `scan` and `serve`) now rejects these with exit 64 and names the flag and check. Chart, lab, Makefile and CI never combine them.
+- Re-read the rest of `scan`: report written only after the scan (so `--baseline x --out x` is safe), close errors fail the run, notify after report; `--notify-min` help now says "new or escalated".
+- Test: `TestScanRejectsProbeFlagsThatCannotRun` (7 combinations incl. `serve`; selecting by prefix still works). CHANGELOG updated.
+- 2026-12-10T05:28Z loop A: done (review: CLI flag handling).
