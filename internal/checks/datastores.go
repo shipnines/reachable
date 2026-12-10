@@ -24,8 +24,18 @@ func dialDeadline(ctx context.Context, env *check.Env, addr string) (net.Conn, e
 	if err != nil {
 		return nil, err
 	}
-	armConn(ctx, env, c) // the watch ends with ctx; a late deadline on a closed c is harmless
-	return c, nil
+	return &armedConn{Conn: c, stop: armConn(ctx, env, c)}, nil
+}
+
+// armedConn ends armConn's context watch when the connection is closed.
+type armedConn struct {
+	net.Conn
+	stop func() bool
+}
+
+func (c *armedConn) Close() error {
+	c.stop()
+	return c.Conn.Close()
 }
 
 // armConn bounds a raw probe connection by env.Timeout and by ctx: the
