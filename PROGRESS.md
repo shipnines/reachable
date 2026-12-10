@@ -960,3 +960,4 @@ Newest entries at the bottom. One entry per iteration.
 - Gap: ttyd started without `-c` gives its terminal to every visitor (a shell when writable: `-W` or before 1.7.0; otherwise a live read-only view). New probe `ttyd` (7681): one `GET /token`; critical only for exactly `{"token": ""}`. The WebSocket terminal is never opened; a non-empty token (a credential) is neither reported nor recorded. Joins `exec_into_other_pods`.
 - Tests: dashboards table case, `TestProbeTTYdShapes` (six look-alikes incl. a real token, plus 401). Catalog, docs/checks.md, README, CHANGELOG updated.
 - 2026-12-10T04:23Z loop C: done (ttyd).
+- 2026-12-10T04:23Z loop A: in progress — review: loop C's newest probes (ComfyUI, Langflow, TorchServe, Portainer, ttyd)
