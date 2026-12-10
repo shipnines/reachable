@@ -1151,3 +1151,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestDetectHostNetworkLayouts` (12 layouts: Calico IPIP pod/node, all fallback tunnels, EKS, AKS, GKE, kubenet, Cilium, kind, dind pod, Docker host, k8s node with docker0 + flannel); fallback-tunnel and dind rules mutation-checked. CHANGELOG updated. Finding ID unchanged.
 - 2026-12-10T05:47Z loop B: done (review: hostNetwork detection).
 - 2026-12-10T05:48Z loop B: in progress — review: hostPID detection (systemd PID 1 in system containers)
+
+## 2026-12-10 — loop B (review: hostPID detection)
+
+- Bug (false positive, high): `DetectHostPID` treated any `systemd` / `/sbin/init` PID 1 as the node's init, so reachable run inside a system container (LXD/LXC, sysbox, `podman --systemd`) reported `host.mounts.host_pid`. The init-system fallback now also requires PID 1 to be in a different mount namespace (`/proc/1/ns/mnt` ≠ `/proc/self/ns/mnt`); unreadable links (PID 1 owned by another user) keep the old verdict, `kthreadd` as PID 2 still decides alone. Note the kthreadd test already covers almost every real hostPID pod; the fallback mainly matters for nested nodes (kind), where it stays on.
+- Test: `TestDetectHostPID` extended (same/different mount namespace, kthreadd overrides); mutation-checked. CHANGELOG updated. Finding ID unchanged.
+- 2026-12-10T05:49Z loop B: done (review: hostPID detection).

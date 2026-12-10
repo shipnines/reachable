@@ -3,6 +3,8 @@ package checks
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -235,6 +237,34 @@ func TestDetectHostPID(t *testing.T) {
 	writeFile(t, env2, "/proc/2/comm", "kthreadd\n")
 	if !DetectHostPID(env2) {
 		t.Fatal("kthreadd not detected")
+	}
+
+	// System container (LXD, sysbox): its own systemd is PID 1, same mount ns.
+	link := func(env *check.Env, p, target string) {
+		t.Helper()
+		_ = os.Remove(env.Path(p))
+		if err := os.MkdirAll(filepath.Dir(env.Path(p)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, env.Path(p)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link(env, "/proc/self/ns/mnt", "mnt:[4026532301]")
+	link(env, "/proc/1/ns/mnt", "mnt:[4026532301]")
+	if DetectHostPID(env) {
+		t.Fatal("systemd PID 1 of a system container detected as hostPID")
+	}
+	// hostPID: the node's systemd lives in another mount namespace.
+	link(env, "/proc/1/ns/mnt", "mnt:[4026531841]")
+	if !DetectHostPID(env) {
+		t.Fatal("node systemd in another mount namespace not detected")
+	}
+	// kthreadd wins regardless of namespaces.
+	writeFile(t, env, "/proc/2/comm", "kthreadd\n")
+	link(env, "/proc/1/ns/mnt", "mnt:[4026532301]")
+	if !DetectHostPID(env) {
+		t.Fatal("kthreadd not detected with matching mount namespaces")
 	}
 }
 

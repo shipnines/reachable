@@ -451,7 +451,19 @@ func DetectHostPID(env *check.Env) bool {
 	}
 	argv0 := strings.SplitN(string(b), "\x00", 2)[0]
 	base := argv0[strings.LastIndex(argv0, "/")+1:]
-	return base == "systemd" || (base == "init" && strings.HasPrefix(argv0, "/sbin/"))
+	if base != "systemd" && !(base == "init" && strings.HasPrefix(argv0, "/sbin/")) {
+		return false
+	}
+	// System containers (LXD/LXC, sysbox, podman --systemd) run their own
+	// systemd as PID 1. That PID 1 shares our mount namespace; the node's
+	// init, seen through hostPID, does not. When the links cannot be read
+	// (PID 1 belongs to another user), keep the init-system verdict.
+	self, err1 := os.Readlink(env.Path("/proc/self/ns/mnt"))
+	one, err2 := os.Readlink(env.Path("/proc/1/ns/mnt"))
+	if err1 == nil && err2 == nil && self == one {
+		return false
+	}
+	return true
 }
 
 var nodeIfacePrefixes = []string{"cni", "cbr", "azure", "docker", "flannel", "cali", "vxlan.calico", "cilium_", "kube-ipvs", "tunl", "weave", "kube-bridge", "virbr", "ens", "enp", "eno"}
