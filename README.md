@@ -271,14 +271,18 @@ for IPv6) are refused, and so are several ranges that add up to more than
 
 This is noisy by design:
 
-- It opens one TCP connection per host × port (about 30 ports today), so a /22
-  is roughly 30 000 connection attempts. Network IDS, cloud flow-log
+- It opens one TCP connection per host × port (more than 60 ports today), so
+  a /22 is over 60 000 connection attempts. Network IDS, cloud flow-log
   detections (GuardDuty, Defender, Security Command Center) and
   NetworkPolicy deny logs will likely flag it as a port scan.
 - Open ports then get one protocol probe each, exactly as for discovered
   targets: no credentials, no writes.
-- The scan gets its own time budget (up to 15 minutes); lower `--timeout` or
-  raise `--concurrency` to speed it up.
+- The scan gets its own time budget (up to 15 minutes). Where closed ports
+  drop packets instead of refusing them (NetworkPolicy, security groups),
+  every attempt waits the full `--timeout`: at the defaults (2 s, 16 in
+  parallel) even a /24 (about 16 000 attempts) needs over 30 minutes, so
+  the check stops at the budget with an error. Use something like
+  `--concurrency 256 --timeout 500ms`; a /22 then takes a few minutes.
 
 Tell your security team before running it, and prefer the default discovery
 (service env vars, Kubernetes API, `--targets`) for scheduled runs.
