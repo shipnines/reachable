@@ -183,6 +183,8 @@ type rbacRule struct {
 	// groupResources, when set, replaces group/resources: each entry is
 	// matched with its own API group.
 	groupResources []groupResource
+	// verbsFor overrides verbs for a groupResources entry, by resource.
+	verbsFor map[string][]string
 	// also, when set, is a second permission that some rule must grant
 	// too before the finding applies.
 	also *rbacRule
@@ -337,6 +339,24 @@ var dangerousRBAC = []rbacRule{
 		},
 	},
 	{
+		// kube-proxy programs a Service from every EndpointSlice labelled
+		// with its name, whoever manages the slice, so creating one adds
+		// backends to any Service in scope. Endpoints are rewritten by the
+		// endpoints controller for Services with a selector, so only
+		// update/patch counts there (create is the legacy leader-election
+		// grant). Write access to both was removed from the edit/admin
+		// roles in Kubernetes 1.22 for CVE-2021-25740.
+		id: "endpoints_hijack", sev: check.High,
+		title:       "ServiceAccount can redirect Service traffic (Endpoints/EndpointSlices)",
+		impact:      "Writing EndpointSlices (or the Endpoints of a Service) adds attacker-chosen IPs as backends of existing Services in scope, so a share of their clients' requests, credentials and tokens included, reaches the attacker; the backend IPs may also point into other namespaces or at node-local addresses (CVE-2021-25740).",
+		remediation: "Remove create/update/patch on endpointslices (discovery.k8s.io) and update/patch on endpoints; only the endpoint controllers and dedicated network operators need them.",
+		verbs:       []string{"create", "update", "patch"},
+		groupResources: []groupResource{
+			{"discovery.k8s.io", "endpointslices"}, {"", "endpoints"},
+		},
+		verbsFor: map[string][]string{"endpoints": {"update", "patch"}},
+	},
+	{
 		id: "secrets_read", sev: check.High,
 		title:       "ServiceAccount can read secrets",
 		impact:      "Reading secrets exposes credentials of other workloads, ServiceAccount tokens and TLS keys in scope.",
@@ -462,6 +482,25 @@ func (d rbacRule) matches(rule ResourceRule) bool {
 	if d.id == "wildcard" {
 		return contains(rule.Verbs, "*") || contains(rule.Resources, "*")
 	}
+	if len(d.groupResources) > 0 {
+		for _, gr := range d.groupResources {
+			verbs := d.verbs
+			if v, ok := d.verbsFor[gr.resource]; ok {
+				verbs = v
+			}
+			if !anyVerb(rule.Verbs, verbs) {
+				continue
+			}
+			// See below: a create-only rule with resourceNames grants nothing.
+			if len(rule.ResourceNames) > 0 && !strings.Contains(gr.resource, "/") && onlyCreate(rule.Verbs, verbs) {
+				continue
+			}
+			if (contains(rule.APIGroups, "*") || contains(rule.APIGroups, gr.group)) && resourceMatches(rule.Resources, gr.resource) {
+				return true
+			}
+		}
+		return false
+	}
 	if !anyVerb(rule.Verbs, d.verbs) {
 		return false
 	}
@@ -470,14 +509,6 @@ func (d rbacRule) matches(rule ResourceRule) bool {
 	// resourceNames grants nothing. Subresources (pods/exec,
 	// serviceaccounts/token) are created on a named parent and do honour it.
 	if len(rule.ResourceNames) > 0 && !d.hasSubresource() && onlyCreate(rule.Verbs, d.verbs) {
-		return false
-	}
-	if len(d.groupResources) > 0 {
-		for _, gr := range d.groupResources {
-			if (contains(rule.APIGroups, "*") || contains(rule.APIGroups, gr.group)) && resourceMatches(rule.Resources, gr.resource) {
-				return true
-			}
-		}
 		return false
 	}
 	if d.group != "*any*" && !contains(rule.APIGroups, "*") && !contains(rule.APIGroups, d.group) {

@@ -1191,3 +1191,10 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestCapabilityFindingsNodeWideCaps` (each cap alone and on top of the Docker default set; default set stays low); mutation-checked. Catalog, docs/checks.md, CHANGELOG updated. Same ID.
 - 2026-12-10T06:06Z loop C: done (review: host.privileges capability table).
 - 2026-12-10T06:07Z loop C: in progress — gap: k8s.rbac write access to Endpoints/EndpointSlices (Service traffic hijack, CVE-2021-25740)
+
+## 2026-12-10 — loop C (gap: k8s.rbac Service traffic redirect)
+
+- Gap (false negative): write access to Endpoints/EndpointSlices was not reported. kube-proxy programs a Service from every EndpointSlice labelled `kubernetes.io/service-name`, whoever manages it, so `create` on endpointslices adds attacker backends to any Service in scope (CVE-2021-25740; removed from edit/admin in 1.22). New `k8s.rbac.endpoints_hijack` (high; medium with resourceNames): create/update/patch on `endpointslices` (discovery.k8s.io), update/patch on `endpoints`. `create` on endpoints alone (legacy leader-election grant; the controller owns Endpoints of selector Services) stays quiet. `rbacRule.verbsFor` gives a groupResources entry its own verbs; the group-resource path of `matches` now checks verbs per entry (workloads_create unchanged).
+- Considered, not added: create/patch on services (externalIPs MITM, CVE-2020-8554) — part of the edit role and blocked by DenyServiceExternalIPs, which reachable cannot see; too noisy for its value.
+- Test: `TestRBACEndpointsHijack` (9 rule shapes + wildcard rating); verbsFor mutation-checked (2 failures). Listed as standalone in `TestRBACFindingsInAttackPaths` (interception, not a credential by itself). README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T06:09Z loop C: done (gap: k8s.rbac Service traffic redirect).

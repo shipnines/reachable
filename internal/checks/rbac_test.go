@@ -667,3 +667,54 @@ func TestAPIClientsBoundResponseHeaders(t *testing.T) {
 		}
 	}
 }
+
+// Writing EndpointSlices adds backends to any Service; on Endpoints only
+// update/patch counts (create is the legacy leader-election grant and the
+// controller owns Endpoints of Services with a selector).
+func TestRBACEndpointsHijack(t *testing.T) {
+	cases := []struct {
+		name string
+		rule string
+		want bool
+		sev  check.Severity
+	}{
+		{"slices create", `{"verbs":["create"],"apiGroups":["discovery.k8s.io"],"resources":["endpointslices"]}`, true, check.High},
+		{"slices patch", `{"verbs":["patch"],"apiGroups":["discovery.k8s.io"],"resources":["endpointslices"]}`, true, check.High},
+		{"slices read only", `{"verbs":["get","list","watch"],"apiGroups":["discovery.k8s.io"],"resources":["endpointslices"]}`, false, 0},
+		{"slices wrong group", `{"verbs":["create"],"apiGroups":[""],"resources":["endpointslices"]}`, false, 0},
+		{"endpoints update", `{"verbs":["update"],"apiGroups":[""],"resources":["endpoints"]}`, true, check.High},
+		{"endpoints named update", `{"verbs":["get","update"],"apiGroups":[""],"resources":["endpoints"],"resourceNames":["my-lock"]}`, true, check.Medium},
+		{"endpoints create (leader election)", `{"verbs":["get","create"],"apiGroups":[""],"resources":["endpoints"]}`, false, 0},
+		{"named slice create grants nothing", `{"verbs":["create"],"apiGroups":["discovery.k8s.io"],"resources":["endpointslices"],"resourceNames":["x"]}`, false, 0},
+		{"group wildcard", `{"verbs":["create"],"apiGroups":["*"],"resources":["endpointslices"]}`, true, check.High},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := analyzeRules(&RulesReview{Namespace: "app", ResourceRules: mustRules(t, tc.rule)})
+			var got *check.Finding
+			for i := range fs {
+				if fs[i].ID == "k8s.rbac.endpoints_hijack" {
+					got = &fs[i]
+				}
+			}
+			if (got != nil) != tc.want {
+				t.Fatalf("endpoints_hijack = %v, want %v (%v)", got != nil, tc.want, findingIDs(fs))
+			}
+			if got != nil && got.Severity != tc.sev {
+				t.Fatalf("severity %v, want %v", got.Severity, tc.sev)
+			}
+		})
+	}
+	// `*` verbs on leases (leader election) stay low; on endpointslices
+	// they are rated by endpoints_hijack.
+	for rule, sev := range map[string]check.Severity{
+		`{"verbs":["*"],"apiGroups":["coordination.k8s.io"],"resources":["leases"]}`:      check.Low,
+		`{"verbs":["*"],"apiGroups":["discovery.k8s.io"],"resources":["endpointslices"]}`: check.High,
+	} {
+		for _, f := range analyzeRules(&RulesReview{Namespace: "app", ResourceRules: mustRules(t, rule)}) {
+			if f.ID == "k8s.rbac.wildcard" && f.Severity != sev {
+				t.Errorf("wildcard %s: %v, want %v", rule, f.Severity, sev)
+			}
+		}
+	}
+}
