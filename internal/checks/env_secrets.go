@@ -3,8 +3,11 @@ package checks
 import (
 	"context"
 	"fmt"
+	"os"
+	"path"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/rsk0-app/reachable/internal/check"
@@ -108,7 +111,90 @@ func (EnvSecrets) Run(_ context.Context, env *check.Env) ([]check.Finding, error
 			Remediation: "Move secrets out of the environment, or confirm these are not credentials.",
 		})
 	}
+	if f := sharedProcessFinding(env); f != nil {
+		out = append(out, *f)
+	}
 	return out, nil
+}
+
+// sharedProcessFinding reports other containers' processes whose
+// environment this process can open, in a pod with shareProcessNamespace
+// (PID 1 is the pause container). Files are opened and closed, never read;
+// only process names (comm) are reported. hostPID is host.mounts' finding.
+func sharedProcessFinding(env *check.Env) *check.Finding {
+	cmd, err := os.ReadFile(env.Path("/proc/1/cmdline"))
+	if err != nil {
+		return nil
+	}
+	if arg0, _, _ := strings.Cut(string(cmd), "\x00"); path.Base(arg0) != "pause" || DetectHostPID(env) {
+		return nil
+	}
+	selfNS, err := os.Readlink(env.Path("/proc/self/ns/mnt"))
+	if err != nil {
+		return nil
+	}
+	entries, err := os.ReadDir(env.Path("/proc"))
+	if err != nil {
+		return nil
+	}
+	var pids []int
+	for _, e := range entries {
+		if pid, err := strconv.Atoi(e.Name()); err == nil && pid > 1 {
+			pids = append(pids, pid)
+		}
+	}
+	sort.Ints(pids)
+	var seen []string
+	for _, pid := range pids {
+		dir := "/proc/" + strconv.Itoa(pid)
+		ns, err := os.Readlink(env.Path(dir + "/ns/mnt"))
+		if err != nil || ns == selfNS {
+			continue // not accessible, or this container's own process
+		}
+		f, err := os.Open(env.Path(dir + "/environ"))
+		if err != nil {
+			continue
+		}
+		_ = f.Close()
+		comm := "?"
+		if b, err := os.ReadFile(env.Path(dir + "/comm")); err == nil {
+			comm = sanitizeComm(string(b))
+		}
+		seen = append(seen, fmt.Sprintf("%s (pid %d)", comm, pid))
+		if len(seen) == 10 {
+			seen = append(seen, "…")
+			break
+		}
+	}
+	if len(seen) == 0 {
+		return nil
+	}
+	return &check.Finding{
+		ID:          "secrets.env.other_containers",
+		Severity:    check.Medium,
+		Title:       "Other containers' environments are readable (shared process namespace)",
+		Impact:      "The pod shares one process namespace, so its other containers' processes (sidecars, agents) are visible: their /proc/<pid>/environ and their filesystem through /proc/<pid>/root are readable from here, with any credentials in them.",
+		Evidence:    "environ readable for: " + strings.Join(seen, ", ") + " (contents not read)",
+		Remediation: "Remove shareProcessNamespace: true from the pod spec, or run the containers as different users so they cannot open each other's /proc entries.",
+	}
+}
+
+// sanitizeComm keeps a process name printable and short; comm is set by
+// the process itself.
+func sanitizeComm(s string) string {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(s) {
+		if r >= 0x20 && r < 0x7f {
+			b.WriteRune(r)
+		}
+		if b.Len() >= 16 {
+			break
+		}
+	}
+	if b.Len() == 0 {
+		return "?"
+	}
+	return b.String()
 }
 
 func slug(s string) string {

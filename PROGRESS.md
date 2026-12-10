@@ -1273,3 +1273,8 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeDask` (8 cases incl. cut reply, older Dask without n_workers, subclass, dial target recorded) and `TestProbeDaskLookalikes` (12 bodies + 404, none dial); fuzz seed and list entry; request-safety test covers it. Dial-target mutation caught. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T06:28Z loop A: done (gap: Dask dashboard).
 - 2026-12-10T06:30Z loop A: in progress — gap: ActiveMQ Classic OpenWire (61616) banner version vs CVE-2023-46604 (unauthenticated RCE, mass-exploited)
+## 2026-12-10 — loop C (gap: shared process namespace)
+
+- Gap (false negative): with `shareProcessNamespace: true` every container of the pod sees the others' processes, and a container running as the same user can open `/proc/<pid>/environ` and `/proc/<pid>/root` of its sidecars (Vault agent, service-mesh proxy, cloud SDK helpers). `secrets.env` only looked at its own environment. New `secrets.env.other_containers` (medium): when PID 1 is the pause container and hostPID is not detected, processes in another mount namespace whose environ can be opened are listed as `comm (pid N)` (max 10, comm sanitised); files are opened and closed, never read. Own-container processes (same mount namespace) and inaccessible ones are skipped.
+- Test: `TestEnvSecretsSharedProcessNamespace` (own process, sidecar, inaccessible process, escape sequence in comm; non-pause PID 1 → nothing); `TestCatalogDynamicIDs` expects the new ID. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T06:30Z loop C: done (gap: shared process namespace).

@@ -2,8 +2,12 @@ package checks
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rsk0-app/reachable/internal/check"
 )
 
 func TestEnvSecrets(t *testing.T) {
@@ -131,5 +135,51 @@ func TestEnvSecretsAIAndRegistryKeys(t *testing.T) {
 				t.Fatalf("evidence %q", fs[0].Evidence)
 			}
 		})
+	}
+}
+
+// shareProcessNamespace: PID 1 is pause, other containers' processes are
+// listed by name when their environ can be opened; this container's own
+// processes (same mount namespace) and unreadable ones are not.
+func TestEnvSecretsSharedProcessNamespace(t *testing.T) {
+	setup := func(t *testing.T, init string) *check.Env {
+		env := testEnv(t)
+		writeFile(t, env, "/proc/1/cmdline", init+"\x00")
+		link := func(p, target string) {
+			full := env.Path(p)
+			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, full); err != nil {
+				t.Fatal(err)
+			}
+		}
+		link("/proc/self/ns/mnt", "mnt:[100]")
+		// pid 7: our own container; 12: envoy sidecar; 20: unreadable
+		// (no ns link); 31: sidecar with an escape-laden name.
+		link("/proc/7/ns/mnt", "mnt:[100]")
+		writeFile(t, env, "/proc/7/environ", "X=1")
+		link("/proc/12/ns/mnt", "mnt:[200]")
+		writeFile(t, env, "/proc/12/environ", "SECRET="+fileSecretMarker)
+		writeFile(t, env, "/proc/12/comm", "envoy\n")
+		writeFile(t, env, "/proc/20/comm", "vault\n")
+		link("/proc/31/ns/mnt", "mnt:[300]")
+		writeFile(t, env, "/proc/31/environ", "A=b")
+		writeFile(t, env, "/proc/31/comm", "agent\x1b[31m\n")
+		return env
+	}
+	fs, err := EnvSecrets{}.Run(context.Background(), setup(t, "/pause"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 1 || fs[0].ID != "secrets.env.other_containers" {
+		t.Fatalf("got %v", findingIDs(fs))
+	}
+	if want := "environ readable for: envoy (pid 12), agent[31m (pid 31) (contents not read)"; fs[0].Evidence != want {
+		t.Fatalf("evidence %q, want %q", fs[0].Evidence, want)
+	}
+	// Without the pause container as PID 1 nothing is reported.
+	if fs, _ := (EnvSecrets{}).Run(context.Background(), setup(t, "/usr/bin/app")); len(fs) != 0 {
+		t.Fatalf("got %v", findingIDs(fs))
 	}
 }

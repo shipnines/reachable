@@ -162,7 +162,7 @@ func TestCatalogDynamicIDs(t *testing.T) {
 	for _, p := range anonProbes {
 		want["k8s.api_anonymous"] = append(want["k8s.api_anonymous"], "k8s.api_anonymous."+p.id)
 	}
-	want["secrets.env"] = []string{"secrets.env.named"}
+	want["secrets.env"] = []string{"secrets.env.named", "secrets.env.other_containers"}
 	for _, p := range secretValuePatterns {
 		want["secrets.env"] = append(want["secrets.env"], "secrets.env."+slug(p.name))
 	}
