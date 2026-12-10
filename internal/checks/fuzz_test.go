@@ -101,7 +101,7 @@ func FuzzHTTPProbeBodies(f *testing.F) {
 		`{"status":"success","data":{"version":"2.53.0\n\u001b[31m","goVersion":"go1.22"}}`,
 		`{"clusterInfo":{"resourceManagerVersion":"3.3.6\n"}}`, `{"action":"ErrorResponse","serverSparkVersion":"3.5\r\n"}`,
 		"ACL support disabled", `["_users"]`, `{"responseHeader":{"status":0},"status":{"a":{}}}`,
-		`{"value":{"ready":true,"message":"Selenium Grid ready."}}`, `{"refresh-interval":3000,"flink-version":"1.18\n1","features":{"web-submit":true}}`, `{"from":0,"total":2,"sessions":[{"id":1}]}`, `{"Browser":"node.js/v20\n\u001b[31m","Protocol-Version":"1.1"}`, `{"Version":"v1.2\n","Database":"","Messages":3,"Unread":1}`,
+		`{"value":{"ready":true,"message":"Selenium Grid ready."}}`, `{"refresh-interval":3000,"flink-version":"1.18\n1","features":{"web-submit":true}}`, `{"from":0,"total":2,"sessions":[{"id":1}]}`, `{"total":1,"used":0,"queued":0,"pending":0,"browsers":{"c":{}}}`, `{"Browser":"node.js/v20\n\u001b[31m","Protocol-Version":"1.1"}`, `{"Version":"v1.2\n","Database":"","Messages":3,"Unread":1}`,
 		`[{"name":"default"}]`, `{"FileStatus":{"type":"DIRECTORY","permission":"755","childrenNum":-1}}`,
 		`{"version":"28.0.1\n","modules":[],"memory":{"maxMemory":1}}`,
 		`{"commit_sha":"a","tag_name":"2.2\r\n","multi_user":false}`,
@@ -236,7 +236,7 @@ func fuzzedHTTPProbe(name string) bool {
 	switch name {
 	case "kubelet-healthz", "kubelet-readonly": // plain HTTP; the kubelet API (10250) needs TLS and stays out
 		return true
-	case "qdrant", "blackbox-exporter", "devtools", "gitea-install", "mailpit", "open-webui", "phpmyadmin", "kube-api-http", "pgadmin", "alloy", "vscode-server", "graphite", "metabase", "thanos-query", "victoriametrics", "vmselect", "vmagent", "mimir", "kong-admin", "weaviate", "chroma", "kafka-ui", "meilisearch", "redisinsight", "netdata", "cadvisor", "dask", "kafka-rest", "schema-registry", "temporal-ui", "kube-state-metrics", "dagster", "pulsar-admin", "longhorn", "tempo", "flower", "mongo-express", "n8n", "spark-ui", "nifi", "cruise-control", "zookeeper-admin", "triton", "chartmuseum", "gotenberg":
+	case "qdrant", "selenoid", "blackbox-exporter", "devtools", "gitea-install", "mailpit", "open-webui", "phpmyadmin", "kube-api-http", "pgadmin", "alloy", "vscode-server", "graphite", "metabase", "thanos-query", "victoriametrics", "vmselect", "vmagent", "mimir", "kong-admin", "weaviate", "chroma", "kafka-ui", "meilisearch", "redisinsight", "netdata", "cadvisor", "dask", "kafka-rest", "schema-registry", "temporal-ui", "kube-state-metrics", "dagster", "pulsar-admin", "longhorn", "tempo", "flower", "mongo-express", "n8n", "spark-ui", "nifi", "cruise-control", "zookeeper-admin", "triton", "chartmuseum", "gotenberg":
 		return true
 	case "ollama", "openai-api", "jupyter", "mlflow", "s3", "clickhouse", "influxdb", "envoy-admin", "istiod-debug",
 		"traefik-api", "haproxy-stats", "spring-actuator", "linkerd-admin", "docker-registry", "harbor", "nexus",

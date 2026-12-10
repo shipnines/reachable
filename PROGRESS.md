@@ -1610,3 +1610,8 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeBlackboxExporter` (recent-probe target must not leak; only `/` requested), `TestProbeBlackboxExporterLookalikes` (5 replies); fuzz list and seed (fuzzed 6 s). README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T07:57Z loop A: done (gap: Prometheus blackbox exporter).
 - 2026-12-10T07:59Z loop A: in progress — gap: SonarQube readable without login (forceAuthentication off: every project's source code and findings)
+## 2026-12-10 — loop B (gap: Selenoid)
+
+- Gap (false negative): Selenoid (Aerokube's Selenium server, 4444) was not probed; the Selenium Grid probe does not match its /status. Selenoid has no authentication of its own (Ggr adds it in front): anyone who reaches it starts browsers inside the cluster and drives them to internal services and cloud metadata, and reads session downloads (VNC sessions can be watched). New probe `selenoid` → high `network.unauth_services.selenoid`: one `GET /status`; numeric total/used/queued/pending (non-negative) and a browsers map of version maps required. Only slot and browser-type counts are recorded; user names, session and container IDs are not; no session created.
+- Test: `TestProbeSelenoid` (busy and empty; one request; user/session IDs must not leak), `TestProbeSelenoidLookalikes` (12 replies incl. Ggr 401 and a Selenium Grid status); fuzz list and seed (fuzzed 5 s); VNC, logs, download, clipboard and session paths added to the request guard. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T08:00Z loop B: done (gap: Selenoid).
