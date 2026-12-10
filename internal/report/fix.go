@@ -139,8 +139,16 @@ spec:
         - ipBlock:
             cidr: 0.0.0.0/0
             except:
-              - 169.254.169.254/32 # AWS, GCP, Azure, Oracle Cloud
+              - 169.254.169.254/32 # AWS, GCP, Azure, Oracle Cloud, DigitalOcean, Hetzner
               - 100.100.100.200/32 # Alibaba Cloud ECS
+    # Without this rule the policy would also cut all IPv6 egress on
+    # dual-stack and IPv6 clusters.
+    - to:
+        - ipBlock:
+            cidr: "::/0"
+            except:
+              - "fd00:ec2::254/128" # AWS (Nitro, IPv6)
+              - "fd20:ce::254/128" # GCP (IPv6)
 `
 		},
 	},

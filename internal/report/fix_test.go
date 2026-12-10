@@ -143,3 +143,21 @@ func TestFixRBACReview(t *testing.T) {
 		}
 	}
 }
+
+// The allow-all-except-IMDS policy must allow both address families:
+// with an IPv4 ipBlock only, it would cut all IPv6 egress on dual-stack
+// and IPv6 clusters (and leave IPv6 IMDS endpoints open).
+func TestFixInstanceMetadataBothFamilies(t *testing.T) {
+	fx := BuildFixes(reportWith("shop", "cloud.metadata.aws_role"))
+	if len(fx) != 1 {
+		t.Fatalf("fixes = %v", fixIDs(fx))
+	}
+	for _, want := range []string{
+		"cidr: 0.0.0.0/0", "- 169.254.169.254/32", "- 100.100.100.200/32",
+		`cidr: "::/0"`, `- "fd00:ec2::254/128"`, `- "fd20:ce::254/128"`,
+	} {
+		if !strings.Contains(fx[0].Snippet, want) {
+			t.Errorf("snippet lacks %q:\n%s", want, fx[0].Snippet)
+		}
+	}
+}

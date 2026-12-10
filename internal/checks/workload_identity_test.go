@@ -177,3 +177,27 @@ func TestWorkloadIdentityAlibabaAndOCI(t *testing.T) {
 		t.Errorf("role ARN alone reported: %v", findingIDs(fs))
 	}
 }
+
+// Evidence built from environment values stays on one line and bounded,
+// like the Alibaba and OCI cases: a value with a newline must not break
+// the one-line evidence (or start a Markdown line in the report).
+func TestWorkloadIdentityEvidenceOneLine(t *testing.T) {
+	long := strings.Repeat("x", 500)
+	env := testEnv(t,
+		"AWS_ROLE_ARN=arn:aws:iam::123456789012:role/a\n# injected",
+		"AWS_WEB_IDENTITY_TOKEN_FILE=/tok"+long,
+		"GOOGLE_APPLICATION_CREDENTIALS=/key\r\n.json",
+		"AZURE_CLIENT_ID=id\nx",
+		"AZURE_FEDERATED_TOKEN_FILE=/az\n"+long,
+	)
+	env.NoNetwork = true
+	fs, err := WorkloadIdentity{}.Run(context.Background(), env)
+	if err != nil || len(fs) != 3 {
+		t.Fatalf("got %v %v", findingIDs(fs), err)
+	}
+	for _, f := range fs {
+		if strings.ContainsAny(f.Evidence, "\r\n") || len(f.Evidence) > 600 {
+			t.Errorf("%s evidence not one bounded line: %q", f.ID, f.Evidence)
+		}
+	}
+}

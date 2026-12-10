@@ -874,3 +874,9 @@ Newest entries at the bottom. One entry per iteration.
 - 2026-12-10T03:49Z loop A: docs — SECURITY.md threat model now states the per-target timeout cut-off and source-side evidence sanitising (both from this session's fixes).
 - 2026-12-10T03:50Z loop A: review follow-up — `probeElasticsearch` has its own HTTP/HTTPS loop and swallowed errors, so a silent 9200 still cost two client timeouts and `probeTarget` never saw the timeout. It now stops and returns the timeout like `anonGET`. `TestElasticsearchNoSchemeRetryAfterTimeout` (one connection).
 - 2026-12-10T03:50Z loop A: in progress — gap: Prometheus admin/lifecycle APIs not reflected in severity
+## 2026-12-10 — loop B (review: notify, --fix, cloud.workload_identity)
+
+- Bug (`--fix`): `block_instance_metadata` was an egress policy with only an IPv4 `ipBlock` (0.0.0.0/0 except IMDS). NetworkPolicies are allow-lists once a policy selects the pod, so on dual-stack/IPv6 clusters it cut all IPv6 egress of the namespace. Added a `::/0` rule excepting AWS `fd00:ec2::254/128` and GCP `fd20:ce::254/128` (quoted CIDRs). `TestFixInstanceMetadataBothFamilies`.
+- Hardening (`cloud.workload_identity`): AWS IRSA role/token path, GCP key-file path and Azure client ID/token path went into evidence raw; now through `truncate` like Alibaba/OCI. `TestWorkloadIdentityEvidenceOneLine` (fails before).
+- Reviewed without changes: notify (only IDs/titles/severities; titles are built from local data, `clean` strips control chars and cuts on rune boundaries; errors name the host only; redirects not followed; retry on 429/5xx/network only). Noted, not changed: `GOOGLE_APPLICATION_CREDENTIALS` may point to an external_account (federation) config rather than a key; telling them apart needs reading the file, which the check deliberately does not.
+- 2026-12-10T03:50Z loop B: done (notify / --fix / workload identity review).

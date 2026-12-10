@@ -28,7 +28,7 @@ func (WorkloadIdentity) Run(ctx context.Context, env *check.Env) ([]check.Findin
 
 	// AWS IRSA (EKS IAM Roles for Service Accounts)
 	if role, tok := getenv("AWS_ROLE_ARN"), getenv("AWS_WEB_IDENTITY_TOKEN_FILE"); role != "" && tok != "" {
-		ev := "role " + role + ", web identity token file " + tok
+		ev := "role " + truncate(role, 200) + ", web identity token file " + truncate(tok, 200)
 		if !exists(env.Path(tok)) {
 			ev += " (token file not present)"
 		}
@@ -71,7 +71,7 @@ func (WorkloadIdentity) Run(ctx context.Context, env *check.Env) ([]check.Findin
 
 	// GCP: long-lived key file
 	if p := getenv("GOOGLE_APPLICATION_CREDENTIALS"); p != "" {
-		ev := "key file " + p
+		ev := "key file " + truncate(p, 200)
 		if !exists(env.Path(p)) {
 			ev += " (file not present)"
 		}
@@ -101,9 +101,9 @@ func (WorkloadIdentity) Run(ctx context.Context, env *check.Env) ([]check.Findin
 
 	// Azure Workload Identity
 	if tok := getenv("AZURE_FEDERATED_TOKEN_FILE"); tok != "" {
-		ev := "federated token file " + tok
+		ev := "federated token file " + truncate(tok, 200)
 		if id := getenv("AZURE_CLIENT_ID"); id != "" {
-			ev = "client ID " + id + ", " + ev
+			ev = "client ID " + truncate(id, 64) + ", " + ev
 		}
 		out = append(out, check.Finding{
 			ID:          "cloud.workload_identity.azure",
