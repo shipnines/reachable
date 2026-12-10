@@ -31,15 +31,21 @@ var forbiddenProbePaths = []string{
 // Every HTTP probe, against a server that answers whatever it is asked,
 // sends at most two requests (the second only to confirm the first), uses
 // GET (etcd's count-only range is the one POST), and never touches an
-// endpoint that returns secrets or changes state.
+// endpoint that returns secrets or changes state. The TLS pass covers the
+// HTTPS-only probes (kubelet) and the HTTPS fallback of the others.
 func TestProbeRequestsAreSafe(t *testing.T) {
+	t.Run("http", func(t *testing.T) { probeRequestsAreSafe(t, httptest.NewServer, 40, "etcd", "vault", "ray") })
+	t.Run("tls", func(t *testing.T) { probeRequestsAreSafe(t, httptest.NewTLSServer, 40, "kubelet", "etcd") })
+}
+
+func probeRequestsAreSafe(t *testing.T, newServer func(http.Handler) *httptest.Server, minProbes int, mustSee ...string) {
 	type req struct{ method, uri, body string }
 	var (
 		mu   sync.Mutex
 		reqs []req
 		body string
 	)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(io.LimitReader(r.Body, 4096))
 		mu.Lock()
 		reqs = append(reqs, req{r.Method, r.URL.RequestURI(), string(b)})
@@ -50,9 +56,18 @@ func TestProbeRequestsAreSafe(t *testing.T) {
 	defer srv.Close()
 	env := testEnv(t)
 	env.Timeout = 300 * time.Millisecond
-	addr := strings.TrimPrefix(srv.URL, "http://")
+	if srv.TLS != nil {
+		// Trust the test certificate as the real InsecureHTTP client
+		// trusts any; keep the no-redirect policy.
+		c := srv.Client()
+		c.Timeout = env.InsecureHTTP.Timeout
+		c.CheckRedirect = env.InsecureHTTP.CheckRedirect
+		env.HTTP, env.InsecureHTTP = c, c
+	}
+	addr := srv.Listener.Addr().String()
 
 	httpProbes := 0
+	seen := map[string]bool{}
 	for _, p := range probes {
 		sawHTTP := false
 		for _, b := range probeGuardBodies {
@@ -92,10 +107,16 @@ func TestProbeRequestsAreSafe(t *testing.T) {
 		}
 		if sawHTTP {
 			httpProbes++
+			seen[p.name] = true
 		}
 	}
 	// Guard against the harness silently testing nothing.
-	if httpProbes < 40 {
+	for _, name := range mustSee {
+		if !seen[name] {
+			t.Errorf("probe %s made no request; harness broken?", name)
+		}
+	}
+	if httpProbes < minProbes {
 		t.Errorf("only %d probes made HTTP requests; harness broken?", httpProbes)
 	}
 }
