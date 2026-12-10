@@ -1701,3 +1701,4 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeRedpandaConsole` (both distributions; one request; version and endpoints must not leak), `TestProbeRedpandaConsoleLookalikes` (8 replies incl. enterprise 401, empty endpoint list, other distributions, SPA page); attack-path test; fuzz list and seed (fuzzed 5 s). README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T08:25Z loop C: done (gap: Redpanda Console).
 - 2026-12-10T08:25Z loop C: in progress — gap: Locust web UI without login (start load against any host from inside the cluster)
+- 2026-12-10T08:26Z loop A: in progress — review: API target discovery (Endpoints notReadyAddresses skipped)
