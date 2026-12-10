@@ -158,11 +158,18 @@ func TestBuildIncludesEscalated(t *testing.T) {
 		{Check: "x", ID: "x.same", Severity: check.High, Title: "Same"},
 	}}}, time.Unix(1, 0))
 	cur.ApplyBaseline(base)
+	mixed := report.New("v", nil, append(cur.Results, check.Result{Check: "y", Status: check.StatusFindings, Findings: []check.Finding{
+		{Check: "y", ID: "y.new", Severity: check.Low, Title: "Fresh"},
+	}}), time.Unix(1, 0))
+	mixed.ApplyBaseline(base)
+	if mp := Build(mixed, check.Low); mp == nil || !strings.HasPrefix(mp.Text, "reachable: 1 new and 1 escalated finding(s) in this host\n") {
+		t.Errorf("mixed payload %+v", mp)
+	}
 	p := Build(cur, check.Low)
 	if p == nil || len(p.New) != 1 || p.New[0].ID != "x.rbac" || p.New[0].BaselineSeverity != "medium" {
 		t.Fatalf("payload %+v", p)
 	}
-	if !strings.HasSuffix(p.Text, "[HIGH] Reads secrets (x.rbac) — escalated, was medium") {
+	if p.Text != "reachable: 1 escalated finding(s) in this host\n[HIGH] Reads secrets (x.rbac) — escalated, was medium" {
 		t.Errorf("text %q", p.Text)
 	}
 }

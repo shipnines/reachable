@@ -73,7 +73,20 @@ func Build(r *report.Report, minSev check.Severity) *Payload {
 		where = "this host"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "reachable: %d new finding(s) in %s", len(p.New), where)
+	escalated := 0
+	for _, it := range p.New {
+		if it.BaselineSeverity != "" {
+			escalated++
+		}
+	}
+	switch {
+	case escalated == 0:
+		fmt.Fprintf(&b, "reachable: %d new finding(s) in %s", len(p.New), where)
+	case escalated == len(p.New):
+		fmt.Fprintf(&b, "reachable: %d escalated finding(s) in %s", escalated, where)
+	default:
+		fmt.Fprintf(&b, "reachable: %d new and %d escalated finding(s) in %s", len(p.New)-escalated, escalated, where)
+	}
 	for i, it := range p.New {
 		if i == maxTextLines {
 			fmt.Fprintf(&b, "\n… and %d more", len(p.New)-maxTextLines)

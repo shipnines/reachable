@@ -1138,3 +1138,4 @@ Newest entries at the bottom. One entry per iteration.
 - Re-read the rest of `scan`: report written only after the scan (so `--baseline x --out x` is safe), close errors fail the run, notify after report; `--notify-min` help now says "new or escalated".
 - Test: `TestScanRejectsProbeFlagsThatCannotRun` (7 combinations incl. `serve`; selecting by prefix still works). CHANGELOG updated.
 - 2026-12-10T05:28Z loop A: done (review: CLI flag handling).
+- 2026-12-10T05:29Z loop A: follow-up to escalated findings — webhook headline says "N escalated" / "N new and M escalated" instead of calling escalations new (plain-new text unchanged); covered in `TestBuildIncludesEscalated`.
