@@ -7,7 +7,15 @@ public interface.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [0.2.0] — not yet tagged
+
 ### Added
+
+- `reachable version` prints the commit and build date (from ldflags in
+  releases, images and `make build`; from Go's VCS stamp otherwise).
+- Helm chart 0.2.0 (appVersion 0.2.0).
 
 - `host.sandbox`: no seccomp filter, unconfined or complain-mode AppArmor, unconfined SELinux type (spc_t, unconfined_t, …), privilege escalation left enabled for non-root processes.
 - `host.cgroup_escape` — cgroup v1 hierarchy mounted read-write with a

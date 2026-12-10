@@ -9,12 +9,14 @@ FROM --platform=$BUILDPLATFORM golang:1.24-bookworm AS build
 ARG TARGETOS=linux
 ARG TARGETARCH
 ARG VERSION=dev
+ARG COMMIT=
+ARG DATE=
 WORKDIR /src
 COPY go.mod ./
 RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/reachable ./cmd/reachable
+    go build -trimpath -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.date=${DATE}" -o /out/reachable ./cmd/reachable
 
 FROM gcr.io/distroless/static-debian12:nonroot
 ARG VERSION=dev

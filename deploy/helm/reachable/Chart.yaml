@@ -2,8 +2,8 @@ apiVersion: v2
 name: reachable
 description: Read-only scanner that reports what an attacker with a foothold in a namespace could reach.
 type: application
-version: 0.1.0
-appVersion: "0.1.0"
+version: 0.2.0
+appVersion: "0.2.0"
 home: https://github.com/rsk0-app/reachable
 sources:
   - https://github.com/rsk0-app/reachable

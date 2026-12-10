@@ -289,3 +289,12 @@ func TestJobFromCLI(t *testing.T) {
 		}
 	}
 }
+
+func TestVersionString(t *testing.T) {
+	oldV, oldC, oldD := version, commit, date
+	defer func() { version, commit, date = oldV, oldC, oldD }()
+	version, commit, date = "0.2.0", "0123456789abcdef0123", "2026-12-10T00:00:00Z"
+	if got := versionString(); got != "reachable 0.2.0 (commit 0123456789ab, built 2026-12-10T00:00:00Z)" {
+		t.Fatalf("got %q", got)
+	}
+}

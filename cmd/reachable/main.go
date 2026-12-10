@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
@@ -24,8 +25,54 @@ import (
 	"github.com/rsk0-app/reachable/internal/serve"
 )
 
-// version is set at build time with -ldflags "-X main.version=...".
-var version = "dev"
+// version, commit and date are set at build time with
+// -ldflags "-X main.version=... -X main.commit=... -X main.date=...".
+// Without them, commit and date come from the VCS stamp Go embeds when
+// building from a git checkout.
+var (
+	version = "dev"
+	commit  = ""
+	date    = ""
+)
+
+// versionString is "reachable <version>", plus "(commit <sha>, built
+// <date>)" when known.
+func versionString() string {
+	c, d, dirty := commit, date, false
+	if info, ok := debug.ReadBuildInfo(); ok && (c == "" || d == "") {
+		for _, s := range info.Settings {
+			switch s.Key {
+			case "vcs.revision":
+				if c == "" {
+					c = s.Value
+				}
+			case "vcs.time":
+				if d == "" {
+					d = s.Value
+				}
+			case "vcs.modified":
+				dirty = s.Value == "true"
+			}
+		}
+	}
+	if len(c) > 12 {
+		c = c[:12]
+	}
+	var extra []string
+	if c != "" {
+		if dirty {
+			c += "-dirty"
+		}
+		extra = append(extra, "commit "+c)
+	}
+	if d != "" {
+		extra = append(extra, "built "+d)
+	}
+	if len(extra) == 0 {
+		return "reachable " + version
+	}
+	return "reachable " + version + " (" + strings.Join(extra, ", ") + ")"
+}
 
 const usage = `reachable — what can an attacker reach from here?
 
@@ -55,7 +102,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	switch cmd {
 	case "version":
-		fmt.Fprintln(stdout, "reachable", version)
+		fmt.Fprintln(stdout, versionString())
 		return 0
 	case "list":
 		return list(args, stdout, stderr)

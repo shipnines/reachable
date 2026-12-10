@@ -1,10 +1,13 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+COMMIT  ?= $(shell git rev-parse HEAD 2>/dev/null)
+DATE    ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
+LDFLAGS  = -s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT) -X main.date=$(DATE)
 IMAGE   ?= ghcr.io/rsk0-app/reachable:$(VERSION)
 
 .PHONY: build test lint docs snapshot image image-test image-multiarch clean lab lab-down
 
 build:
-	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o bin/reachable ./cmd/reachable
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/reachable ./cmd/reachable
 
 test:
 	go test -race ./...
@@ -20,11 +23,11 @@ lint:
 PLATFORMS ?= linux/amd64,linux/arm64
 
 image:
-	docker build --build-arg VERSION=$(VERSION) -t $(IMAGE) .
+	docker build --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) --build-arg DATE=$(DATE) -t $(IMAGE) .
 
 # Multi-arch build with buildx (no push; add --push in the release pipeline).
 image-multiarch:
-	docker buildx build --platform $(PLATFORMS) --build-arg VERSION=$(VERSION) -t $(IMAGE) .
+	docker buildx build --platform $(PLATFORMS) --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) --build-arg DATE=$(DATE) -t $(IMAGE) .
 
 # Prove the image runs with no capabilities, no privilege escalation, a
 # read-only root filesystem and an arbitrary non-root UID.
