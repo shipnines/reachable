@@ -61,7 +61,8 @@ terminals and dashboards that display it.
   budget and the run by `--max-duration`. Reads are capped (64 KiB HTTP
   bodies, 4 KiB lines, 1 MiB MongoDB replies, 8 MiB streamed metrics, frame
   sizes validated before allocation).
-- Parsers of remote data are fuzzed (`internal/checks/fuzz_test.go`; the
+- Parsers of remote data are fuzzed (`internal/checks/fuzz_test.go`, and
+  reports read by `merge` / `--baseline` in `internal/report/fuzz_test.go`; the
   seed corpus runs in every `go test`). A probe that panics anyway is
   recovered by the runner and reported as a check error.
 - Replies are validated against protocol-specific markers before a finding
