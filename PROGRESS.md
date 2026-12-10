@@ -841,3 +841,4 @@ Newest entries at the bottom. One entry per iteration.
 - Gap: the Kafka Connect REST API (8083) has no authentication unless a REST extension or proxy adds it; connector configs usually carry database/cloud credentials inline, and creating connectors runs plugin code with the worker's access (CVE-2023-25194 class). New probe `kafka-connect`: one `GET /`; high when the reply has `version` + `commit` + `kafka_cluster_id`; cluster ID not recorded; connector names/configs never requested. Joins `credential_store_exfiltrated`.
 - Tests: HTTP broker table case (cluster ID must not leak), `TestProbeKafkaConnectLookAlikes` (Schema Registry `{}`, partial shapes, Elasticsearch root), registration, fuzz target + seed. Catalog, docs, README, CHANGELOG updated.
 - 2026-12-10T03:43Z loop A: done (Kafka Connect).
+- 2026-12-10T03:43Z loop B: in progress — review: reachable serve (metrics, rescan loop, handlers), --scan-cidr and --expect-deny parsing
