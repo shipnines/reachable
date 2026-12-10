@@ -360,3 +360,4 @@ Newest entries at the bottom. One entry per iteration.
 - Catalog, docs/checks.md, README, CHANGELOG updated.
 - Tests: `TestProbeAdminEndpoints` (open, unrelated 200s, no credentials, no body in evidence), `TestProbeSpringActuatorSafe` (health/info only is quiet; only `/actuator` is ever requested), `TestProbeHAProxyStatsFallback`. Item 31 `[x]`.
 - 2026-12-10T00:03Z loop B: in progress — PLAN item 32
+- 2026-12-10T00:03Z loop C: in progress — PLAN item 33
