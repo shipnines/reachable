@@ -158,6 +158,7 @@ var probes = []probe{
 	{"selenoid", []int{4444}, probeSelenoid},
 	{"flink", []int{8081}, probeFlink},
 	{"livy", []int{8998}, probeLivy},
+	{"ignite", []int{8080}, probeIgnite},
 	{"webhdfs", []int{9870, 9871, 50070, 14000}, probeWebHDFS},
 	{"druid", []int{8888, 8082, 8081}, probeDruid},
 	{"dask", []int{8787}, probeDask},

@@ -405,3 +405,11 @@ func TestAttackPathDevTools(t *testing.T) {
 		t.Errorf("high: %v", pathIDs(got))
 	}
 }
+
+func TestAttackPathIgnite(t *testing.T) {
+	f := check.Finding{ID: "network.unauth_services.ignite", Severity: check.High, Title: "ignite"}
+	egress := check.Finding{ID: "network.egress.http", Severity: check.Medium, Title: "egress"}
+	if got := pathIDs(AttackPaths([]check.Finding{f, egress})); strings.Join(got, ",") != "data_store_exfiltration" {
+		t.Errorf("got %v, want data_store_exfiltration", got)
+	}
+}

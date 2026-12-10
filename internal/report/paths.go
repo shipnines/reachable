@@ -174,6 +174,7 @@ var (
 		"network.unauth_services.solr",
 		"network.unauth_services.webhdfs",
 		"network.unauth_services.druid",
+		"network.unauth_services.ignite",
 		// Logs routinely carry tokens and personal data.
 		"network.unauth_services.loki>=high",
 		// Trace spans carry the same (URLs with tokens, SQL, headers);

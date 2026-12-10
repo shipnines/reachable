@@ -1643,3 +1643,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeRedisCommander` (both shapes; one request; label/host/port/conId must not leak), `TestProbeRedisCommanderLookalikes` (13 replies incl. 401 with auth on, empty lists, other tools' lists, the public web page); attack-path test; fuzz list and two seeds (fuzzed 6 s). README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T08:07Z loop C: done (gap: Redis Commander).
 - 2026-12-10T08:10Z loop C: in progress — gap: Hubble UI / Hubble Relay without authentication (cluster-wide network flows, service map)
+
+## 2026-12-10 — loop B (gap: Apache Ignite REST)
+
+- Gap (false negative): Apache Ignite's REST connector (8080, ignite-rest-http) was not probed. Without authenticationEnabled (or a security plugin) anyone who reaches it reads, overwrites and deletes every cache entry, runs SQL over caches, starts deployed compute tasks and can deactivate the cluster. New probe `ignite` → high `network.unauth_services.ignite`: `GET /ignite?cmd=version` (successStatus 0 and a dotted version) identifies Ignite; `GET /ignite?cmd=state` (Ignite 2.9+, subject to authentication) must answer ACTIVE/INACTIVE/ACTIVE_READ_ONLY with successStatus 0. Auth failures (successStatus 2) and pre-2.9 nodes without the state command are not reported. The topology command is never sent (node attributes carry environment variables). Joins "Dump an unauthenticated data store" (with egress).
+- Test: `TestProbeIgnite` (three states; exactly the two requests), `TestProbeIgniteNotOpen` (10 reply pairs + 401/403/404), `TestIgniteVersion`, `TestAttackPathIgnite`; fuzz list and seeds (fuzzed 5 s). README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T08:10Z loop B: done (gap: Apache Ignite REST).
