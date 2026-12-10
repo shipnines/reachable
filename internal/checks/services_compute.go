@@ -67,7 +67,7 @@ func probeSparkREST(ctx context.Context, env *check.Env, addr string) (*check.Fi
 		Title:    "Spark standalone REST submission server answers without authentication",
 		Impact: "Anyone who reaches it can submit a driver with an attacker-chosen jar or class and arguments, which the master " +
 			"launches on a worker: remote code execution on the Spark cluster.",
-		Evidence:    url + " -> " + http.StatusText(code) + " from Spark " + truncate(resp.ServerSparkVersion, 20) + " without credentials (unknown submission ID; nothing submitted)",
+		Evidence:    url + " -> " + strconv.Itoa(code) + " from Spark " + truncate(resp.ServerSparkVersion, 20) + " without credentials (unknown submission ID; nothing submitted)",
 		Remediation: "Disable the REST server (spark.master.rest.enabled=false, the default since Spark 4) or protect it (spark.master.rest.filters with authentication), enable spark.authenticate, and restrict port 6066 with NetworkPolicy.",
 	}, nil
 }
