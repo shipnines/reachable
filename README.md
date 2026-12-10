@@ -80,6 +80,9 @@ kubectl -n my-namespace logs job/reachable
 
 # scheduled scans from several namespaces with the Helm chart
 helm install reachable deploy/helm/reachable --set 'namespaces={shop,payments}'
+
+# continuous scans with Prometheus metrics
+helm install reachable deploy/helm/reachable --set mode=deployment --set serve.serviceMonitor.enabled=true
 ```
 
 The manifests and the chart run the scanner Pod Security "restricted"
@@ -87,7 +90,9 @@ The manifests and the chart run the scanner Pod Security "restricted"
 ServiceAccount with no RBAC bindings in each namespace (`serviceAccount.create`;
 set it to `false` with `name=default` to scan as the namespace's default
 identity), runs as a CronJob (`mode=cronjob`, default) or a Job on every
-install/upgrade (`mode=job`), and writes the JSON report to the pod log.
+install/upgrade (`mode=job`), and writes the JSON report to the pod log, or
+as a long-running `reachable serve` Deployment with metrics
+(`mode=deployment`, see below).
 
 ## Checks
 
@@ -166,6 +171,36 @@ the target (`subject`) for per-target findings such as
 changed version string does not make a finding "new". Baseline findings from
 checks that were skipped or failed this run are counted as "not re-checked",
 not as fixed.
+
+## Long-running mode (`reachable serve`)
+
+`reachable serve` rescans on an interval and serves the latest result:
+
+```sh
+reachable serve                            # 127.0.0.1:9469, rescan every hour
+reachable serve --listen :9469 --interval 30m --report-endpoint=false
+```
+
+| Path | What |
+|---|---|
+| `/metrics` | Prometheus text format: `reachable_findings{check,severity}` (every check that ran × every severity, so a fixed finding drops to 0), `reachable_check_error{check}` (1 = failed or cut short, findings may be incomplete), `reachable_scan_duration_seconds`, `reachable_last_scan_timestamp_seconds`, `reachable_scans_total`. Gauges appear after the first scan. |
+| `/report.json` | the latest JSON report (503 until the first scan finishes); `--report-endpoint=false` turns it off |
+| `/healthz` | `ok` |
+
+It takes the same scan flags as `scan` (`--only`, `--expect-deny`, `--targets`, …).
+`--interval` is at least 1m and `--max-duration` is capped at the interval,
+so scans never overlap. The default listener only answers inside the pod;
+`/report.json` has no secret values, but it is a map of what an attacker
+could reach, so think about who can reach the port before exposing it.
+
+Helm: `--set mode=deployment` runs it as a Deployment (plus a Service;
+`serve.serviceMonitor.enabled=true` adds a Prometheus Operator
+ServiceMonitor). The chart keeps `serve.reportEndpoint` off by default.
+
+```promql
+# alert on new critical exposure
+max by (namespace, check) (reachable_findings{severity="critical"}) > 0
+```
 
 ## Scanning a range (`--scan-cidr`)
 

@@ -1,3 +1,6 @@
-{{- if not (has .Values.mode (list "job" "cronjob")) }}
-{{- fail (printf "mode must be \"job\" or \"cronjob\", got %q" .Values.mode) }}
+{{- if not (has .Values.mode (list "job" "cronjob" "deployment")) }}
+{{- fail (printf "mode must be \"job\", \"cronjob\" or \"deployment\", got %q" .Values.mode) }}
+{{- end }}
+{{- if and .Values.serve.serviceMonitor.enabled (not .Values.serve.service.enabled) }}
+{{- fail "serve.serviceMonitor.enabled needs serve.service.enabled" }}
 {{- end }}

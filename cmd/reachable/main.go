@@ -4,9 +4,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"strings"
@@ -16,6 +19,7 @@ import (
 	"github.com/rsk0-app/reachable/internal/check"
 	"github.com/rsk0-app/reachable/internal/checks"
 	"github.com/rsk0-app/reachable/internal/report"
+	"github.com/rsk0-app/reachable/internal/serve"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -26,6 +30,7 @@ const usage = `reachable — what can an attacker reach from here?
 Usage:
   reachable [flags]            run all checks (same as "reachable scan")
   reachable scan [flags]
+  reachable serve [flags]      rescan every --interval; serve /metrics, /report.json, /healthz
   reachable list [--format md] list available checks (md: the catalog in docs/checks.md)
   reachable version
 
@@ -49,6 +54,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return list(args, stdout, stderr)
 	case "scan":
 		return scan(args, stdout, stderr)
+	case "serve":
+		return serveCmd(args, stderr)
 	default:
 		fmt.Fprintf(stderr, "unknown command %q\n\n%s", cmd, usage)
 		return 64
@@ -87,6 +94,129 @@ func list(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// scanOptions are the flags that decide what a scan does; "scan" and
+// "serve" share them.
+type scanOptions struct {
+	timeout     *time.Duration
+	noNetwork   *bool
+	targets     *string
+	only        *string
+	skip        *string
+	expectDeny  *string
+	scanCIDR    *string
+	ports       *string
+	maxDuration *time.Duration
+	concurrency *int
+}
+
+func addScanFlags(fs *flag.FlagSet) *scanOptions {
+	return &scanOptions{
+		timeout:     fs.Duration("timeout", 2*time.Second, "timeout for a single network operation"),
+		noNetwork:   fs.Bool("no-network", false, "skip every check that sends packets"),
+		targets:     fs.String("targets", "", "extra host:port targets to probe, comma-separated"),
+		only:        fs.String("only", "", "run only these checks (IDs or prefixes, comma-separated)"),
+		skip:        fs.String("skip", "", "skip these checks (IDs or prefixes, comma-separated)"),
+		expectDeny:  fs.String("expect-deny", "", "host:port targets that must be unreachable; each that connects is a high finding, comma-separated"),
+		scanCIDR:    fs.String("scan-cidr", "", "opt-in: probe every host in these CIDRs (at most 1024 addresses in total, e.g. one /22) on known service ports, comma-separated"),
+		ports:       fs.String("ports", "", "extra TCP ports to probe on --scan-cidr hosts, comma-separated"),
+		maxDuration: fs.Duration("max-duration", defaultMaxDuration, "stop the whole scan after this long; unfinished checks are reported as errors (0 = no limit; default 16m with --scan-cidr)"),
+		concurrency: fs.Int("concurrency", check.DefaultConcurrency, "maximum parallel network probes (1-256)"),
+	}
+}
+
+// scanner is a validated scan configuration that can run any number of
+// times.
+type scanner struct {
+	selected    []check.Check
+	timeout     time.Duration
+	noNetwork   bool
+	concurrency int
+	cidrs       []string
+	denies      []string
+	ports       []int
+	targets     []string
+	maxDuration time.Duration
+}
+
+// build validates the options. It prints the problem and returns false on
+// bad input.
+func (o *scanOptions) build(fs *flag.FlagSet, stderr io.Writer) (*scanner, bool) {
+	fail := func(err error) (*scanner, bool) {
+		fmt.Fprintln(stderr, err)
+		return nil, false
+	}
+	denies := splitList(*o.expectDeny)
+	for _, d := range denies {
+		if _, err := checks.ParseExpectDeny(d); err != nil {
+			return fail(err)
+		}
+	}
+	extraTargets := splitList(*o.targets)
+	for i, t := range extraTargets {
+		n, err := checks.ParseTarget(t)
+		if err != nil {
+			return fail(err)
+		}
+		extraTargets[i] = n
+	}
+	cidrs := splitList(*o.scanCIDR)
+	if _, err := checks.ParseScanCIDRs(cidrs); err != nil {
+		return fail(err)
+	}
+	scanPorts, err := checks.ParsePorts(*o.ports)
+	if err != nil {
+		return fail(err)
+	}
+	if len(scanPorts) > 0 && len(cidrs) == 0 {
+		return fail(errors.New("--ports only applies to --scan-cidr"))
+	}
+	if *o.timeout <= 0 {
+		// A zero or negative timeout expires every probe at once, which
+		// would look like a clean "nothing reachable" report.
+		return fail(errors.New("--timeout must be positive"))
+	}
+	if *o.maxDuration < 0 {
+		return fail(errors.New("--max-duration must not be negative"))
+	}
+	maxDuration := *o.maxDuration
+	if len(cidrs) > 0 && !flagSet(fs, "max-duration") {
+		maxDuration = scanMaxDuration
+	}
+	if *o.concurrency < 1 || *o.concurrency > 256 {
+		return fail(fmt.Errorf("--concurrency must be between 1 and 256, got %d", *o.concurrency))
+	}
+	selected, err := checks.Select(checks.All(), splitList(*o.only), splitList(*o.skip))
+	if err != nil {
+		return fail(err)
+	}
+	return &scanner{
+		selected: selected, timeout: *o.timeout, noNetwork: *o.noNetwork,
+		concurrency: *o.concurrency, cidrs: cidrs, denies: denies, ports: scanPorts,
+		targets: extraTargets, maxDuration: maxDuration,
+	}, true
+}
+
+// run performs one scan with a fresh environment, bounded by ctx and
+// --max-duration.
+func (s *scanner) run(ctx context.Context) *report.Report {
+	env := check.NewEnv(s.timeout)
+	env.NoNetwork = s.noNetwork
+	env.Concurrency = s.concurrency
+	env.ScanCIDRs = s.cidrs
+	env.ExpectDeny = s.denies
+	env.ScanPorts = s.ports
+	env.Targets = s.targets
+	checks.DetectContext(env)
+
+	if s.maxDuration > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, s.maxDuration)
+		defer cancel()
+	}
+	results := check.Run(ctx, env, s.selected)
+	return report.New(version, env.Context, results, time.Now())
+}
+
 func scan(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("scan", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -94,16 +224,7 @@ func scan(args []string, stdout, stderr io.Writer) int {
 
 	format := fs.String("format", "", "output format: text, md or json (default: text on a terminal, md otherwise)")
 	out := fs.String("out", "", "write the report to this file instead of stdout")
-	timeout := fs.Duration("timeout", 2*time.Second, "timeout for a single network operation")
-	noNetwork := fs.Bool("no-network", false, "skip every check that sends packets")
-	targets := fs.String("targets", "", "extra host:port targets to probe, comma-separated")
-	only := fs.String("only", "", "run only these checks (IDs or prefixes, comma-separated)")
-	skip := fs.String("skip", "", "skip these checks (IDs or prefixes, comma-separated)")
-	expectDeny := fs.String("expect-deny", "", "host:port targets that must be unreachable; each that connects is a high finding, comma-separated")
-	scanCIDR := fs.String("scan-cidr", "", "opt-in: probe every host in these CIDRs (at most 1024 addresses in total, e.g. one /22) on known service ports, comma-separated")
-	ports := fs.String("ports", "", "extra TCP ports to probe on --scan-cidr hosts, comma-separated")
-	maxDuration := fs.Duration("max-duration", defaultMaxDuration, "stop the whole scan after this long; unfinished checks are reported as errors (0 = no limit; default 16m with --scan-cidr)")
-	concurrency := fs.Int("concurrency", check.DefaultConcurrency, "maximum parallel network probes (1-256)")
+	opts := addScanFlags(fs)
 	baseline := fs.String("baseline", "", "previous JSON report: mark findings as new / unchanged / fixed")
 	failOnNew := fs.String("fail-on-new", "", "with --baseline: exit 2 if a NEW finding is at or above this severity")
 	fix := fs.Bool("fix", false, "add a \"How to close this\" section with ready-to-apply snippets (securityContext patch, NetworkPolicies, kubelet config); never applied")
@@ -125,34 +246,8 @@ func scan(args []string, stdout, stderr io.Writer) int {
 		}
 		threshold = s
 	}
-	denies := splitList(*expectDeny)
-	for _, d := range denies {
-		if _, err := checks.ParseExpectDeny(d); err != nil {
-			fmt.Fprintln(stderr, err)
-			return 64
-		}
-	}
-	extraTargets := splitList(*targets)
-	for i, t := range extraTargets {
-		n, err := checks.ParseTarget(t)
-		if err != nil {
-			fmt.Fprintln(stderr, err)
-			return 64
-		}
-		extraTargets[i] = n
-	}
-	cidrs := splitList(*scanCIDR)
-	if _, err := checks.ParseScanCIDRs(cidrs); err != nil {
-		fmt.Fprintln(stderr, err)
-		return 64
-	}
-	scanPorts, err := checks.ParsePorts(*ports)
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return 64
-	}
-	if len(scanPorts) > 0 && len(cidrs) == 0 {
-		fmt.Fprintln(stderr, "--ports only applies to --scan-cidr")
+	sc, ok := opts.build(fs, stderr)
+	if !ok {
 		return 64
 	}
 	var newThreshold check.Severity
@@ -177,23 +272,6 @@ func scan(args []string, stdout, stderr io.Writer) int {
 		}
 		base = b
 	}
-	if *timeout <= 0 {
-		// A zero or negative timeout expires every probe at once, which
-		// would look like a clean "nothing reachable" report.
-		fmt.Fprintln(stderr, "--timeout must be positive")
-		return 64
-	}
-	if *maxDuration < 0 {
-		fmt.Fprintln(stderr, "--max-duration must not be negative")
-		return 64
-	}
-	if len(cidrs) > 0 && !flagSet(fs, "max-duration") {
-		*maxDuration = scanMaxDuration
-	}
-	if *concurrency < 1 || *concurrency > 256 {
-		fmt.Fprintf(stderr, "--concurrency must be between 1 and 256, got %d\n", *concurrency)
-		return 64
-	}
 	if *format == "" {
 		*format = "md"
 		if *out == "" && isTerminal(stdout) {
@@ -205,32 +283,11 @@ func scan(args []string, stdout, stderr io.Writer) int {
 		return 64
 	}
 
-	selected, err := checks.Select(checks.All(), splitList(*only), splitList(*skip))
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return 64
-	}
-
-	env := check.NewEnv(*timeout)
-	env.NoNetwork = *noNetwork
-	env.Concurrency = *concurrency
-	env.ScanCIDRs = cidrs
-	env.ExpectDeny = denies
-	env.ScanPorts = scanPorts
-	env.Targets = extraTargets
-	checks.DetectContext(env)
-
 	// SIGTERM is what Kubernetes sends when a Job hits activeDeadlineSeconds
 	// or is deleted: stop the checks and still write the partial report.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if *maxDuration > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, *maxDuration)
-		defer cancel()
-	}
-	results := check.Run(ctx, env, selected)
-	rep := report.New(version, env.Context, results, time.Now())
+	rep := sc.run(ctx)
 	if base != nil {
 		rep.ApplyBaseline(base)
 	}
@@ -240,6 +297,7 @@ func scan(args []string, stdout, stderr io.Writer) int {
 
 	w := stdout
 	var f *os.File
+	var err error
 	if *out != "" {
 		f, err = os.Create(*out)
 		if err != nil {
@@ -275,6 +333,91 @@ func scan(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	return 0
+}
+
+const (
+	defaultListen   = "127.0.0.1:9469"
+	defaultInterval = time.Hour
+	// minInterval keeps a misconfigured interval from hammering the
+	// services reachable probes (safety rule 5).
+	minInterval = time.Minute
+)
+
+func serveCmd(args []string, stderr io.Writer) int {
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() { fmt.Fprint(stderr, usage); fs.PrintDefaults() }
+	listen := fs.String("listen", defaultListen, "address for /metrics, /report.json and /healthz (the default only answers inside the pod)")
+	interval := fs.Duration("interval", defaultInterval, "time between the starts of two scans (at least 1m)")
+	reportEndpoint := fs.Bool("report-endpoint", true, "serve the latest JSON report at /report.json (no secret values, but a map of what is reachable)")
+	opts := addScanFlags(fs)
+	if err := fs.Parse(args); err != nil {
+		return 64
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "serve: unexpected argument %q\n", fs.Arg(0))
+		return 64
+	}
+	if *interval < minInterval {
+		fmt.Fprintf(stderr, "--interval must be at least %s, got %s\n", minInterval, *interval)
+		return 64
+	}
+	sc, ok := opts.build(fs, stderr)
+	if !ok {
+		return 64
+	}
+	sc.maxDuration = capDuration(sc.maxDuration, *interval)
+	ln, err := net.Listen("tcp", *listen)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return serveOn(ctx, ln, &serve.Server{Scan: sc.run, Interval: *interval, ReportEndpoint: *reportEndpoint}, stderr)
+}
+
+// capDuration bounds a scan's --max-duration (0 = no limit) by the
+// interval, so one scan never runs into the next.
+func capDuration(maxDuration, interval time.Duration) time.Duration {
+	if maxDuration == 0 || maxDuration > interval {
+		return interval
+	}
+	return maxDuration
+}
+
+// serveOn serves srv on ln and runs its scan loop until ctx is done.
+func serveOn(ctx context.Context, ln net.Listener, srv *serve.Server, stderr io.Writer) int {
+	hs := &http.Server{
+		Handler:           srv.Handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    16 << 10,
+	}
+	fmt.Fprintf(stderr, "reachable %s serving on http://%s (scan every %s)\n", version, ln.Addr(), srv.Interval)
+	errc := make(chan error, 1)
+	go func() { errc <- hs.Serve(ln) }()
+	loopDone := make(chan struct{})
+	go func() { srv.Loop(ctx); close(loopDone) }()
+
+	code := 0
+	select {
+	case <-ctx.Done():
+	case err := <-errc:
+		fmt.Fprintln(stderr, err)
+		code = 1
+	}
+	shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	hs.Shutdown(shutCtx)
+	if code != 0 {
+		// The listener died; the loop only stops with ctx.
+		return code
+	}
+	<-loopDone
+	return code
 }
 
 func splitList(s string) []string {

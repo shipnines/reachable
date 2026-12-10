@@ -40,6 +40,17 @@ public interface.
   patch, default-deny egress NetworkPolicy with DNS allowed, IMDS-blocking
   NetworkPolicy (only when egress stays open), KubeletConfiguration. The
   pod's namespace is filled in; nothing is ever applied.
+- `reachable serve` — rescans every `--interval` (default 1h, at least 1m;
+  `--max-duration` capped at the interval) and serves `/metrics`
+  (Prometheus text format: `reachable_findings{check,severity}`,
+  `reachable_check_error{check}`, `reachable_scan_duration_seconds`,
+  `reachable_last_scan_timestamp_seconds`, `reachable_scans_total`),
+  `/report.json` (`--report-endpoint=false` to disable) and `/healthz`.
+  Listens on 127.0.0.1:9469 by default (`--listen`). A scan cut short by
+  shutdown is never published.
+- Helm chart: `mode=deployment` runs `reachable serve` as a Deployment with
+  a Service and an optional ServiceMonitor (`serve.*` values;
+  `serve.reportEndpoint` off by default).
 
 ## [0.1.0] — not yet tagged
 

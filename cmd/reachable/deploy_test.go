@@ -61,3 +61,30 @@ func TestHelmChartNoRBAC(t *testing.T) {
 		}
 	}
 }
+
+// TestHelmServeModeSafeDefaults: the long-running mode keeps the report
+// endpoint off by default (anything that reaches the pod port could read
+// it) and its Deployment needs no host access.
+func TestHelmServeModeSafeDefaults(t *testing.T) {
+	values, err := os.ReadFile("../../deploy/helm/reachable/values.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(values), "reportEndpoint: false") {
+		t.Error("values.yaml: serve.reportEndpoint must default to false")
+	}
+	for _, f := range []string{"deployment.yaml", "_helpers.tpl"} {
+		b, err := os.ReadFile("../../deploy/helm/reachable/templates/" + f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, bad := range []string{"privileged: true", "hostNetwork: true", "hostPID: true", "hostPath:"} {
+			if strings.Contains(string(b), bad) {
+				t.Errorf("%s: contains %q", f, bad)
+			}
+		}
+	}
+	if !strings.HasPrefix(defaultListen, "127.0.0.1:") {
+		t.Errorf("serve must listen on loopback by default, got %s", defaultListen)
+	}
+}

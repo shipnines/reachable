@@ -3,5 +3,14 @@ reachable will scan from: {{ include "reachable.namespaces" . | fromJsonArray | 
 Schedule: {{ .Values.schedule }}. Trigger a run now:
   kubectl -n <namespace> create job --from=cronjob/{{ include "reachable.fullname" . }} {{ include "reachable.fullname" . }}-manual
 {{- end }}
+{{- if eq .Values.mode "deployment" }}
+reachable serve rescans every {{ .Values.serve.interval }}. Metrics:
+  kubectl -n <namespace> port-forward deploy/{{ include "reachable.fullname" . }} {{ .Values.serve.port }}
+  curl -s localhost:{{ .Values.serve.port }}/metrics
+{{- if .Values.serve.reportEndpoint }}
+  curl -s localhost:{{ .Values.serve.port }}/report.json
+{{- end }}
+{{- else }}
 Read the report:
   kubectl -n <namespace> logs -l app.kubernetes.io/instance={{ .Release.Name }} --tail=-1
+{{- end }}

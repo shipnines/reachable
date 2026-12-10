@@ -1,4 +1,6 @@
-# -- Run once on install/upgrade ("job") or on a schedule ("cronjob").
+# -- Run once on install/upgrade ("job"), on a schedule ("cronjob"), or as
+# a long-running "reachable serve" Deployment with Prometheus metrics
+# ("deployment", see serve below).
 mode: cronjob
 
 # -- Cron schedule for mode=cronjob.
@@ -31,7 +33,30 @@ serviceAccount:
   automountToken: true
   annotations: {}
 
-# -- reachable arguments. Results go to the pod log.
+# -- mode=deployment: "reachable serve" rescans every interval and exposes
+# /metrics (reachable_findings{check,severity}, reachable_check_error,
+# reachable_scan_duration_seconds, reachable_last_scan_timestamp_seconds),
+# /healthz and optionally /report.json. args is ignored in this mode;
+# extraArgs still applies (e.g. --expect-deny).
+serve:
+  interval: 1h
+  port: 9469
+  # -- Serve the latest JSON report at /report.json. It has no secret
+  # values, but it is a map of what an attacker could reach from this
+  # namespace, readable by anything that can reach the pod port. Off by
+  # default; use kubectl port-forward or logs instead, or restrict access
+  # with a NetworkPolicy before turning it on.
+  reportEndpoint: false
+  service:
+    enabled: true
+  # -- Prometheus Operator ServiceMonitor (needs the monitoring.coreos.com CRDs).
+  serviceMonitor:
+    enabled: false
+    interval: 1m
+    scrapeTimeout: 10s
+    labels: {}
+
+# -- reachable arguments for mode=job/cronjob. Results go to the pod log.
 args:
   - scan
   - --format

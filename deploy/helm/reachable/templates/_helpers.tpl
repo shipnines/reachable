@@ -40,6 +40,11 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 {{- end -}}
 
+{{/* Arguments of the long-running "reachable serve" (mode=deployment). */}}
+{{- define "reachable.serveArgs" -}}
+{{- toJson (list "serve" "--listen" (printf ":%v" .Values.serve.port) "--interval" .Values.serve.interval (printf "--report-endpoint=%t" .Values.serve.reportEndpoint)) -}}
+{{- end -}}
+
 {{/* Pod spec shared by Job and CronJob. */}}
 {{- define "reachable.podTemplate" -}}
 metadata:
@@ -53,7 +58,7 @@ metadata:
     {{- toYaml . | nindent 4 }}
   {{- end }}
 spec:
-  restartPolicy: Never
+  restartPolicy: {{ if eq .Values.mode "deployment" }}Always{{ else }}Never{{ end }}
   serviceAccountName: {{ include "reachable.serviceAccountName" . }}
   automountServiceAccountToken: {{ .Values.serviceAccount.automountToken }}
   {{- with .Values.imagePullSecrets }}
@@ -68,8 +73,26 @@ spec:
     - name: reachable
       image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
       imagePullPolicy: {{ .Values.image.pullPolicy }}
+      {{- if eq .Values.mode "deployment" }}
+      args:
+        {{- toYaml (concat (include "reachable.serveArgs" . | fromJsonArray) .Values.extraArgs) | nindent 8 }}
+      ports:
+        - name: metrics
+          containerPort: {{ .Values.serve.port }}
+          protocol: TCP
+      readinessProbe:
+        httpGet:
+          path: /healthz
+          port: metrics
+      livenessProbe:
+        httpGet:
+          path: /healthz
+          port: metrics
+        periodSeconds: 30
+      {{- else }}
       args:
         {{- toYaml (concat .Values.args .Values.extraArgs) | nindent 8 }}
+      {{- end }}
       {{- with .Values.securityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}

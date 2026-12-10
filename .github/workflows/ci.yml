@@ -67,6 +67,7 @@ jobs:
         run: |
           helm lint deploy/helm/reachable
           helm lint deploy/helm/reachable --set mode=job --set 'namespaces={shop,payments}'
+          helm lint deploy/helm/reachable --set mode=deployment --set serve.serviceMonitor.enabled=true
       - name: helm template
         run: |
           helm template r deploy/helm/reachable > cronjob.yaml
@@ -76,3 +77,12 @@ jobs:
           test "$(grep -c 'kind: ServiceAccount' job.yaml)" = 2
           if grep -q 'kind: \(Cluster\)\?Role' job.yaml; then echo "chart must not create RBAC"; exit 1; fi
           if helm template r deploy/helm/reachable --set mode=daemonset > /dev/null 2>&1; then echo "invalid mode accepted"; exit 1; fi
+          helm template r deploy/helm/reachable --set mode=deployment --set serve.serviceMonitor.enabled=true --set 'namespaces={shop,payments}' > serve.yaml
+          test "$(grep -c 'kind: Deployment' serve.yaml)" = 2
+          test "$(grep -c 'kind: Service$' serve.yaml)" = 2
+          test "$(grep -c 'kind: ServiceMonitor' serve.yaml)" = 2
+          grep -q -- '- --report-endpoint=false' serve.yaml
+          grep -q 'restartPolicy: Always' serve.yaml
+          if grep -q 'kind: \(Cluster\)\?Role' serve.yaml; then echo "chart must not create RBAC"; exit 1; fi
+          if grep -q 'kind: Deployment' cronjob.yaml; then echo "Deployment outside mode=deployment"; exit 1; fi
+          if helm template r deploy/helm/reachable --set mode=deployment --set serve.service.enabled=false --set serve.serviceMonitor.enabled=true > /dev/null 2>&1; then echo "ServiceMonitor without Service accepted"; exit 1; fi
