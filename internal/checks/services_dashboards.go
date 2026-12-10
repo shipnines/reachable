@@ -183,3 +183,32 @@ func probeVault(ctx context.Context, env *check.Env, addr string) (*check.Findin
 		Remediation: "Confirm this workload needs Vault; otherwise restrict access with NetworkPolicy.",
 	}, nil
 }
+
+// probeWeaveScope asks a Weave Scope app for its identity. Scope has no
+// authentication of its own and its UI and API offer a shell in, and
+// start/stop/delete of, every container on every node its probes run on
+// (used by cryptomining campaigns). The reply names the app's host, which
+// is not recorded. No control is invoked.
+func probeWeaveScope(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/api", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	var info struct {
+		ID       string  `json:"id"`
+		Version  string  `json:"version"`
+		Hostname *string `json:"hostname"`
+	}
+	if json.Unmarshal([]byte(body), &info) != nil || info.ID == "" || info.Version == "" || info.Hostname == nil {
+		return nil, nil
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.weave_scope",
+		Severity: check.Critical,
+		Title:    "Weave Scope answers without authentication",
+		Impact: "Weave Scope's controls open a shell in any container and start, stop or delete containers on every node it monitors: " +
+			"anyone who reaches it runs commands across the cluster (abused by cryptomining campaigns).",
+		Evidence:    url + " -> 200 without credentials (Weave Scope " + truncate(info.Version, 20) + "; host name not recorded; no control invoked)",
+		Remediation: "Remove Weave Scope (archived upstream) or put it behind an authenticating proxy, never expose it with a LoadBalancer, run it read-only (--probe.no-controls), and restrict port 4040 with NetworkPolicy.",
+	}, nil
+}

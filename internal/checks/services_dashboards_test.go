@@ -257,3 +257,32 @@ func TestProbeVaultVersionOneLine(t *testing.T) {
 		t.Errorf("evidence %q", f.Evidence)
 	}
 }
+
+func TestProbeWeaveScope(t *testing.T) {
+	addr, auth := httpFixture(t, "/api", http.StatusOK, `{"id":"3f1c","version":"1.13.2","hostname":"secret-node-7","plugins":[],"capabilities":{"report_persistence":false}}`)
+	f, err := probeWeaveScope(context.Background(), testEnv(t), addr)
+	if err != nil || f == nil || f.ID != "network.unauth_services.weave_scope" || f.Severity != check.Critical {
+		t.Fatalf("open: %+v %v", f, err)
+	}
+	if strings.Contains(f.Evidence, "secret-node") || !strings.Contains(f.Evidence, "Weave Scope 1.13.2") {
+		t.Errorf("evidence %q", f.Evidence)
+	}
+	if atomic.LoadInt32(auth) != 0 {
+		t.Errorf("probe sent credentials")
+	}
+	for _, body := range []string{`{"id":"a","version":"1"}`, `{"version":"1","hostname":"h"}`, `{"id":"a","hostname":"h"}`, `[]`, `<html>scope</html>`} {
+		addr, _ := httpFixture(t, "/api", http.StatusOK, body)
+		if f, _ := probeWeaveScope(context.Background(), testEnv(t), addr); f != nil {
+			t.Errorf("%s reported: %+v", body, f)
+		}
+	}
+	locked, _ := httpFixture(t, "/nothing-open", http.StatusOK, "")
+	if f, _ := probeWeaveScope(context.Background(), testEnv(t), locked); f != nil {
+		t.Errorf("401 reported: %+v", f)
+	}
+	for _, p := range probes {
+		if p.name == "weave-scope" && !containsInt(p.ports, 4040) {
+			t.Errorf("weave-scope not on 4040: %v", p.ports)
+		}
+	}
+}
