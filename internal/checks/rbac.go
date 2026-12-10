@@ -181,6 +181,9 @@ type rbacRule struct {
 	// groupResources, when set, replaces group/resources: each entry is
 	// matched with its own API group.
 	groupResources []groupResource
+	// also, when set, is a second permission that some rule must grant
+	// too before the finding applies.
+	also *rbacRule
 }
 
 type groupResource struct{ group, resource string }
@@ -297,6 +300,16 @@ var dangerousRBAC = []rbacRule{
 		verbs:       []string{"create", "update", "patch"}, group: "admissionregistration.k8s.io", resources: []string{"mutatingwebhookconfigurations", "validatingwebhookconfigurations"},
 	},
 	{
+		id: "csr_approve", sev: check.Critical,
+		title:       "ServiceAccount can approve certificate signing requests",
+		impact:      "Approving CSRs for the kube-apiserver-client signer issues a client certificate for any user and group the attacker writes into the request, including system:masters (cluster-admin that cannot be revoked short of rotating the cluster CA).",
+		remediation: "Remove update/patch on certificatesigningrequests/approval and approve on signers; only cluster operators and the node-approver controller should approve CSRs.",
+		verbs:       []string{"update", "patch"}, group: "certificates.k8s.io", resources: []string{"certificatesigningrequests/approval"},
+		also: &rbacRule{
+			verbs: []string{"approve"}, group: "certificates.k8s.io", resources: []string{"signers"},
+		},
+	},
+	{
 		id: "secrets_read", sev: check.High,
 		title:       "ServiceAccount can read secrets",
 		impact:      "Reading secrets exposes credentials of other workloads, ServiceAccount tokens and TLS keys in scope.",
@@ -345,6 +358,22 @@ func analyzeRules(r *RulesReview) []check.Finding {
 		if len(matched) == 0 {
 			continue
 		}
+		if d.also != nil {
+			alsoRestricted := true
+			n := len(matched)
+			for _, rule := range r.ResourceRules {
+				if d.also.matches(rule) {
+					matched = append(matched, rule)
+					if len(rule.ResourceNames) == 0 {
+						alsoRestricted = false
+					}
+				}
+			}
+			if len(matched) == n {
+				continue // the second permission is missing
+			}
+			restricted = restricted || alsoRestricted
+		}
 		sev := d.sev
 		impact := d.impact
 		if d.id == "wildcard" {
@@ -387,7 +416,7 @@ func wildcardSeverity(rules []ResourceRule) check.Severity {
 	sev := check.Low
 	for _, rule := range rules {
 		for _, d := range dangerousRBAC {
-			if d.id == "wildcard" || !d.matches(rule) {
+			if d.id == "wildcard" || !d.matches(rule) || (d.also != nil && !d.also.matches(rule)) {
 				continue
 			}
 			s := d.sev

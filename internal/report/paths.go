@@ -87,6 +87,8 @@ var (
 		// Mint a token for any ServiceAccount in scope, including the
 		// controllers' and other workloads' more privileged ones.
 		"k8s.rbac.serviceaccount_token",
+		// Sign a client certificate for system:masters.
+		"k8s.rbac.csr_approve",
 	}
 	secretReaders = []string{
 		"k8s.rbac.secrets_read",
@@ -155,7 +157,7 @@ var pathRules = []pathRule{
 		title: "Escalate the pod's token to cluster admin",
 		steps: []ruleStep{
 			{"The ServiceAccount token is mounted in this pod", []string{"k8s.sa_token.mounted"}},
-			{"Its RBAC lets it grant itself more (wildcards, impersonate, escalate, bind, role bindings, admission webhooks, or tokens minted for other ServiceAccounts)", clusterAdminRBAC},
+			{"Its RBAC lets it grant itself more (impersonate, escalate, bind, role bindings, admission webhooks, tokens minted for other ServiceAccounts, or approved client certificates)", clusterAdminRBAC},
 		},
 	},
 	{

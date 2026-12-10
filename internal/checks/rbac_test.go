@@ -456,3 +456,54 @@ func TestRBACWildcardScope(t *testing.T) {
 		})
 	}
 }
+
+// Approving a CSR needs two permissions: update/patch on the approval
+// subresource and approve on the signer. Either alone is not enough.
+func TestRBACCSRApprove(t *testing.T) {
+	const approval = `{"verbs":["update"],"apiGroups":["certificates.k8s.io"],"resources":["certificatesigningrequests/approval"]}`
+	const signers = `{"verbs":["approve"],"apiGroups":["certificates.k8s.io"],"resources":["signers"]}`
+	const namedSigner = `{"verbs":["approve"],"apiGroups":["certificates.k8s.io"],"resources":["signers"],"resourceNames":["example.com/serving"]}`
+	cases := []struct {
+		name  string
+		rules []string
+		want  bool
+		sev   check.Severity
+	}{
+		{"both", []string{approval, signers}, true, check.Critical},
+		{"approval only", []string{approval}, false, 0},
+		{"signers only", []string{signers}, false, 0},
+		{"named signer", []string{approval, namedSigner}, true, check.Medium},
+		{"group wildcard", []string{`{"verbs":["*"],"apiGroups":["certificates.k8s.io"],"resources":["*"]}`}, true, check.Critical},
+		{"wrong group", []string{`{"verbs":["update"],"apiGroups":[""],"resources":["certificatesigningrequests/approval"]}`, signers}, false, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := analyzeRules(&RulesReview{Namespace: "app", ResourceRules: mustRules(t, tc.rules...)})
+			var got *check.Finding
+			for i := range fs {
+				if fs[i].ID == "k8s.rbac.csr_approve" {
+					got = &fs[i]
+				}
+			}
+			if (got != nil) != tc.want {
+				t.Fatalf("csr_approve = %v, want %v (%v)", got != nil, tc.want, findingIDs(fs))
+			}
+			if got != nil {
+				if got.Severity != tc.sev {
+					t.Fatalf("severity %v, want %v", got.Severity, tc.sev)
+				}
+				if tc.name == "both" && (!strings.Contains(got.Evidence, "[signers]") || !strings.Contains(got.Evidence, "[certificatesigningrequests/approval]")) {
+					t.Fatalf("evidence must show both rules: %q", got.Evidence)
+				}
+			}
+		})
+	}
+	// A wildcard on the approval subresource alone is not rated by
+	// csr_approve.
+	fs := analyzeRules(&RulesReview{Namespace: "app", ResourceRules: mustRules(t, `{"verbs":["*"],"apiGroups":["certificates.k8s.io"],"resources":["certificatesigningrequests/approval"]}`)})
+	for _, f := range fs {
+		if f.ID == "k8s.rbac.wildcard" && f.Severity != check.Low {
+			t.Fatalf("wildcard on approval alone: %v", f.Severity)
+		}
+	}
+}

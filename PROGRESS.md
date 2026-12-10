@@ -667,3 +667,9 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: `TestProbeComputeAndDocumentStores` (open → finding, no credentials sent, names never in evidence, unrelated 200/400 bodies and 401 quiet), `TestProbeComputeLookalikes` (9 cases), `TestComputeProbesRegistered`.
 - 2026-12-10T02:38Z loop A: done (compute/document-store probes).
 - 2026-12-10T02:38Z loop A: in progress — gap: k8s.rbac CSR approval (sign client certificates for any identity)
+
+## 2026-12-10 — loop A (gap: k8s.rbac CSR approval)
+
+- Gap: approving certificate signing requests was not reported. update/patch on `certificatesigningrequests/approval` plus `approve` on `signers` (certificates.k8s.io) lets the pod create and approve a CSR for the kube-apiserver-client signer with group `system:masters` — a cluster-admin certificate that RBAC cannot revoke. New `k8s.rbac.csr_approve` (critical; medium when the signer is limited by resourceNames); rbacRule gained an `also` permission that some rule must grant too, so either permission alone stays quiet. The wildcard rating ignores csr_approve unless the same rule covers both. Joins `token_to_cluster_admin` (step text no longer says "wildcards").
+- Test: `TestRBACCSRApprove` (both, either alone, named signer, group wildcard, wrong group, wildcard on approval alone stays low). Catalog, docs, README, CHANGELOG updated.
+- 2026-12-10T02:39Z loop A: done (csr_approve).
