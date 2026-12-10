@@ -1332,3 +1332,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbePulsarAdmin` (3 replies; names must not reach evidence), `TestProbePulsarAdminLookalikes` (18 bodies, 401/403/404/500), `TestPulsarClusterName`; fuzz list and seed (fuzzed 10 s locally); request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T06:48Z loop B: done (gap: Apache Pulsar admin API).
 - 2026-12-10T06:48Z loop B: in progress — gap: Redis Sentinel without a password (26379; SENTINEL MONITOR/SET redirects every client to an attacker's master)
+
+## 2026-12-10 — loop A (gap: Longhorn)
+
+- Gap (false negative): Longhorn (default storage on k3s/Rancher and common elsewhere) was not probed. Its manager API (9500) and UI (8000, Service port 80, proxying the same API) have no authentication: any volume can be deleted, detached, reverted or attached to a node, and the backup target set to an outside bucket to receive every volume's data. New probe `longhorn`: `GET /v1/volumes`; `type: collection`, `resourceType: volume` and every element a `volume` with a name → high; volumes counted while streaming (cut lists up to the cut). Names, sizes, nodes and PVC namespaces never recorded.
+- Test: `TestProbeLonghorn` (two volumes — names/namespaces must not leak, empty list, cut list), `TestProbeLonghornLookalikes` (9 bodies incl. other resource types, a Rancher error object and a short broken list, plus 401); fuzz list and seed; request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T06:48Z loop A: done (gap: Longhorn).

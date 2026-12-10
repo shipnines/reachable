@@ -433,3 +433,40 @@ func probeDruid(ctx context.Context, env *check.Env, addr string) (*check.Findin
 		Remediation: "Load druid-basic-security and configure an authenticator and authorizer (druid.auth.authenticatorChain), keep druid.javascript.enabled=false, and restrict the router/broker/coordinator ports with NetworkPolicy.",
 	}, nil
 }
+
+// probeLonghorn lists volumes through the Longhorn manager API (9500) or
+// the Longhorn UI, which proxies the same API (8000 in the pod, 80 on its
+// Service). Neither authenticates: whoever reaches them can delete or
+// detach any volume, revert it to a snapshot, attach it to a node, and
+// point the backup target at their own S3 bucket to receive a copy of
+// every volume's data. Volumes are counted; names, sizes and nodes are not
+// recorded.
+func probeLonghorn(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/v1/volumes", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	// {"type":"collection","resourceType":"volume","links":{…},…,"data":[{"id":"pvc-…","type":"volume",…}]}
+	collection, resourceType := "", ""
+	vols, complete, ok := jsonNestedList(body, []string{"data"}, func(key string, raw json.RawMessage) {
+		switch key {
+		case "type":
+			_ = json.Unmarshal(raw, &collection)
+		case "resourceType":
+			_ = json.Unmarshal(raw, &resourceType)
+		}
+	})
+	if !ok || collection != "collection" || resourceType != "volume" ||
+		!jsonElemsHave(vols, map[string]string{"type": "volume", "name": ""}) {
+		return nil, nil
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.longhorn",
+		Severity: check.High,
+		Title:    "Longhorn API answers without authentication",
+		Impact: "Anyone who reaches it can delete, detach or revert any persistent volume in the cluster, attach volumes to a node, " +
+			"and set the backup target to their own bucket to receive a copy of every volume's data (databases included).",
+		Evidence:    url + " -> 200 without credentials " + countNote(len(vols), complete, "volume(s)") + "; names not recorded",
+		Remediation: "Put the Longhorn UI behind an authenticating ingress (basic auth or SSO), do not expose the longhorn-frontend or longhorn-backend Services beyond the longhorn-system namespace, and restrict ports 9500/8000 with NetworkPolicy.",
+	}, nil
+}
