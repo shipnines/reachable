@@ -37,13 +37,16 @@ snapshot:
 	goreleaser release --snapshot --clean --skip=publish
 
 # Demo lab: misconfigured services + the scanner on one Compose network.
-# Writes lab/out/report.json and checks it against lab/expected.json.
+# Writes lab/out/report.json and checks it against lab/expected.json. The
+# scanner is built in its own step and run with quiet progress: its stdout
+# is the report, so no build or Compose output may reach it.
 LAB = docker compose -f lab/docker-compose.yml
 
 lab:
 	$(LAB) up -d --wait redis postgres mongo grafana ollama
+	$(LAB) --profile scan build scanner
 	mkdir -p lab/out
-	$(LAB) run --rm -T --build scanner > lab/out/report.json
+	$(LAB) --progress quiet run --rm -T --no-deps scanner > lab/out/report.json
 	go run ./lab/check lab/expected.json lab/out/report.json
 
 lab-down:

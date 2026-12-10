@@ -35,7 +35,7 @@ func run(expectedPath, reportPath string, out io.Writer) int {
 		} `json:"results"`
 	}
 	if err := readJSON(reportPath, &rep); err != nil || rep.Tool != "reachable" {
-		fmt.Fprintf(out, "%s: not a reachable JSON report (%v)\n", reportPath, err)
+		fmt.Fprintf(out, "%s: not a reachable JSON report (%v); it starts with %q\n", reportPath, err, head(reportPath, 120))
 		return 1
 	}
 	got := map[string]bool{}
@@ -65,4 +65,14 @@ func readJSON(path string, v any) error {
 		return err
 	}
 	return json.Unmarshal(b, v)
+}
+
+// head returns the first n bytes of a file, for diagnosing a report that
+// has other output mixed in.
+func head(path string, n int) string {
+	b, _ := os.ReadFile(path)
+	if len(b) > n {
+		b = b[:n]
+	}
+	return string(b)
 }
