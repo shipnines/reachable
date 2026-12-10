@@ -60,7 +60,10 @@ terminals and dashboards that display it.
 - Every network operation is bounded by `--timeout`; every check by its
   budget and the run by `--max-duration`. Reads are capped (64 KiB HTTP
   bodies, 4 KiB lines, 1 MiB MongoDB replies, 8 MiB streamed metrics, frame
-  sizes validated before allocation).
+  sizes validated before allocation). A target that accepts connections but
+  stops answering is not asked again: after one probe times out, the other
+  probes for its port are skipped, and plain HTTP that timed out is not
+  retried over TLS.
 - Parsers of remote data are fuzzed (`internal/checks/fuzz_test.go`, and
   reports read by `merge` / `--baseline` in `internal/report/fuzz_test.go`; the
   seed corpus runs in every `go test`). A probe that panics anyway is
@@ -69,7 +72,10 @@ terminals and dashboards that display it.
   is raised; interception is detected with unroutable canary addresses.
 - Remote text reaches reports only through filters that drop control
   characters and newlines (Markdown, text, merge, webhook); evidence is
-  counts and status codes, never bodies.
+  counts and status codes, never bodies. Version strings that do reach
+  evidence are stripped of control characters and invalid UTF-8 where they
+  are read, and every HTTP probe is fuzzed to keep its evidence one bounded
+  line.
 - The ServiceAccount token is only sent to the API server after the
   certificate verifies against the mounted `ca.crt`; redirects are never
   followed with credentials; webhook URLs never appear in error messages.

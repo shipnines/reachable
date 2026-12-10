@@ -865,8 +865,10 @@ Newest entries at the bottom. One entry per iteration.
 - Reviewed without changes: serve loop (no overlap, cancelled scan not published, `--max-duration` capped by `--interval`, 1 m minimum), metric names/escaping, `/report.json` 503 before first scan; `ParseScanCIDRs` (containment de-dup, total cap), `scanHosts` edge skipping, scan budget.
 - 2026-12-10T03:48Z loop B: done (serve / expect-deny review).
 - 2026-12-10T03:48Z loop B: in progress — review: notify webhook, --fix snippets, cloud.workload_identity
+
 ## 2026-12-10 — loop A (gap: Argo Rollouts dashboard)
 
 - Gap: the Argo Rollouts dashboard (3100) has no authentication and acts with its own ServiceAccount (promote/abort/retry/restart, set image). New probe `argo-rollouts`: one `GET /api/v1/version`; high when the reply carries `rolloutsVersion`. Nothing is changed.
 - Tests: CI/CD table case, `TestProbeArgoRolloutsRegistered` (port, three look-alikes), fuzz target + seed. Catalog, docs, README, CHANGELOG updated.
 - 2026-12-10T03:48Z loop A: done (Argo Rollouts).
+- 2026-12-10T03:49Z loop A: docs — SECURITY.md threat model now states the per-target timeout cut-off and source-side evidence sanitising (both from this session's fixes).
