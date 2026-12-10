@@ -136,10 +136,12 @@ var docs = map[string]Doc{
 	"cloud.workload_identity": {
 		Min: check.Medium, Max: check.High,
 		Does: "Detects cloud identities the pod can assume without using them: AWS IRSA, EKS Pod Identity and ECS task roles " +
-			"(environment), GCP service accounts (metadata email or key file) and Azure Workload Identity.",
+			"(environment), GCP service accounts (metadata email or key file), Azure Workload Identity, Alibaba Cloud RRSA " +
+			"and Oracle Cloud resource principals.",
 		Findings: []string{"cloud.workload_identity.aws_irsa", "cloud.workload_identity.aws_container_credentials",
 			"cloud.workload_identity.aws_ecs_task_role", "cloud.workload_identity.gcp_service_account",
-			"cloud.workload_identity.gcp_key_file", "cloud.workload_identity.azure"},
+			"cloud.workload_identity.gcp_key_file", "cloud.workload_identity.azure", "cloud.workload_identity.alibaba_rrsa",
+			"cloud.workload_identity.oci_resource_principal"},
 		Fix: "Review the identity's cloud permissions and reduce them to what the workload uses; replace service account key files with workload identity federation.",
 	},
 	"network.egress": {

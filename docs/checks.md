@@ -257,9 +257,9 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **Cloud identity available to this workload** · category `cloud` · severity medium – high
 
-**What it does.** Detects cloud identities the pod can assume without using them: AWS IRSA, EKS Pod Identity and ECS task roles (environment), GCP service accounts (metadata email or key file) and Azure Workload Identity.
+**What it does.** Detects cloud identities the pod can assume without using them: AWS IRSA, EKS Pod Identity and ECS task roles (environment), GCP service accounts (metadata email or key file), Azure Workload Identity, Alibaba Cloud RRSA and Oracle Cloud resource principals.
 
-**Findings:** `cloud.workload_identity.aws_irsa`, `cloud.workload_identity.aws_container_credentials`, `cloud.workload_identity.aws_ecs_task_role`, `cloud.workload_identity.gcp_service_account`, `cloud.workload_identity.gcp_key_file`, `cloud.workload_identity.azure`
+**Findings:** `cloud.workload_identity.aws_irsa`, `cloud.workload_identity.aws_container_credentials`, `cloud.workload_identity.aws_ecs_task_role`, `cloud.workload_identity.gcp_service_account`, `cloud.workload_identity.gcp_key_file`, `cloud.workload_identity.azure`, `cloud.workload_identity.alibaba_rrsa`, `cloud.workload_identity.oci_resource_principal`
 
 **Why it matters.** A pod identity is a cloud principal any code in the pod can use. Its cloud permissions, not the pod's, decide what a foothold here reaches.
 

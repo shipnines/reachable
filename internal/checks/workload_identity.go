@@ -114,6 +114,41 @@ func (WorkloadIdentity) Run(ctx context.Context, env *check.Env) ([]check.Findin
 			Remediation: "Scope the identity's Azure role assignments to what the workload needs.",
 		})
 	}
+
+	// Alibaba Cloud RRSA (RAM Roles for Service Accounts, ACK)
+	if role, tok := getenv("ALIBABA_CLOUD_ROLE_ARN"), getenv("ALIBABA_CLOUD_OIDC_TOKEN_FILE"); role != "" && tok != "" {
+		ev := "role " + truncate(role, 200) + ", OIDC token file " + truncate(tok, 200)
+		if !exists(env.Path(tok)) {
+			ev += " (token file not present)"
+		}
+		out = append(out, check.Finding{
+			ID:          "cloud.workload_identity.alibaba_rrsa",
+			Severity:    check.Medium,
+			Title:       "Pod can assume an Alibaba Cloud RAM role (RRSA)",
+			Impact:      identityImpact,
+			Evidence:    ev,
+			Remediation: "Scope the RAM role's policies to what the workload needs; use a dedicated ServiceAccount per workload.",
+		})
+	}
+
+	// Oracle Cloud resource principal (OCI Functions, Data Flow, OKE
+	// workloads configured for it). Only the version and region are shown:
+	// OCI_RESOURCE_PRINCIPAL_RPST and _PRIVATE_PEM may hold the token and
+	// key themselves rather than paths.
+	if v := getenv("OCI_RESOURCE_PRINCIPAL_VERSION"); v != "" {
+		ev := "OCI_RESOURCE_PRINCIPAL_VERSION=" + truncate(v, 10)
+		if r := getenv("OCI_RESOURCE_PRINCIPAL_REGION"); r != "" {
+			ev += ", region " + truncate(r, 40)
+		}
+		out = append(out, check.Finding{
+			ID:          "cloud.workload_identity.oci_resource_principal",
+			Severity:    check.Medium,
+			Title:       "Workload can authenticate as an Oracle Cloud resource principal",
+			Impact:      identityImpact,
+			Evidence:    ev + " (token and key not read)",
+			Remediation: "Review the IAM policies granted to this resource's dynamic group or workload identity and scope them down.",
+		})
+	}
 	return out, nil
 }
 

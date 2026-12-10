@@ -140,3 +140,40 @@ func TestWorkloadIdentityGCPFederated(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkloadIdentityAlibabaAndOCI(t *testing.T) {
+	env := testEnv(t,
+		"ALIBABA_CLOUD_ROLE_ARN=acs:ram::1234567890:role/app-role",
+		"ALIBABA_CLOUD_OIDC_PROVIDER_ARN=acs:ram::1234567890:oidc-provider/ack-rrsa-c123",
+		"ALIBABA_CLOUD_OIDC_TOKEN_FILE=/var/run/secrets/ack.alibabacloud.com/rrsa-tokens/token",
+		"OCI_RESOURCE_PRINCIPAL_VERSION=2.2",
+		"OCI_RESOURCE_PRINCIPAL_REGION=eu-frankfurt-1",
+		"OCI_RESOURCE_PRINCIPAL_RPST=eyJhbGciOiJSUzI1NiJ9.secret-session-token",
+		"OCI_RESOURCE_PRINCIPAL_PRIVATE_PEM=-----BEGIN PRIVATE KEY-----secret",
+	)
+	env.NoNetwork = true
+	writeFile(t, env, "/var/run/secrets/ack.alibabacloud.com/rrsa-tokens/token", "x")
+	fs, err := WorkloadIdentity{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, f := range fs {
+		got[f.ID] = f.Evidence
+		if strings.Contains(f.Evidence, "secret-session-token") || strings.Contains(f.Evidence, "PRIVATE KEY") {
+			t.Errorf("%s evidence leaks a value: %q", f.ID, f.Evidence)
+		}
+	}
+	if ev := got["cloud.workload_identity.alibaba_rrsa"]; !strings.Contains(ev, "role/app-role") || strings.Contains(ev, "not present") {
+		t.Errorf("alibaba_rrsa evidence %q (all: %v)", ev, findingIDs(fs))
+	}
+	if ev := got["cloud.workload_identity.oci_resource_principal"]; !strings.Contains(ev, "2.2") || !strings.Contains(ev, "eu-frankfurt-1") {
+		t.Errorf("oci evidence %q (all: %v)", ev, findingIDs(fs))
+	}
+	// RRSA needs both variables.
+	env = testEnv(t, "ALIBABA_CLOUD_ROLE_ARN=acs:ram::1:role/x")
+	env.NoNetwork = true
+	if fs, _ := (WorkloadIdentity{}).Run(context.Background(), env); len(fs) != 0 {
+		t.Errorf("role ARN alone reported: %v", findingIDs(fs))
+	}
+}
