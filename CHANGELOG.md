@@ -7,6 +7,10 @@ public interface.
 
 ## [Unreleased]
 
+### Changed
+
+- Helm chart, `mode=job` and `mode=fleet`: the scan Jobs are ordinary release resources instead of post-install/post-upgrade hooks, named `<release>-reachable-<revision>`. `helm install` no longer waits for every scan to finish (in fleet mode across eight namespaces it waited about eight minutes, one Job after another), and `helm uninstall` now removes them; each upgrade still runs a fresh scan. NOTES print the new Job name.
+
 ### Added
 
 - `--egress-url`, `--egress-dns`, `--egress-ip` and `--egress-port-host`: point the egress probes at endpoints you control instead of the third-party defaults (`example.com`, `1.1.1.1:443`, `portquiz.net`), or turn each off with an empty value. The README's Safety section now lists every outside host the scan contacts.

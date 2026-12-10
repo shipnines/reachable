@@ -120,3 +120,8 @@ spec:
     {{- toYaml . | nindent 4 }}
   {{- end }}
 {{- end -}}
+
+{{/* Job name: unique per release revision (a Job's template is immutable). */}}
+{{- define "reachable.jobName" -}}
+{{- printf "%s-%d" (include "reachable.fullname" .) (int .Release.Revision) | trunc 63 | trimSuffix "-" -}}
+{{- end }}

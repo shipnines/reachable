@@ -4,14 +4,14 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ include "reachable.fullname" $ }}
+  # A Job's pod template is immutable: a new name per release revision
+  # re-runs the scan on every upgrade, and Helm removes the previous one.
+  # Ordinary release resources (not hooks), so `helm install` does not wait
+  # for the scans and `helm uninstall` deletes them.
+  name: {{ include "reachable.jobName" $ }}
   namespace: {{ $ns }}
   labels:
     {{- include "reachable.labels" $ | nindent 4 }}
-  annotations:
-    # Re-run on every install/upgrade instead of failing on an immutable Job.
-    helm.sh/hook: post-install,post-upgrade
-    helm.sh/hook-delete-policy: before-hook-creation
 spec:
   backoffLimit: {{ $.Values.backoffLimit }}
   activeDeadlineSeconds: {{ $.Values.activeDeadlineSeconds }}

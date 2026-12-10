@@ -14,7 +14,8 @@ reachable serve rescans every {{ .Values.serve.interval }}. Metrics:
 When the Jobs have finished, collect the JSON reports and merge them into one
 cluster report with a reachability matrix:
   for ns in {{ include "reachable.namespaces" . | fromJsonArray | join " " }}; do
-    kubectl -n "$ns" logs job/{{ include "reachable.fullname" . }} > "reachable-$ns.json"
+    kubectl -n "$ns" wait --for=condition=complete job/{{ include "reachable.jobName" . }} --timeout={{ .Values.activeDeadlineSeconds }}s
+    kubectl -n "$ns" logs job/{{ include "reachable.jobName" . }} > "reachable-$ns.json"
   done
   reachable merge reachable-*.json > cluster-report.md
   reachable merge --format json reachable-*.json > cluster-report.json
