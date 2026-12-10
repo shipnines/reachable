@@ -1770,3 +1770,4 @@ Newest entries at the bottom. One entry per iteration.
 - Gap (false negative): Nacos 2.0.x has the same three-key console state as 1.x (`auth_enabled` arrived in 2.1; checked in the 2.0.3 source), the same `AuthFilter` and the same `@Secured` READ `/nacos/v1/ns/service/list`, so it was unjudged too. The 1.x path now also takes `2.0.` versions. 2.0.x pages inside `listService` and then counts the page, so its evidence says "service list answered" instead of a count. 2.1+ without `auth_enabled` is still not judged.
 - Test: `TestProbeNacos20`; `TestProbeNacos1xProtected` gains 2.0.x with auth on (403) and 2.2 without auth_enabled (no second request). Catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T08:51Z loop A: done (gap: Nacos 2.0.x).
+- 2026-12-10T08:51Z loop A: in progress — review: Locust reply cut inside a long errors array (before state)
