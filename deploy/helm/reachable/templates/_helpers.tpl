@@ -75,7 +75,9 @@ spec:
       imagePullPolicy: {{ .Values.image.pullPolicy }}
       {{- if eq .Values.mode "deployment" }}
       args:
-        {{- toYaml (concat (include "reachable.serveArgs" . | fromJsonArray) .Values.extraArgs) | nindent 8 }}
+        {{- range concat (include "reachable.serveArgs" . | fromJsonArray) .Values.extraArgs }}
+        - {{ toString . | toJson }}
+        {{- end }}
       ports:
         - name: metrics
           containerPort: {{ .Values.serve.port }}
@@ -91,7 +93,11 @@ spec:
         periodSeconds: 30
       {{- else }}
       args:
-        {{- toYaml (concat .Values.args .Values.extraArgs) | nindent 8 }}
+        {{- /* Quoted: container args must be strings, and YAML would turn
+               extraArgs like [--concurrency, 4] into a number. */}}
+        {{- range concat .Values.args .Values.extraArgs }}
+        - {{ toString . | toJson }}
+        {{- end }}
       {{- end }}
       {{- with .Values.securityContext }}
       securityContext:

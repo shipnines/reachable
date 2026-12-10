@@ -7,6 +7,17 @@
 {{- if and (eq .Values.mode "fleet") (not .Values.namespaces) }}
 {{- fail "mode=fleet needs the namespaces to scan from: --set 'namespaces={shop,payments}'" }}
 {{- end }}
-{{- if and (eq .Values.mode "fleet") (not (has "json" (concat .Values.args .Values.extraArgs))) }}
+{{- if eq .Values.mode "fleet" }}
+{{- /* The last --format wins, in either "--format json" or "--format=json" form. */}}
+{{- $format := "" }}
+{{- $prev := "" }}
+{{- range concat .Values.args .Values.extraArgs }}
+{{- $a := toString . }}
+{{- if has $prev (list "--format" "-format") }}{{ $format = $a }}{{ end }}
+{{- if or (hasPrefix "--format=" $a) (hasPrefix "-format=" $a) }}{{ $format = splitList "=" $a | rest | join "=" }}{{ end }}
+{{- $prev = $a }}
+{{- end }}
+{{- if ne $format "json" }}
 {{- fail "mode=fleet needs JSON output (args: [scan, --format, json]) so the reports can be merged" }}
+{{- end }}
 {{- end }}

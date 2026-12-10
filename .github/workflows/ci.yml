@@ -96,7 +96,7 @@ jobs:
           test "$(grep -c 'kind: Deployment' serve.yaml)" = 2
           test "$(grep -c 'kind: Service$' serve.yaml)" = 2
           test "$(grep -c 'kind: ServiceMonitor' serve.yaml)" = 2
-          grep -q -- '- --report-endpoint=false' serve.yaml
+          grep -q -- '- "--report-endpoint=false"' serve.yaml
           grep -q 'restartPolicy: Always' serve.yaml
           if grep -q 'kind: \(Cluster\)\?Role' serve.yaml; then echo "chart must not create RBAC"; exit 1; fi
           if grep -q 'kind: Deployment' cronjob.yaml; then echo "Deployment outside mode=deployment"; exit 1; fi
@@ -104,6 +104,10 @@ jobs:
           helm template r deploy/helm/reachable --set mode=fleet --set 'namespaces={shop,payments}' > fleet.yaml
           test "$(grep -c 'kind: Job' fleet.yaml)" = 2
           if helm template r deploy/helm/reachable --set mode=fleet > /dev/null 2>&1; then echo "fleet without namespaces accepted"; exit 1; fi
+          helm template r deploy/helm/reachable --set mode=fleet --set 'namespaces={shop}' --set 'args={scan,--format=json}' > /dev/null
+          if helm template r deploy/helm/reachable --set mode=fleet --set 'namespaces={shop}' --set 'extraArgs={--format,md}' > /dev/null 2>&1; then echo "fleet with a later --format md accepted"; exit 1; fi
+          helm template r deploy/helm/reachable --set mode=job --set 'extraArgs={--concurrency,4}' > args.yaml
+          grep -q -- '- "4"' args.yaml
 
   e2e-docker:
     # Host checks in real containers (privileged, docker.sock, host root,
