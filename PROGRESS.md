@@ -1303,3 +1303,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeKafkaREST` (real-shaped v3 reply, ID must not leak, 8 look-alikes, 401), `TestProbeSchemaRegistry` (3 accepted replies incl. newer extra fields, 8 look-alikes, 401); fuzz list and seeds; request-safety test covers both. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T06:37Z loop A: done (gap: Kafka REST Proxy / Schema Registry).
 - 2026-12-10T06:38Z loop A: in progress — gap: Temporal Web UI without authentication (workflow histories readable; terminate/signal/reset workflows)
+
+## 2026-12-10 — loop A (gap: Temporal Web UI)
+
+- Gap (false negative): Temporal was not probed. The Web UI has authentication off by default, and its API proxy forwards to a frontend that by default has no authorizer: workflow histories, inputs and results are readable and workflows can be terminated, signalled, reset or started. New probe `temporal-ui` (8080): `GET /api/v1/settings` (Auth.Enabled must be false, DefaultNamespace present), then — only then — `GET /api/v1/namespaces`; a 200 with `namespaceInfo` elements (cut lists counted up to the cut) → high, medium with `DisableWriteActions`. A frontend authorizer's 403 is not reported. Names and workflows never recorded.
+- Test: `TestProbeTemporalUI` (full, read-only UI, cut list), `TestProbeTemporalUILookalikes` (9 cases; also asserts the namespaces call is only made after the settings check passes); fuzz list and seed; request-safety test covers it (≤ 2 GETs). First run caught a `strings.Trim` that ate "(s)" in the evidence. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T06:39Z loop A: done (gap: Temporal Web UI).

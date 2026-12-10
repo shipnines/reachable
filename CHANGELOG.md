@@ -73,6 +73,7 @@ public interface.
 
 ### Added
 
+- `network.unauth_services.temporal_ui` (port 8080): Temporal Web UI with UI authentication off (`/api/v1/settings`) whose API proxy lists namespaces (`/api/v1/namespaces` 200, i.e. no frontend authorizer either): high — every workflow's history, inputs and results readable; terminate, cancel, signal, reset and start possible; medium when the UI runs with `DisableWriteActions`. Namespace names and workflows are never recorded; a frontend that denies the call is not reported.
 - `network.unauth_services.kafka_rest` (high, port 8082): Confluent Kafka REST Proxy v3 (`/v3/clusters`, cluster count only) without authentication — reads and produces on every topic the proxy's own Kafka principal can reach. `network.unauth_services.schema_registry` (medium, port 8081): Confluent Schema Registry or Karapace `/config` without authentication — schemas readable, new versions, compatibility NONE and subject deletion possible. Subjects and topics are never listed.
 - `k8s.rbac.secrets_write` (medium): update/patch on `secrets`, even without read: replaces TLS keys, client and webhook credentials, or a GitOps repository Secret's URL that other workloads and controllers trust.
 - `secrets.env.other_containers` (medium): in a pod with `shareProcessNamespace: true` (PID 1 is the pause container), other containers' processes whose `/proc/<pid>/environ` this process can open are listed by name and PID (opened, never read); this container's own processes (same mount namespace) are skipped, hostPID is left to `host.mounts`.
