@@ -114,7 +114,7 @@ func FuzzHTTPProbeBodies(f *testing.F) {
 				"traefik-api", "haproxy-stats", "spring-actuator", "linkerd-admin", "docker-registry", "harbor", "nexus",
 				"airflow", "tekton-dashboard", "grafana", "jenkins", "kibana", "argocd", "k8s-dashboard", "prometheus",
 				"yarn", "spark-rest", "nomad", "couchdb", "solr", "selenium-grid", "flink", "alertmanager", "webhdfs", "druid", "kubeflow-pipelines",
-				"vault", "consul", "docker-api", "elasticsearch", "etcd", "rabbitmq", "ray", "argo-workflows", "node-exporter", "runtime-metrics", "weave-scope", "zeppelin", "kafka-connect", "pushgateway", "argo-rollouts", "prefect", "loki", "comfyui", "langflow", "torchserve":
+				"vault", "consul", "docker-api", "elasticsearch", "etcd", "rabbitmq", "ray", "argo-workflows", "node-exporter", "runtime-metrics", "weave-scope", "zeppelin", "kafka-connect", "pushgateway", "argo-rollouts", "prefect", "loki", "comfyui", "langflow", "torchserve", "portainer":
 			default:
 				continue
 			}

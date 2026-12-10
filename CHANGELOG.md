@@ -58,6 +58,7 @@ public interface.
 
 ### Added
 
+- `network.unauth_services.portainer_uninitialized` (critical, ports 9000/9443): Portainer answering `/api/users/admin/check` with 404 "No administrator account found" — the first visitor can create the admin and control every Docker/Kubernetes environment it manages. Nothing is created. Joins `exec_into_other_pods`.
 - `network.unauth_services.torchserve` (critical, port 8081): TorchServe management API listing models without token authorization; registering a model archive from a URL runs its Python handler (ShellTorch, CVE-2023-43654). Model names counted, not recorded; nothing registered. Joins `exec_into_other_pods`.
 - `network.unauth_services.langflow_rce` (critical) / `network.unauth_services.langflow` (info), port 7860: Langflow `/api/v1/version` without authentication; before 1.3.0 the code validation endpoint runs Python for anyone (CVE-2025-3248, exploited in the wild), reported version-based without calling it. Newer releases are info only: no session token is fetched to test AUTO_LOGIN. The critical finding joins `exec_into_other_pods`.
 - `network.unauth_services.comfyui` (high, port 8188): ComfyUI answering `/system_stats` without authentication (workflows on its GPUs, file upload, every image readable; ComfyUI-Manager node installs or code-evaluating custom nodes turn that into code execution). Version and device count only; command line and device names not recorded, nothing queued.

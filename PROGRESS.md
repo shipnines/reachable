@@ -947,3 +947,9 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: AI table (two models, empty), four look-alikes incl. the token-refusal body, long cut reply, fuzz seed. Catalog, docs/checks.md, README, CHANGELOG updated.
 - 2026-12-10T04:19Z loop C: done (TorchServe).
 - 2026-12-10T04:19Z loop C: in progress — gap: Portainer without an administrator (first visitor becomes admin)
+
+## 2026-12-10 — loop C (gap: Portainer without administrator)
+
+- Gap: a fresh Portainer lets the first visitor create the administrator and then control every Docker/Kubernetes environment it manages. New probe `portainer` (9000, 9443): one `GET /api/users/admin/check`; critical `portainer_uninitialized` only for 404 with message "No administrator account found…" (204 = admin exists, not reported). Nothing created. Joins `exec_into_other_pods`.
+- Tests: `TestProbePortainer` (HTTP and TLS port, five look-alikes incl. 204 and a 200 with the same body). Catalog, docs/checks.md, README, CHANGELOG updated.
+- 2026-12-10T04:21Z loop C: done (Portainer).

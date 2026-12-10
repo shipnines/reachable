@@ -126,6 +126,7 @@ var (
 		"network.unauth_services.prefect",
 		"network.unauth_services.langflow_rce",
 		"network.unauth_services.torchserve",
+		"network.unauth_services.portainer_uninitialized",
 	}
 	openDataStores = []string{
 		"network.unauth_services.redis",

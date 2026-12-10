@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -204,5 +205,47 @@ func TestProbePrefectShapes(t *testing.T) {
 	}
 	if !found {
 		t.Error("prefect not registered on 4200")
+	}
+}
+
+// Portainer is reported only for the "no administrator" 404 of a fresh
+// instance, over plain HTTP (9000) or TLS (9443).
+func TestProbePortainer(t *testing.T) {
+	fresh := `{"message":"No administrator account found inside the database","details":"Object not found inside the database"}`
+	addr, auth := httpFixture(t, "/api/users/admin/check", http.StatusNotFound, fresh)
+	f, err := probePortainer(context.Background(), testEnv(t), addr)
+	if err != nil || f == nil || f.ID != "network.unauth_services.portainer_uninitialized" || f.Severity != check.Critical {
+		t.Fatalf("fresh instance: %+v %v", f, err)
+	}
+	if strings.Contains(f.Evidence, "Object not found") || atomic.LoadInt32(auth) != 0 {
+		t.Errorf("evidence %q, auth %d", f.Evidence, atomic.LoadInt32(auth))
+	}
+	tlsSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/api/users/admin/check" {
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+		}
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(fresh))
+	}))
+	defer tlsSrv.Close()
+	tenv := testEnv(t)
+	tenv.InsecureHTTP = tlsSrv.Client()
+	if f, err := probePortainer(context.Background(), tenv, strings.TrimPrefix(tlsSrv.URL, "https://")); f == nil || !strings.HasPrefix(f.Evidence, "https://") {
+		t.Errorf("TLS port: %+v %v", f, err)
+	}
+	for _, tc := range []struct {
+		status int
+		body   string
+	}{
+		{http.StatusNoContent, ""}, // admin exists
+		{http.StatusNotFound, `404 page not found`},
+		{http.StatusNotFound, `{"message":"Not found"}`},
+		{http.StatusOK, fresh},
+		{http.StatusNotFound, `{"error":"No administrator account found"}`},
+	} {
+		addr, _ := httpFixture(t, "/api/users/admin/check", tc.status, tc.body)
+		if f, _ := probePortainer(context.Background(), testEnv(t), addr); f != nil {
+			t.Errorf("%d %q reported: %+v", tc.status, tc.body, f)
+		}
 	}
 }

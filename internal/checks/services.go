@@ -96,6 +96,7 @@ var probes = []probe{
 	{"tekton-dashboard", []int{9097}, probeTektonDashboard},
 	{"argo-rollouts", []int{3100}, probeArgoRollouts},
 	{"prefect", []int{4200}, probePrefect},
+	{"portainer", []int{9000, 9443}, probePortainer},
 	// Compute schedulers (job submission = code execution) and document
 	// stores with open-by-default histories.
 	{"yarn", []int{8088}, probeYARN},

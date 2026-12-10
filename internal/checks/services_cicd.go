@@ -201,3 +201,32 @@ func prefectVersion(v string) bool {
 	}
 	return true
 }
+
+// probePortainer asks Portainer whether an administrator account exists.
+// A fresh instance answers 404 "No administrator account found" until the
+// first visitor creates one: whoever reaches it first becomes admin of the
+// Docker and Kubernetes environments it manages (a container with the host
+// mounted is then one click away). Recent releases stop an uninitialised
+// instance after a few minutes, so one that still answers is claimable now.
+// A 204 (admin exists) is not reported. Nothing is created.
+func probePortainer(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/api/users/admin/check", "http", "https")
+	if err != nil || code != http.StatusNotFound {
+		return nil, err
+	}
+	var e struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal([]byte(body), &e) != nil || !strings.HasPrefix(e.Message, "No administrator account found") {
+		return nil, nil
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.portainer_uninitialized",
+		Severity: check.Critical,
+		Title:    "Portainer has no administrator yet: the first visitor becomes admin",
+		Impact: "Anyone who reaches it can create the administrator account and then control every Docker and Kubernetes " +
+			"environment Portainer manages: start privileged containers with the host filesystem mounted, read secrets, run anything.",
+		Evidence:    url + " -> 404 \"No administrator account found\" (admin not created; nothing sent)",
+		Remediation: "Create the administrator now (or deploy with --admin-password-file), restart Portainer to confirm it is initialised, and restrict ports 9000/9443 with NetworkPolicy to operators.",
+	}, nil
+}
