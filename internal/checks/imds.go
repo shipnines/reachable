@@ -202,25 +202,53 @@ func probeGCP(ctx context.Context, env *check.Env) ([]check.Finding, bool) {
 	if err != nil || code != http.StatusOK || !gcpFlavor(h) {
 		return nil, false
 	}
+	// Only names shaped like Google identities reach the report: IAM
+	// service account emails, and the federated Workload Identity
+	// identifiers the GKE metadata server lists when no IAM service account
+	// is linked. Anything else in the listing (a proxy page, junk) is
+	// dropped, and the list is capped.
 	var accounts []string
+	federatedOnly := true
+	seen := map[string]bool{}
 	for _, l := range strings.Split(body, "\n") {
 		l = strings.TrimSuffix(strings.TrimSpace(l), "/")
-		if l != "" && l != "default" {
-			accounts = append(accounts, l)
+		if l == "" || l == "default" || seen[l] {
+			continue
 		}
+		switch {
+		case gcpEmailRe.MatchString(l):
+			federatedOnly = false
+		case gcpWIFPoolRe.MatchString(l), gcpWIFPrincipalRe.MatchString(l):
+		default:
+			continue
+		}
+		seen[l] = true
+		accounts = append(accounts, l)
 	}
 	sev := check.Medium
 	impact := "Code running here can query GCE metadata."
+	ev := "no service accounts listed"
 	if len(accounts) > 0 {
 		sev = check.High
-		impact = "An attacker here can obtain OAuth tokens for the node's service account(s)."
+		impact = "An attacker here can obtain OAuth tokens for the listed service account(s): the node's, unless GKE Workload Identity gives this pod its own."
+		if federatedOnly {
+			sev = check.Medium
+			impact = "GKE Workload Identity serves this pod's own federated identity (no IAM service account linked); node credentials are not exposed here. Review what that identity is granted (see cloud.workload_identity)."
+		}
+		shown := accounts
+		more := ""
+		if len(shown) > 10 {
+			more = fmt.Sprintf(" and %d more", len(shown)-10)
+			shown = shown[:10]
+		}
+		ev = "service accounts: " + strings.Join(shown, ", ") + more + " (tokens not fetched)"
 	}
 	return []check.Finding{{
 		ID:          "cloud.metadata.gcp",
 		Severity:    sev,
 		Title:       "GCP metadata server is reachable",
 		Impact:      impact,
-		Evidence:    "service accounts: " + strings.Join(accounts, ", ") + " (tokens not fetched)",
+		Evidence:    ev,
 		Remediation: "Enable GKE Workload Identity / metadata concealment so pods cannot reach node credentials.",
 	}}, true
 }

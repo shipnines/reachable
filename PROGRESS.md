@@ -557,3 +557,10 @@ Newest entries at the bottom. One entry per iteration.
 - Fix (evidence hygiene): the Memcached and Redis probes put the server's first line (up to 4 KiB, any bytes) into evidence verbatim; a hostile service could fill the report with kilobytes or terminal escape sequences. Both now pass it through `oneLineASCII` and cap it at 64 bytes, like the NATS and ZooKeeper evidence.
 - Test gap: `probeMemcached` had no test (0 % coverage). `TestProbeMemcached` covers an open server, a SASL-enabled one (`CLIENT_ERROR unauthenticated` → nothing), and hostile replies for Memcached and Redis (fail before the fix).
 - 2026-12-10T01:53Z loop B: review pass finished (line-protocol probes).
+
+## 2026-12-10 — loop B (review: cloud.metadata GCP listing)
+
+- Fix (evidence hygiene): `cloud.metadata.gcp` copied every line of the metadata `service-accounts/` listing into evidence unchecked and uncapped (any text from whatever answers with `Metadata-Flavor: Google`), and with no accounts printed "service accounts:  (tokens not fetched)". Lines must now be a service account email or a federated Workload Identity identifier (the regexes `cloud.workload_identity` uses); duplicates are dropped, at most 10 are shown ("and N more"), and an empty listing says "no service accounts listed".
+- Fix (overstated severity): on GKE with Workload Identity and no linked IAM service account, the GKE metadata server lists only the pod's federated identity (`<project>.svc.id.goog`); that was reported High as "OAuth tokens for the node's service account(s)". It is now Medium with an impact that says node credentials are not exposed here and points to `cloud.workload_identity`. With an email listed it stays High; the impact now says it is the node's account unless Workload Identity gives the pod its own.
+- `TestCloudMetadataGCP` extended (federated-only, junk lines and duplicates, exact evidence; fail before the fix).
+- 2026-12-10T01:54Z loop B: review pass finished (cloud.metadata GCP).

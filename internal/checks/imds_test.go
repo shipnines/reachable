@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/rsk0-app/reachable/internal/check"
@@ -58,9 +57,15 @@ func TestCloudMetadataGCP(t *testing.T) {
 	for _, tc := range []struct {
 		name, accounts string
 		wantHigh       bool
+		wantEvidence   string
 	}{
-		{"node SA", "default/\n123-compute@developer.gserviceaccount.com/\n", true},
-		{"no SA", "", false},
+		{"node SA", "default/\n123-compute@developer.gserviceaccount.com/\n", true, "service accounts: 123-compute@developer.gserviceaccount.com (tokens not fetched)"},
+		{"no SA", "", false, "no service accounts listed"},
+		// GKE Workload Identity without a linked IAM service account: the
+		// pod's own federated identity, not node credentials.
+		{"federated only", "default/\nmy-proj.svc.id.goog/\n", false, "service accounts: my-proj.svc.id.goog (tokens not fetched)"},
+		// Junk lines and control characters never reach the evidence.
+		{"junk", "default/\n<html>\x1b[2J</html>\nsa@p.iam.gserviceaccount.com/\nsa@p.iam.gserviceaccount.com\n", true, "service accounts: sa@p.iam.gserviceaccount.com (tokens not fetched)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -81,8 +86,8 @@ func TestCloudMetadataGCP(t *testing.T) {
 			if got := fs[0].Severity == check.High; got != tc.wantHigh {
 				t.Errorf("severity %v, wantHigh %v", fs[0].Severity, tc.wantHigh)
 			}
-			if tc.wantHigh && !strings.Contains(fs[0].Evidence, "123-compute@") {
-				t.Errorf("evidence %q", fs[0].Evidence)
+			if fs[0].Evidence != tc.wantEvidence {
+				t.Errorf("evidence %q, want %q", fs[0].Evidence, tc.wantEvidence)
 			}
 		})
 	}
