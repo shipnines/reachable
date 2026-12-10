@@ -811,3 +811,4 @@ Newest entries at the bottom. One entry per iteration.
 - Gap: Weave Scope has no authentication; its controls open a shell in, and stop/delete, any container on every monitored node (abused by TeamTNT-style cryptomining after exposed Scope dashboards). New probe `weave-scope` (4040): one `GET /api`; critical when the reply has Scope's `id` + `version` + `hostname` shape; host name not recorded; no control invoked. Joins `exec_into_other_pods`.
 - Tests: `TestProbeWeaveScope` (open, host name must not leak, look-alikes, 401, port), fuzz target + seed. Catalog, docs, README, CHANGELOG updated.
 - 2026-12-10T03:35Z loop A: done (Weave Scope).
+- 2026-12-10T03:35Z loop A: in progress — gap: Apache Zeppelin in anonymous mode (notebook code execution)
