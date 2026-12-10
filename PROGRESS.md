@@ -625,3 +625,4 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestPortquizBlockPages` (200/204 open; 403, 503, 407, 302, malformed status, SSH banner → not open).
 - Reviewed without changes: direct-IP TLS verification (IP SAN, ClientHello only), proxy env redaction, `network.expect_deny` interception canaries and budget.
 - 2026-12-10T02:36Z loop A: review pass finished (egress depth).
+- 2026-12-10T02:31Z loop A: in progress — review: network.egress (HTTP, DNS), host.runtime_socket, host.privileges
