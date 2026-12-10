@@ -289,3 +289,36 @@ func TestProbePostgresQuietOnPasswordAuth(t *testing.T) {
 		t.Fatalf("probe sent %q after a password request; it must just close", rest)
 	}
 }
+
+// TestBsonOK: MongoDB answers ok as a double, but drivers and proxies
+// (mongos, FerretDB) also send int32, int64 or bool.
+func TestBsonOK(t *testing.T) {
+	f64 := func(v float64) []byte {
+		b := make([]byte, 8)
+		binary.LittleEndian.PutUint64(b, math.Float64bits(v))
+		return b
+	}
+	i32 := func(v int32) []byte { b := make([]byte, 4); binary.LittleEndian.PutUint32(b, uint32(v)); return b }
+	i64 := func(v int64) []byte { b := make([]byte, 8); binary.LittleEndian.PutUint64(b, uint64(v)); return b }
+	cases := []struct {
+		name string
+		typ  byte
+		val  []byte
+		want bool
+	}{
+		{"double 1", 0x01, f64(1), true},
+		{"double 0", 0x01, f64(0), false},
+		{"int32 1", 0x10, i32(1), true},
+		{"int32 0", 0x10, i32(0), false},
+		{"int64 1", 0x12, i64(1), true},
+		{"int64 -1", 0x12, i64(-1), false},
+		{"bool true", 0x08, []byte{1}, true},
+		{"bool false", 0x08, []byte{0}, false},
+		{"string", 0x02, []byte{2, 0, 0, 0, '1', 0}, false},
+	}
+	for _, tc := range cases {
+		if got := bsonOK(tc.typ, tc.val); got != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
