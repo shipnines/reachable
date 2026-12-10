@@ -932,3 +932,4 @@ Newest entries at the bottom. One entry per iteration.
 - Gap: ComfyUI (port 8188) has no authentication of its own; anyone who reaches it can queue workflows on its GPUs, upload files and read every image, and through ComfyUI-Manager installs or code-evaluating custom nodes reach code execution. New probe `comfyui`: one `GET /system_stats`; high when the reply has `system.os`, `system.python_version`, `system.embedded_python` and a `devices` array. Version and device count only; argv (command line) and device names are not recorded; nothing queued.
 - Tests: AI table cases (current and pre-`comfyui_version` reply; argv/GPU name must not leak), five look-alikes, fuzz target seed. Catalog, docs/checks.md, README, CHANGELOG updated (CHANGELOG also lists this session's two fixes).
 - 2026-12-10T04:15Z loop C: done (ComfyUI).
+- 2026-12-10T04:15Z loop C: in progress — gap: Langflow before 1.3.0 (CVE-2025-3248 unauthenticated code execution)
