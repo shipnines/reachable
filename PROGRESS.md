@@ -842,3 +842,4 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: HTTP broker table case (cluster ID must not leak), `TestProbeKafkaConnectLookAlikes` (Schema Registry `{}`, partial shapes, Elasticsearch root), registration, fuzz target + seed. Catalog, docs, README, CHANGELOG updated.
 - 2026-12-10T03:43Z loop A: done (Kafka Connect).
 - 2026-12-10T03:43Z loop B: in progress — review: reachable serve (metrics, rescan loop, handlers), --scan-cidr and --expect-deny parsing
+- 2026-12-10T03:44Z loop A: in progress — gap: cloud.metadata for DigitalOcean and Hetzner Cloud
