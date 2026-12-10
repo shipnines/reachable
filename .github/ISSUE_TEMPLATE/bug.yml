@@ -1,0 +1,21 @@
+name: Bug
+description: A crash, a hang, a wrong exit code or a broken deployment manifest.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "For a wrong finding, use the *Wrong result* template. For a security problem in reachable itself, follow [SECURITY.md](../blob/main/SECURITY.md) instead of opening an issue."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The command or manifest you ran, what you expected, and what you got (logs, exit code).
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: Environment
+      description: Output of `reachable version`, OS / Kubernetes distribution and version.
+    validations:
+      required: true

@@ -1,0 +1,40 @@
+name: Wrong result (false positive or missed finding)
+description: reachable reported something that is not there, or missed something that is.
+labels: ["accuracy"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks — wrong results are the most useful reports we get.
+        **Do not paste secrets, tokens, internal hostnames or IPs you are not allowed to share.** Evidence fields are redacted by design, but check before posting.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What went wrong
+      options:
+        - False positive (reported, but not true)
+        - Missed finding (true, but not reported)
+        - Wrong severity or wording
+    validations:
+      required: true
+  - type: input
+    id: finding
+    attributes:
+      label: Finding or check ID
+      placeholder: network.unauth_services.grafana
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What reachable said, and what is actually true
+      description: Include the finding's evidence line and how you verified the real state (service version and configuration, kernel build, CNI, cloud provider...).
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: Environment
+      description: Output of `reachable version`, where it ran (Kubernetes distribution and version, CNI, cloud, container runtime, or plain VM).
+    validations:
+      required: true

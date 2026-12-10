@@ -1,0 +1,22 @@
+name: New check or probe
+description: Something an attacker with a foothold could reach that reachable does not test yet.
+labels: ["check-request"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What should be detected, and what does the attacker get
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How to detect it safely
+      description: "reachable is read-only: one request per service, no credentials, no secret values fetched, nothing written (see the safety rules in CONTRIBUTING.md). Which request tells exposed from protected?"
+    validations:
+      required: true
+  - type: textarea
+    id: refs
+    attributes:
+      label: References
+      description: Docs, source code or advisories that show the default behaviour.
