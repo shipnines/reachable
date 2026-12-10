@@ -132,6 +132,12 @@ type Budgeter interface {
 	Budget(env *Env) time.Duration
 }
 
+// Networked marks checks that send packets. The runner holds them back
+// until Env.NetworkReadyAt.
+type Networked interface {
+	Networked()
+}
+
 // SkipError marks a check as not applicable in the current environment.
 type SkipError struct{ Reason string }
 
@@ -177,9 +183,33 @@ func Run(ctx context.Context, env *Env, checks []Check) []Result {
 			})
 			continue
 		}
+		if _, ok := c.(Networked); ok && !env.NoNetwork {
+			waitNetworkReady(ctx, env.NetworkReadyAt)
+			if ctx.Err() != nil {
+				results = append(results, Result{
+					Check: c.ID(), Title: c.Title(), Category: c.Category(),
+					Status: StatusError, Note: stopNote(ctx),
+				})
+				continue
+			}
+		}
 		results = append(results, runOne(ctx, env, c))
 	}
 	return results
+}
+
+// waitNetworkReady sleeps until t or until ctx is done.
+func waitNetworkReady(ctx context.Context, t time.Time) {
+	d := time.Until(t)
+	if t.IsZero() || d <= 0 {
+		return
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+	case <-ctx.Done():
+	}
 }
 
 type runOutcome struct {

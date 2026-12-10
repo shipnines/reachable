@@ -167,6 +167,7 @@ type scanOptions struct {
 	ports       *string
 	maxDuration *time.Duration
 	concurrency *int
+	settle      *time.Duration
 }
 
 func addScanFlags(fs *flag.FlagSet) *scanOptions {
@@ -181,6 +182,7 @@ func addScanFlags(fs *flag.FlagSet) *scanOptions {
 		ports:       fs.String("ports", "", "extra TCP ports to probe on --scan-cidr hosts, comma-separated"),
 		maxDuration: fs.Duration("max-duration", defaultMaxDuration, "stop the whole scan after this long; unfinished checks are reported as errors (0 = no limit; default 16m with --scan-cidr)"),
 		concurrency: fs.Int("concurrency", check.DefaultConcurrency, "maximum parallel network probes (1-256)"),
+		settle:      fs.Duration("settle", defaultSettle, "inside Kubernetes, start network checks only this long after reachable starts, so the pod's NetworkPolicy is in force (0 = off; an explicit value also applies outside Kubernetes)"),
 	}
 }
 
@@ -196,6 +198,9 @@ type scanner struct {
 	ports       []int
 	targets     []string
 	maxDuration time.Duration
+	settle      time.Duration
+	// settleAlways applies settle outside Kubernetes too (--settle given).
+	settleAlways bool
 }
 
 // build validates the options. It prints the problem and returns false on
@@ -242,6 +247,9 @@ func (o *scanOptions) build(fs *flag.FlagSet, stderr io.Writer) (*scanner, bool)
 	if len(cidrs) > 0 && !flagSet(fs, "max-duration") {
 		maxDuration = scanMaxDuration
 	}
+	if *o.settle < 0 {
+		return fail(errors.New("--settle must not be negative"))
+	}
 	if *o.concurrency < 1 || *o.concurrency > 256 {
 		return fail(fmt.Errorf("--concurrency must be between 1 and 256, got %d", *o.concurrency))
 	}
@@ -274,6 +282,7 @@ func (o *scanOptions) build(fs *flag.FlagSet, stderr io.Writer) (*scanner, bool)
 		selected: selected, timeout: *o.timeout, noNetwork: *o.noNetwork,
 		concurrency: *o.concurrency, cidrs: cidrs, denies: denies, ports: scanPorts,
 		targets: extraTargets, maxDuration: maxDuration,
+		settle: *o.settle, settleAlways: flagSet(fs, "settle"),
 	}, true
 }
 
@@ -288,6 +297,7 @@ func (s *scanner) run(ctx context.Context) *report.Report {
 	env.ScanPorts = s.ports
 	env.Targets = s.targets
 	checks.DetectContext(env)
+	env.NetworkReadyAt = s.networkReadyAt(processStart, env.Context != nil && env.Context.InKubernetes)
 
 	if s.maxDuration > 0 {
 		var cancel context.CancelFunc
@@ -682,6 +692,24 @@ const (
 	// budget, so the run-wide default grows with it.
 	scanMaxDuration = 16 * time.Minute
 )
+
+// defaultSettle covers the moment between a pod starting and its CNI
+// enforcing NetworkPolicy for it (measured at 1-2 s with kindnet; Calico
+// and Cilium can lag under load). A scan inside that window reports
+// egress and reachability the workload itself does not have.
+const defaultSettle = 5 * time.Second
+
+// processStart is when reachable started; --settle counts from it, so in
+// serve mode only the first scan can wait.
+var processStart = time.Now()
+
+// networkReadyAt is when network checks may start (zero = right away).
+func (s *scanner) networkReadyAt(start time.Time, inKubernetes bool) time.Time {
+	if s.settle <= 0 || (!inKubernetes && !s.settleAlways) {
+		return time.Time{}
+	}
+	return start.Add(s.settle)
+}
 
 // flagSet reports whether the named flag was given on the command line.
 func flagSet(fs *flag.FlagSet, name string) bool {

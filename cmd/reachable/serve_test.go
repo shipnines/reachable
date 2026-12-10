@@ -170,3 +170,42 @@ func TestScanCIDRMaxDurationDefault(t *testing.T) {
 		}
 	}
 }
+
+// --settle holds network checks back until the pod's NetworkPolicy
+// applies. By default only inside Kubernetes; an explicit value applies
+// anywhere, and 0 turns it off.
+func TestSettle(t *testing.T) {
+	start := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	cases := []struct {
+		args  []string
+		inK8s bool
+		want  time.Time
+	}{
+		{nil, true, start.Add(defaultSettle)},
+		{nil, false, time.Time{}},
+		{[]string{"--settle", "0"}, true, time.Time{}},
+		{[]string{"--settle", "12s"}, true, start.Add(12 * time.Second)},
+		{[]string{"--settle", "3s"}, false, start.Add(3 * time.Second)},
+	}
+	for _, c := range cases {
+		fs := flag.NewFlagSet("t", flag.ContinueOnError)
+		opts := addScanFlags(fs)
+		if err := fs.Parse(c.args); err != nil {
+			t.Fatal(err)
+		}
+		var errb bytes.Buffer
+		sc, ok := opts.build(fs, &errb)
+		if !ok {
+			t.Fatalf("%v: %s", c.args, errb.String())
+		}
+		if got := sc.networkReadyAt(start, c.inK8s); !got.Equal(c.want) {
+			t.Errorf("%v in k8s=%v: %s, want %s", c.args, c.inK8s, got, c.want)
+		}
+	}
+	fs := flag.NewFlagSet("t", flag.ContinueOnError)
+	opts := addScanFlags(fs)
+	_ = fs.Parse([]string{"--settle", "-1s"})
+	if _, ok := opts.build(fs, &bytes.Buffer{}); ok {
+		t.Error("negative --settle accepted")
+	}
+}

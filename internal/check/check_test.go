@@ -210,3 +210,57 @@ func TestRunPerCheckBudgetIsNotClean(t *testing.T) {
 		t.Errorf("skip: %+v", res[2])
 	}
 }
+
+type netCheck struct{ fakeCheck }
+
+func (netCheck) Networked() {}
+
+// Before the first check that sends packets the runner waits until
+// NetworkReadyAt: a CNI applies NetworkPolicy to a new pod a moment after
+// it starts, and a scan inside that window reports egress the workload
+// does not have. Checks that only read the local system do not wait.
+func TestRunWaitsForNetworkReady(t *testing.T) {
+	start := time.Now()
+	env := &Env{Timeout: time.Second, NetworkReadyAt: start.Add(300 * time.Millisecond)}
+	var hostAt, netAt, net2At time.Time
+	Run(context.Background(), env, []Check{
+		fakeCheck{"host", func() ([]Finding, error) { hostAt = time.Now(); return nil, nil }},
+		netCheck{fakeCheck{"net", func() ([]Finding, error) { netAt = time.Now(); return nil, nil }}},
+		netCheck{fakeCheck{"net2", func() ([]Finding, error) { net2At = time.Now(); return nil, nil }}},
+	})
+	if hostAt.Sub(start) > 100*time.Millisecond {
+		t.Errorf("host check waited %s", hostAt.Sub(start))
+	}
+	if netAt.Before(env.NetworkReadyAt) || net2At.Before(env.NetworkReadyAt) {
+		t.Errorf("network checks ran before NetworkReadyAt: %s, %s", netAt.Sub(start), net2At.Sub(start))
+	}
+}
+
+func TestRunNetworkReadyNoWait(t *testing.T) {
+	for name, env := range map[string]*Env{
+		"no network": {Timeout: time.Second, NoNetwork: true, NetworkReadyAt: time.Now().Add(time.Hour)},
+		"past":       {Timeout: time.Second, NetworkReadyAt: time.Now().Add(-time.Second)},
+		"unset":      {Timeout: time.Second},
+	} {
+		start := time.Now()
+		Run(context.Background(), env, []Check{netCheck{fakeCheck{"net", func() ([]Finding, error) { return nil, nil }}}})
+		if d := time.Since(start); d > 100*time.Millisecond {
+			t.Errorf("%s: waited %s", name, d)
+		}
+	}
+}
+
+// The run-wide budget still applies while waiting.
+func TestRunNetworkReadyRespectsBudget(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	env := &Env{Timeout: time.Second, NetworkReadyAt: time.Now().Add(time.Hour)}
+	start := time.Now()
+	res := Run(ctx, env, []Check{netCheck{fakeCheck{"net", func() ([]Finding, error) { return nil, nil }}}})
+	if d := time.Since(start); d > time.Second {
+		t.Fatalf("waited %s past the budget", d)
+	}
+	if res[0].Status != StatusError || res[0].Note != BudgetExceeded {
+		t.Fatalf("got %s %q, want error %q", res[0].Status, res[0].Note, BudgetExceeded)
+	}
+}

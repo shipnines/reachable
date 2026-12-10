@@ -195,6 +195,8 @@ or a search term that matches one ID (`reachable explain jupyter`). What is comi
 --targets h:p,...    extra host:port targets to probe
 --concurrency 16     maximum parallel network probes (1-256)
 --max-duration 60s   stop the whole scan after this long (0 = no limit; 16m with --scan-cidr)
+--settle 5s          in Kubernetes, start network checks this long after reachable starts, so the
+                     pod's NetworkPolicy is already enforced (0 = off; an explicit value applies anywhere)
 --expect-deny h:p,.. targets that must be unreachable (segmentation check)
 --scan-cidr CIDR,... opt-in: probe every host in these ranges (at most /22 in total)
 --ports p,...        extra TCP ports for --scan-cidr hosts

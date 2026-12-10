@@ -72,3 +72,12 @@ func matchesAny(p string, known map[string]bool) bool {
 	}
 	return false
 }
+
+// Checks that send packets wait for Env.NetworkReadyAt (see check.Networked).
+func (RBAC) Networked()             {}
+func (APIAnonymous) Networked()     {}
+func (CloudMetadata) Networked()    {}
+func (WorkloadIdentity) Networked() {}
+func (Egress) Networked()           {}
+func (UnauthServices) Networked()   {}
+func (ExpectDeny) Networked()       {}

@@ -56,6 +56,11 @@ type Env struct {
 	Timeout time.Duration
 	// NoNetwork disables every check that sends packets.
 	NoNetwork bool
+	// NetworkReadyAt holds back checks that send packets (see Networked)
+	// until this time. A CNI applies NetworkPolicy to a new pod a moment
+	// after it starts; a scan inside that window reports egress and
+	// reachability the workload does not have. Zero = no wait.
+	NetworkReadyAt time.Time
 	// Concurrency bounds parallel network probes within a check
 	// (0 = DefaultConcurrency).
 	Concurrency int
