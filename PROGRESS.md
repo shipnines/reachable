@@ -900,3 +900,4 @@ Newest entries at the bottom. One entry per iteration.
 - Gap: a Prefect 2/3 server without `PREFECT_SERVER_API_AUTH_STRING` (or a proxy) has no authentication; anyone can change a deployment's job variables (image, command, env) and start a flow run, running code on the workers. New probe `prefect` (4200): one `GET /api/admin/version`; critical when the reply is a bare JSON string of the form `2.x`/`3.x`. Nothing is changed. Joins `exec_into_other_pods`.
 - Tests: CI/CD table cases (3.x, 2.x with local version), `TestProbePrefectShapes` (7 look-alikes, port), fuzz target + seed. Catalog, docs, README, CHANGELOG updated.
 - 2026-12-10T03:53Z loop A: done (Prefect).
+- 2026-12-10T03:54Z loop A: in progress — gap: Grafana Loki without authentication (all logs readable)
