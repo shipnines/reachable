@@ -1130,3 +1130,4 @@ Newest entries at the bottom. One entry per iteration.
 - Runner (`internal/check`) re-read: budget, abandon grace, partial results, skip handling and Key filling are consistent with how baseline treats non-completed checks; no change.
 - Tests: `TestBaselineEscalation` (JSON round trip, gate, Markdown, text, severity drop, re-baselining clears state), `TestBuildIncludesEscalated`; both mutation-checked. README and CHANGELOG updated.
 - 2026-12-10T05:27Z loop A: done (review: baseline diff and core runner).
+- 2026-12-10T05:27Z loop A: in progress — review: CLI flag handling (cmd/reachable scan)
