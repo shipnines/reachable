@@ -1453,3 +1453,4 @@ Newest entries at the bottom. One entry per iteration.
 
 - Test gap: the probe table grows from three parallel loops, and nothing checked it. Probe names key the fuzz list, the request-safety tests and `--scan-cidr` port selection, so a duplicated (copy-pasted) entry would be probed twice and conflated in those tests. New `TestProbeTableIntegrity`: names unique and `[a-z0-9-]`, `run` set, at least one port, ports in range and not repeated within a probe. Passes on the current table (no duplicates found).
 - 2026-12-10T07:16Z loop B: done (review: probe-table integrity).
+- 2026-12-10T07:16Z loop B: in progress — gap: ChartMuseum API without authentication (8080; upload or delete Helm chart versions others install)
