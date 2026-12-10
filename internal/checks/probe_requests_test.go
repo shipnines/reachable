@@ -18,7 +18,13 @@ var probeGuardBodies = []string{"{}", "[]", `{"status":"success","data":{}}`, `{
 	`{"initialized":true,"sealed":false,"version":"1.15.0"}`, `{"etcdserver":"3.5.0","etcdcluster":"3.5.0"}`,
 	`{"_links":{"env":{},"heapdump":{}}}`, `{"version":"v3.5.0"}`, `{"Version":"24.0","ApiVersion":"1.43"}`,
 	`{"models":[]}`, `{"data":["/routes","/services","/plugins"]}`, `{"object":"list","data":[{}]}`, `{"count":"3"}`, `{"header":{},"count":"3"}`, `{"status":"alive","lastHeartbeat":1}`, "PING",
-	`{"successStatus":0,"response":"2.16.0"}`}
+	`{"successStatus":0,"response":"2.16.0"}`, `{"version":"1.4.1","standalone_mode":"standalone","function_mode":null}`}
+
+// allowedProbePaths are exact read-only paths under a forbidden prefix.
+var allowedProbePaths = map[string]bool{
+	// Nacos 1.x auth test: service names, one per page, only counted.
+	"/nacos/v1/ns/service/list": true,
+}
 
 // forbiddenProbePaths are endpoints whose replies hold secret values or
 // that change state. No probe may ever request them (safety rules 3 and 5).
@@ -141,7 +147,7 @@ func probeRequestsAreSafe(t *testing.T, newServer func(http.Handler) *httptest.S
 					}
 				}
 				for _, bad := range forbiddenProbePaths {
-					if strings.Contains(path, strings.ToLower(bad)) {
+					if !allowedProbePaths[path] && strings.Contains(path, strings.ToLower(bad)) {
 						t.Errorf("%s: requested %s %s (forbidden: %s)", p.name, r.method, r.uri, bad)
 					}
 				}
