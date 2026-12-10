@@ -3,6 +3,7 @@ package checks
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -203,5 +204,47 @@ func probeZeppelin(ctx context.Context, env *check.Env, addr string) (*check.Fin
 			"paragraphs on the server with its credentials, data access and cloud identity, and read every existing notebook.",
 		Evidence:    url + " -> 200, principal \"anonymous\" (Shiro authentication off; ticket not recorded)",
 		Remediation: "Enable Shiro authentication (conf/shiro.ini with a real realm, zeppelin.anonymous.allowed=false), disable the shell interpreter where it is not needed, and restrict the port with NetworkPolicy.",
+	}, nil
+}
+
+// probeComfyUI asks a ComfyUI server for its system stats (OS, Python and
+// ComfyUI versions, GPU list). ComfyUI has no authentication of its own:
+// anyone who reaches it can queue workflows on its GPUs, upload files, and
+// read every input and generated image; with ComfyUI-Manager (installed
+// almost everywhere) at a weak security level, or with one of the many
+// custom nodes that evaluate code, that becomes code execution, and exposed
+// servers have been hijacked this way. The reply's argv (command line) and
+// device names are not recorded. Nothing is queued.
+func probeComfyUI(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/system_stats", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	var st struct {
+		System *struct {
+			OS             string `json:"os"`
+			PythonVersion  string `json:"python_version"`
+			EmbeddedPython *bool  `json:"embedded_python"`
+			ComfyUIVersion string `json:"comfyui_version"`
+		} `json:"system"`
+		Devices []json.RawMessage `json:"devices"`
+	}
+	if json.Unmarshal([]byte(body), &st) != nil || st.System == nil || st.System.OS == "" ||
+		st.System.PythonVersion == "" || st.System.EmbeddedPython == nil || st.Devices == nil {
+		return nil, nil
+	}
+	version := ""
+	if v := truncate(st.System.ComfyUIVersion, 20); v != "" {
+		version = " " + v
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.comfyui",
+		Severity: check.High,
+		Title:    "ComfyUI answers without authentication",
+		Impact: "Anyone who reaches it can run workflows on its GPUs (cryptomining, abuse), upload files and read every input and " +
+			"generated image; through ComfyUI-Manager node installs or custom nodes that evaluate code, exposed servers have been " +
+			"turned into code execution with the server's credentials.",
+		Evidence:    fmt.Sprintf("%s -> 200 without credentials (ComfyUI%s, %d device(s); command line and device names not recorded; nothing queued)", url, version, len(st.Devices)),
+		Remediation: "Put ComfyUI behind an authenticating proxy, bind it to localhost (no --listen 0.0.0.0) where it is used by one person, keep ComfyUI-Manager at security_level normal or stricter, and restrict port 8188 with NetworkPolicy.",
 	}, nil
 }

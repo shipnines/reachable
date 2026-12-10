@@ -9,6 +9,8 @@ public interface.
 
 ### Fixed
 
+- Every HTTP client bounds response headers to 64 KiB (Go's default is 10 MiB): a hostile service streaming oversized headers to parallel probes could push reachable past the 64Mi memory limit of the shipped manifests and get it OOM-killed before it wrote a report.
+- `network.unauth_services`: the etcd probe retried over plain HTTP after an HTTPS timeout, and the Kafka, ZooKeeper and Cassandra probes treated a read timeout as "not this service", so a silent target still cost extra waits; every probe now reports the timeout.
 - `--scan-cidr`: an IPv4-mapped IPv6 range (`::ffff:10.0.0.0/120`) was scanned as IPv6: not de-duplicated against the same IPv4 range, counted twice towards the /22 limit, and its network and broadcast addresses probed. It is now treated as the IPv4 range.
 - `--fix`: the "block the cloud instance metadata service" NetworkPolicy allowed only IPv4 egress, so on dual-stack and IPv6 clusters it cut all IPv6 egress of the namespace; it now also allows `::/0` except the AWS (`fd00:ec2::254`) and GCP (`fd20:ce::254`) IPv6 metadata addresses.
 - `serve`: a `/metrics` client that stopped reading held the server lock while its response was written, delaying publication of the next scan and every later request.
@@ -56,6 +58,7 @@ public interface.
 
 ### Added
 
+- `network.unauth_services.comfyui` (high, port 8188): ComfyUI answering `/system_stats` without authentication (workflows on its GPUs, file upload, every image readable; ComfyUI-Manager node installs or code-evaluating custom nodes turn that into code execution). Version and device count only; command line and device names not recorded, nothing queued.
 - `k8s.rbac.secret_token_mint` (critical): create plus get/list/watch on Secrets lets the pod create a `kubernetes.io/service-account-token` Secret for any ServiceAccount in scope and read back the non-expiring token the controller fills in. Either permission alone is not reported (read alone stays `secrets_read`); limited by resourceNames → medium. Part of `token_to_cluster_admin`. A `*` verb on secrets is now rated critical by `k8s.rbac.wildcard` for the same reason.
 - `network.unauth_services.prometheus` is high instead of medium when `/api/v1/status/flags` shows `--web.enable-admin-api` (delete series, snapshots) or `--web.enable-lifecycle` (reload, shut down); the evidence names which. One extra GET of flag values.
 - `network.unauth_services.loki` (port 3100): Grafana Loki `/loki/api/v1/labels` answering without a tenant header (high: every log line readable) or refusing with "no org id" (medium: multi-tenant Loki reached directly, where the tenant header is not authentication; no header is sent). Label names counted, logs never queried. High counts as an open data store in attack paths.

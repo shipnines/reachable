@@ -32,6 +32,8 @@ func TestProbeAIServices(t *testing.T) {
 		{"mlflow", probeMLflow, "/api/2.0/mlflow/experiments/search", `{"experiments":[{"experiment_id":"0","name":"secret-exp","artifact_location":"s3://b"}],"next_page_token":"x"}`, "network.unauth_services.mlflow", check.Medium, "secret-exp", ""},
 		{"mlflow empty", probeMLflow, "/api/2.0/mlflow/experiments/search", `{}`, "network.unauth_services.mlflow", check.Medium, "", ""},
 		{"zeppelin", probeZeppelin, "/api/security/ticket", `{"status":"OK","message":"","body":{"principal":"anonymous","ticket":"secret-ticket","roles":"[]"}}`, "network.unauth_services.zeppelin", check.Critical, "secret-ticket", "principal \"anonymous\""},
+		{"comfyui", probeComfyUI, "/system_stats", `{"system":{"os":"posix","ram_total":67108864,"ram_free":1,"comfyui_version":"0.3.40","python_version":"3.12.3 (main) [GCC 13.2.0]","pytorch_version":"2.7.0+cu128","embedded_python":false,"argv":["main.py","--listen","0.0.0.0","--secret-arg"]},"devices":[{"name":"cuda:0 secret-gpu-name","type":"cuda","index":0,"vram_total":1,"vram_free":1}]}`, "network.unauth_services.comfyui", check.High, "secret-", "(ComfyUI 0.3.40, 1 device(s);"},
+		{"comfyui old", probeComfyUI, "/system_stats", `{"system":{"os":"nt","python_version":"3.10.9","embedded_python":true},"devices":[]}`, "network.unauth_services.comfyui", check.High, "", "(ComfyUI, 0 device(s);"},
 		{"kubeflow pipelines", probeKubeflowPipelines, "/apis/v1beta1/healthz", `{"commit_sha":"secret-sha","tag_name":"2.2.0","multi_user":false,"pipeline_store":"database"}`, "network.unauth_services.kubeflow_pipelines", check.Critical, "secret-sha", "Pipelines 2.2.0, multi_user=false"},
 	}
 	for _, tc := range cases {
@@ -163,6 +165,11 @@ func TestProbeAIServicesShapes(t *testing.T) {
 		{"kubeflow multi-user", probeKubeflowPipelines, "/apis/v1beta1/healthz", `{"commit_sha":"abc","tag_name":"2.2.0","multi_user":true}`},
 		{"kubeflow no mode", probeKubeflowPipelines, "/apis/v1beta1/healthz", `{"commit_sha":"abc","tag_name":"2.2.0"}`},
 		{"other healthz", probeKubeflowPipelines, "/apis/v1beta1/healthz", `{"multi_user":false}`},
+		{"comfyui no devices", probeComfyUI, "/system_stats", `{"system":{"os":"posix","python_version":"3.12","embedded_python":false}}`},
+		{"comfyui no python", probeComfyUI, "/system_stats", `{"system":{"os":"posix","embedded_python":false},"devices":[]}`},
+		{"comfyui no embedded flag", probeComfyUI, "/system_stats", `{"system":{"os":"posix","python_version":"3.12"},"devices":[]}`},
+		{"other system stats", probeComfyUI, "/system_stats", `{"cpu":1,"memory":2}`},
+		{"comfyui null", probeComfyUI, "/system_stats", `null`},
 		{"short broken list", probeJupyter, "/api/kernels", `[{"id":"k1","name":"python3"},{"id":`},
 	}
 	for _, tc := range cases {
