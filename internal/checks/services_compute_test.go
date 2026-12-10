@@ -44,6 +44,15 @@ func TestProbeComputeAndDocumentStores(t *testing.T) {
 		{"selenium grid busy", probeSeleniumGrid, "/status", http.StatusOK,
 			`{"value":{"ready":false,"message":"Selenium Grid not ready."}}`,
 			"network.unauth_services.selenium_grid", check.Critical, ""},
+		{"flink web submit", probeFlink, "/config", http.StatusOK,
+			`{"refresh-interval":3000,"timezone-name":"Coordinated Universal Time","timezone-offset":0,"flink-version":"1.18.1","flink-revision":"a8c8b1c @ 2024-01-11T16:00:00+01:00","features":{"web-submit":true,"web-cancel":false,"web-rescale":false,"web-history":false}}`,
+			"network.unauth_services.flink", check.Critical, ""},
+		{"flink submit disabled", probeFlink, "/config", http.StatusOK,
+			`{"refresh-interval":3000,"flink-version":"1.17.2","features":{"web-submit":false,"web-history":false}}`,
+			"network.unauth_services.flink", check.Critical, ""},
+		{"flink old without features", probeFlink, "/config", http.StatusOK,
+			`{"refresh-interval":3000,"timezone-offset":0,"flink-version":"1.9.3"}`,
+			"network.unauth_services.flink", check.Critical, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -101,6 +110,9 @@ func TestProbeComputeLookalikes(t *testing.T) {
 		{"spark no version", probeSparkREST, "/v1/submissions/status/reachable-probe-no-such-driver", http.StatusOK, `{"action":"SubmissionStatusResponse"}`},
 		{"other webdriver status", probeSeleniumGrid, "/status", http.StatusOK, `{"value":{"ready":true,"message":"ChromeDriver ready for new sessions."}}`},
 		{"health status", probeSeleniumGrid, "/status", http.StatusOK, `{"value":{"message":"selenium"}}`},
+		{"flink history server", probeFlink, "/config", http.StatusOK, `{"refresh-interval":10000,"flink-version":"1.18.1","features":{"web-submit":false,"web-history":true}}`},
+		{"flink no version", probeFlink, "/config", http.StatusOK, `{"refresh-interval":3000,"features":{"web-submit":true}}`},
+		{"other app config", probeFlink, "/config", http.StatusOK, `{"flink-version":"1.18.1"}`},
 		{"couchdb objects", probeCouchDB, "/_all_dbs", http.StatusOK, `[{"name":"a"}]`},
 		{"couchdb empty names", probeCouchDB, "/_all_dbs", http.StatusOK, `["",""]`},
 	}
@@ -115,7 +127,7 @@ func TestProbeComputeLookalikes(t *testing.T) {
 }
 
 func TestComputeProbesRegistered(t *testing.T) {
-	want := map[string]int{"yarn": 8088, "spark-rest": 6066, "nomad": 4646, "couchdb": 5984, "solr": 8983, "selenium-grid": 4444}
+	want := map[string]int{"yarn": 8088, "spark-rest": 6066, "nomad": 4646, "couchdb": 5984, "solr": 8983, "selenium-grid": 4444, "flink": 8081}
 	for _, p := range probes {
 		if port, ok := want[p.name]; ok {
 			if !containsInt(p.ports, port) {

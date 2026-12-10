@@ -114,6 +114,7 @@ var (
 		"network.unauth_services.spark_rest",
 		"network.unauth_services.nomad",
 		"network.unauth_services.selenium_grid",
+		"network.unauth_services.flink",
 	}
 	openDataStores = []string{
 		"network.unauth_services.redis",
@@ -177,7 +178,7 @@ var pathRules = []pathRule{
 		id: "exec_into_other_pods", severity: check.Critical,
 		title: "Run commands in other pods",
 		steps: []ruleStep{
-			{"This pod can execute code in other pods (pods/exec, pods/attach, a patched pod image, ephemeral containers, nodes/proxy, or an anonymous kubelet, Jupyter, Ray, Argo Workflows, YARN, Spark, Nomad or Selenium Grid)", codeExecElsewhere},
+			{"This pod can execute code in other pods (pods/exec, pods/attach, a patched pod image, ephemeral containers, nodes/proxy, or an anonymous kubelet, Jupyter, Ray, Argo Workflows, YARN, Spark, Nomad, Selenium Grid or Flink)", codeExecElsewhere},
 			{"Each of those pods' tokens, secrets and network access become the attacker's", nil},
 		},
 	},

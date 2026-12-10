@@ -182,3 +182,42 @@ func probeSeleniumGrid(ctx context.Context, env *check.Env, addr string) (*check
 		Remediation: "Enable Grid basic authentication (--username/--password on the router), keep the Grid off shared networks, and restrict port 4444 with NetworkPolicy.",
 	}, nil
 }
+
+// probeFlink asks an Apache Flink JobManager for its web UI configuration
+// (version and feature flags, nothing secret). Flink's REST API has no
+// authentication at all: anyone who reaches it can submit a job graph with
+// its jars (POST /jobs, always enabled) or upload and run a jar through the
+// web submission endpoints, i.e. run code on every TaskManager. The Flink
+// History Server answers the same path with web-history set; it only
+// serves archived jobs and is not reported. Nothing is uploaded or run.
+func probeFlink(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/config", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	var cfg struct {
+		Version  string `json:"flink-version"`
+		Refresh  *int   `json:"refresh-interval"`
+		Features *struct {
+			WebSubmit  *bool `json:"web-submit"`
+			WebHistory bool  `json:"web-history"`
+		} `json:"features"`
+	}
+	if json.Unmarshal([]byte(body), &cfg) != nil || cfg.Version == "" || cfg.Refresh == nil ||
+		(cfg.Features != nil && cfg.Features.WebHistory) {
+		return nil, nil
+	}
+	note := "job submission via POST /jobs"
+	if cfg.Features != nil && cfg.Features.WebSubmit != nil && *cfg.Features.WebSubmit {
+		note += " and jar upload (web.submit.enable=true)"
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.flink",
+		Severity: check.Critical,
+		Title:    "Apache Flink JobManager REST API answers without authentication",
+		Impact: "Flink's REST API has no authentication: anyone who reaches it can submit a job with their own jar, whose code " +
+			"runs on every TaskManager with the cluster's credentials and network access (remote code execution, a cryptominer target).",
+		Evidence:    url + " -> 200 without credentials (Flink " + truncate(cfg.Version, 20) + "; open: " + note + "; nothing submitted)",
+		Remediation: "Put the REST endpoint behind an authenticating proxy or enable mutual TLS (security.ssl.rest.enabled and security.ssl.rest.authentication-enabled), set web.submit.enable=false, and restrict port 8081 with NetworkPolicy so only operators reach it.",
+	}, nil
+}
