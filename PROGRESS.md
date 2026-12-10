@@ -1389,3 +1389,4 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeSparkUI` (1 and 3 apps, names/IDs must not leak, cut list), `TestProbeSparkUILookalikes` (14 bodies incl. empty/object attempts, short broken reply, wrapped list; 401/403/302/404); fuzz list and seed (fuzzed 8 s); request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T07:01Z loop B: done (gap: Spark UI / History Server).
 - 2026-12-10T07:01Z loop B: in progress — gap: Apache NiFi without authentication (8080/8443; ExecuteProcess/ExecuteScript processors run commands)
+- 2026-12-10T07:03Z loop C: in progress — gap: Grafana Mimir / Cortex without authentication (every metric series, label and tenant readable; rules writable)
