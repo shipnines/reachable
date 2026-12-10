@@ -31,7 +31,16 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **Findings:** `host.privileges.root`, `host.privileges.capabilities`, `host.privileges.privileged`, `host.privileges.rootfs_rw`
 
+**Why it matters.** The container boundary is only as strong as the privileges inside it. Root plus dangerous capabilities, or privileged mode, turn many kernel interfaces (mount, modules, ptrace, raw devices) into ways out of the container.
+
+**How attackers use it.** With CAP_SYS_ADMIN or privileged mode an attacker mounts the host disk or a cgroup hierarchy and runs code on the node; CAP_SYS_PTRACE with hostPID lets them inject into host processes; a writable root filesystem lets them drop tools and persist.
+
 **How to fix.** Set `runAsNonRoot: true`, `allowPrivilegeEscalation: false`, `privileged: false`, `readOnlyRootFilesystem: true` and `capabilities.drop: [ALL]`, adding back only what the workload needs. Enforce with Pod Security Admission `restricted`.
+
+**References:**
+
+- <https://kubernetes.io/docs/concepts/security/pod-security-standards/>
+- <https://attack.mitre.org/techniques/T1611/>
 
 ## host.runtime_socket
 
@@ -41,7 +50,16 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **Findings:** `host.runtime_socket.<socket path>`
 
+**Why it matters.** The container runtime socket is an unauthenticated root API for the node: whoever can talk to it controls every container on it.
+
+**How attackers use it.** The attacker asks the runtime to start a new privileged container with the host filesystem mounted and has root on the node, including other pods' secrets.
+
 **How to fix.** Remove the hostPath volume that mounts the socket. Build images with rootless builders (Kaniko, BuildKit rootless) instead of Docker-in-Docker.
+
+**References:**
+
+- <https://kubernetes.io/docs/concepts/storage/volumes/#hostpath>
+- <https://attack.mitre.org/techniques/T1611/>
 
 ## host.mounts
 
@@ -51,7 +69,17 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **Findings:** `host.mounts.hostpath_<path>`, `host.mounts.proc_sys_rw`, `host.mounts.sys_rw`, `host.mounts.block_devices`, `host.mounts.host_pid`, `host.mounts.host_network`
 
+**Why it matters.** Host paths, host PID and host network namespaces remove the isolation between the pod and the node. Kubelet and runtime directories hold the credentials of every pod on the node.
+
+**How attackers use it.** Read other pods' tokens and secrets under /var/lib/kubelet, edit host files under /etc to gain node root, read logs for credentials, signal or inspect host processes with hostPID, and reach node-local services (kubelet, etcd) with hostNetwork.
+
 **How to fix.** Drop hostPath volumes, `hostPID` and `hostNetwork` unless the workload is a node agent that needs them; mount what remains read-only and as narrowly as possible. Pod Security Admission `baseline` blocks all of these.
+
+**References:**
+
+- <https://kubernetes.io/docs/concepts/storage/volumes/#hostpath>
+- <https://kubernetes.io/docs/concepts/security/pod-security-standards/>
+- <https://attack.mitre.org/techniques/T1611/>
 
 ## host.sandbox
 
@@ -61,7 +89,16 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **Findings:** `host.sandbox.no_seccomp`, `host.sandbox.apparmor_unconfined`, `host.sandbox.selinux_unconfined`, `host.sandbox.privilege_escalation`
 
+**Why it matters.** Seccomp and AppArmor/SELinux block most of the syscalls and file accesses that kernel container escapes need. Without them, a single kernel bug or a misconfiguration is enough to leave the container.
+
+**How attackers use it.** Exploits for kernel escapes (for example via unshare/user namespaces, io_uring or keyctl) work unhindered; with privilege escalation allowed, a setuid binary gives a non-root attacker back capabilities that were dropped.
+
 **How to fix.** Set `seccompProfile.type: RuntimeDefault`, keep the runtime's default AppArmor/SELinux confinement and set `allowPrivilegeEscalation: false`. Pod Security Admission `restricted` enforces all three.
+
+**References:**
+
+- <https://kubernetes.io/docs/tutorials/security/seccomp/>
+- <https://kubernetes.io/docs/tutorials/security/apparmor/>
 
 ## host.cgroup_escape
 
@@ -71,7 +108,16 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **Findings:** `host.cgroup_escape.release_agent`, `host.cgroup_escape.notify_on_release`
 
+**Why it matters.** A writable cgroup v1 release_agent is a documented way to make the host kernel run a program of the attacker's choosing as root, outside the container.
+
+**How attackers use it.** The attacker points release_agent at a program of their own; when a cgroup becomes empty the kernel runs it in the host's namespaces as root (CVE-2022-0492 and the classic privileged-container escape).
+
 **How to fix.** Keep cgroups mounted read-only in containers (the runtime default): drop `privileged: true` and CAP_SYS_ADMIN, keep the RuntimeDefault seccomp and AppArmor profiles, patch the kernel for CVE-2022-0492, or move nodes to cgroup v2.
+
+**References:**
+
+- <https://nvd.nist.gov/vuln/detail/CVE-2022-0492>
+- <https://attack.mitre.org/techniques/T1611/>
 
 ## host.kernel
 
@@ -81,7 +127,18 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **Findings:** `host.kernel.cve_<year>_<number>`
 
+**Why it matters.** All containers on a node share its kernel. A kernel vulnerability with a public exploit can turn any foothold into root on the node.
+
+**How attackers use it.** The attacker runs a public exploit for the CVE (for example Dirty Pipe overwriting read-only files, or CVE-2024-1086 in nf_tables) to become root on the host. The match is by version only, so it must be confirmed against the distribution's fixes.
+
 **How to fix.** Check the distribution's security tracker for the exact kernel build and update the node image if the fix is missing; block unprivileged user namespaces and keep the RuntimeDefault seccomp profile.
+
+**References:**
+
+- <https://nvd.nist.gov/vuln/detail/CVE-2022-0847>
+- <https://nvd.nist.gov/vuln/detail/CVE-2022-0185>
+- <https://nvd.nist.gov/vuln/detail/CVE-2023-0386>
+- <https://nvd.nist.gov/vuln/detail/CVE-2024-1086>
 
 ## k8s.sa_token
 
@@ -91,7 +148,16 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **Findings:** `k8s.sa_token.mounted`
 
+**Why it matters.** A mounted token is a ready-made Kubernetes identity. Its value depends on the RBAC behind it (see k8s.rbac), but it is always a foothold on the API server.
+
+**How attackers use it.** The attacker reads the token file and calls the API server with it, from inside the pod or — if the API server is exposed — from anywhere, until the token expires.
+
 **How to fix.** Set `automountServiceAccountToken: false` on the pod or ServiceAccount when the workload does not call the Kubernetes API.
+
+**References:**
+
+- <https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/>
+- <https://attack.mitre.org/techniques/T1528/>
 
 ## secrets.env
 
@@ -101,7 +167,16 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **Findings:** `secrets.env.aws_access_key`, `secrets.env.github_token`, `secrets.env.gitlab_token`, `secrets.env.slack_token`, `secrets.env.stripe_secret_key`, `secrets.env.google_api_key`, `secrets.env.jwt`, `secrets.env.private_key`, `secrets.env.connection_string_with_password`, `secrets.env.named`
 
+**Why it matters.** Environment variables are inherited by every child process, appear in /proc/<pid>/environ, crash dumps and debug endpoints, and are easy to leak.
+
+**How attackers use it.** Any code execution in the container (an RCE, a compromised dependency) reads the environment and gets the credentials, then uses them against the cloud account, the database or the SaaS they belong to.
+
 **How to fix.** Mount secrets as files from a Secret or a secret manager CSI driver instead of environment variables, and scope each secret to the container that needs it.
+
+**References:**
+
+- <https://kubernetes.io/docs/concepts/security/secrets-good-practices/>
+- <https://attack.mitre.org/techniques/T1552/>
 
 ## secrets.files
 
@@ -111,7 +186,16 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **Findings:** `secrets.files.aws_credentials`, `secrets.files.kubeconfig`, `secrets.files.docker_config`, `secrets.files.ssh_private_key`, `secrets.files.git_credentials`, `secrets.files.netrc`, `secrets.files.pgpass`, `secrets.files.dotenv`, `secrets.files.tls_private_key`, `secrets.files.mounted_secrets`
 
+**Why it matters.** Credential files left in images or mounted into containers are the first thing post-exploitation tooling searches for.
+
+**How attackers use it.** The attacker reads cloud credentials, kubeconfigs, registry auth, SSH keys or .env files and moves to the systems they unlock.
+
 **How to fix.** Keep credential files out of images and working directories, mount only the secrets the container needs with `defaultMode: 0400`, and prefer short-lived workload identity over static keys.
+
+**References:**
+
+- <https://attack.mitre.org/techniques/T1552/001/>
+- <https://kubernetes.io/docs/concepts/security/secrets-good-practices/>
 
 ## k8s.rbac
 
@@ -121,7 +205,16 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **Findings:** `k8s.rbac.wildcard`, `k8s.rbac.pods_create`, `k8s.rbac.workloads_create`, `k8s.rbac.pods_exec`, `k8s.rbac.pods_attach`, `k8s.rbac.nodes_proxy`, `k8s.rbac.impersonate`, `k8s.rbac.escalate`, `k8s.rbac.bind`, `k8s.rbac.rolebindings_create`, `k8s.rbac.serviceaccount_token`, `k8s.rbac.ephemeral_containers`, `k8s.rbac.admission_webhooks`, `k8s.rbac.secrets_read`, `k8s.rbac.configmaps_list`
 
+**Why it matters.** Several RBAC permissions are equivalent to cluster-admin in practice: creating pods (mount any secret, run privileged on any node), exec, nodes/proxy, impersonate, escalate, bind, and token minting.
+
+**How attackers use it.** With pods create the attacker starts a pod that mounts another ServiceAccount's token or the node filesystem; with secrets read they dump credentials; with bind/escalate or rolebinding create they grant themselves cluster-admin.
+
 **How to fix.** Give the ServiceAccount a Role with only the verbs and resources it uses, prefer `resourceNames`, and never grant wildcards, escalate, bind or impersonate to workloads.
+
+**References:**
+
+- <https://kubernetes.io/docs/concepts/security/rbac-good-practices/>
+- <https://kubernetes.io/docs/reference/access-authn-authz/rbac/>
 
 ## k8s.api_anonymous
 
@@ -131,7 +224,15 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **Findings:** `k8s.api_anonymous.secrets`, `k8s.api_anonymous.pods`, `k8s.api_anonymous.namespaces`, `k8s.api_anonymous.version`
 
+**Why it matters.** Anything granted to system:anonymous or system:unauthenticated is available to every process that can reach the API server, without any credential.
+
+**How attackers use it.** The attacker lists or reads the exposed resources directly with curl; anonymous secret access means every credential stored in the cluster.
+
 **How to fix.** Remove RBAC bindings to `system:anonymous` or `system:unauthenticated`, and run the API server with `--anonymous-auth=false` where possible.
+
+**References:**
+
+- <https://kubernetes.io/docs/reference/access-authn-authz/authentication/#anonymous-requests>
 
 ## cloud.metadata
 
@@ -141,7 +242,16 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **Findings:** `cloud.metadata.aws_reachable`, `cloud.metadata.aws_imdsv1`, `cloud.metadata.aws_role`, `cloud.metadata.gcp`, `cloud.metadata.azure`
 
+**Why it matters.** The instance metadata service hands out the node's cloud credentials to anyone on the node's network, including pods, unless it is blocked or hardened.
+
+**How attackers use it.** The attacker requests the instance role's temporary credentials from 169.254.169.254 and uses them from inside or outside the cloud account (the Capital One breach pattern); IMDSv1 also falls to SSRF.
+
 **How to fix.** Block 169.254.169.254 from pods with a NetworkPolicy, require IMDSv2 with a hop limit of 1 on AWS, enable GKE Workload Identity / metadata concealment, and give workloads their own identity instead of the node's.
+
+**References:**
+
+- <https://attack.mitre.org/techniques/T1552/005/>
+- <https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-service.html>
 
 ## cloud.workload_identity
 
@@ -151,7 +261,17 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **Findings:** `cloud.workload_identity.aws_irsa`, `cloud.workload_identity.aws_container_credentials`, `cloud.workload_identity.aws_ecs_task_role`, `cloud.workload_identity.gcp_service_account`, `cloud.workload_identity.gcp_key_file`, `cloud.workload_identity.azure`
 
+**Why it matters.** A pod identity is a cloud principal any code in the pod can use. Its cloud permissions, not the pod's, decide what a foothold here reaches.
+
+**How attackers use it.** The attacker uses the projected token or credentials endpoint exactly as the SDK would and acts with the role's permissions: reading buckets, secrets managers or databases, or escalating through over-broad IAM.
+
 **How to fix.** Review the identity's cloud permissions and reduce them to what the workload uses; replace service account key files with workload identity federation.
+
+**References:**
+
+- <https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html>
+- <https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity>
+- <https://attack.mitre.org/techniques/T1078/004/>
 
 ## network.egress
 
@@ -161,7 +281,16 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **Findings:** `network.egress.http`, `network.egress.dns`, `network.egress.direct_ip`, `network.egress.ports`, `network.egress.proxy`
 
+**Why it matters.** Unrestricted egress lets an attacker download tools, open a reverse shell and move data out without passing any control that would notice.
+
+**How attackers use it.** The attacker fetches a payload over HTTPS, connects back to their server on an allowed port, and exfiltrates data or credentials over HTTPS, DNS or SMTP.
+
 **How to fix.** Default-deny egress with a NetworkPolicy and allow only required destinations, ideally through an egress proxy or gateway that logs and filters by name.
+
+**References:**
+
+- <https://kubernetes.io/docs/concepts/services-networking/network-policies/>
+- <https://attack.mitre.org/techniques/T1041/>
 
 ## network.unauth_services
 
@@ -171,7 +300,17 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **Findings:** `network.unauth_services.redis`, `network.unauth_services.memcached`, `network.unauth_services.elasticsearch`, `network.unauth_services.etcd`, `network.unauth_services.kubelet`, `network.unauth_services.kubelet_readonly`, `network.unauth_services.kubelet_healthz`, `network.unauth_services.prometheus`, `network.unauth_services.node_exporter`, `network.unauth_services.runtime_metrics`, `network.unauth_services.postgres`, `network.unauth_services.mongodb`, `network.unauth_services.mysql`, `network.unauth_services.kafka`, `network.unauth_services.zookeeper`, `network.unauth_services.rabbitmq`, `network.unauth_services.consul`, `network.unauth_services.docker_api`, `network.unauth_services.grafana`, `network.unauth_services.argocd`, `network.unauth_services.jenkins`, `network.unauth_services.kibana`, `network.unauth_services.k8s_dashboard`, `network.unauth_services.vault`, `network.unauth_services.vault_reachable`, `network.unauth_services.ollama`, `network.unauth_services.openai_api`, `network.unauth_services.jupyter`, `network.unauth_services.ray`, `network.unauth_services.mlflow`, `network.unauth_services.s3_anonymous`, `network.unauth_services.clickhouse`, `network.unauth_services.influxdb`, `network.unauth_services.cassandra`, `network.unauth_services.nats`, `network.unauth_services.envoy_admin`, `network.unauth_services.istiod_debug`, `network.unauth_services.traefik_api`, `network.unauth_services.haproxy_stats`, `network.unauth_services.spring_actuator`, `network.unauth_services.linkerd_admin`, `network.unauth_services.docker_registry`, `network.unauth_services.harbor_public`, `network.unauth_services.nexus`, `network.unauth_services.argo_workflows`, `network.unauth_services.airflow`, `network.unauth_services.tekton_dashboard`, `network.unauth_services.reachable`
 
+**Why it matters.** Internal services that answer without authentication trust the network. Once an attacker is inside the network, that trust is theirs.
+
+**How attackers use it.** The attacker reads or changes data in the store, runs code through job/notebook/CI APIs, pulls images and their embedded secrets, or uses admin endpoints to learn more about the cluster — all with plain HTTP or protocol clients.
+
 **How to fix.** Turn on authentication on every internal service, and restrict who can reach it with NetworkPolicies; being inside the cluster is not authentication.
+
+**References:**
+
+- <https://kubernetes.io/docs/concepts/services-networking/network-policies/>
+- <https://attack.mitre.org/techniques/T1046/>
+- <https://attack.mitre.org/techniques/T1210/>
 
 ## network.expect_deny
 
@@ -181,4 +320,12 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **Findings:** `network.expect_deny.connected`, `network.expect_deny.unresolved`, `network.expect_deny.intercepted`
 
+**Why it matters.** Segmentation that exists on paper but is not enforced gives a false sense of safety: the paths it should block are open to an attacker.
+
+**How attackers use it.** The attacker connects directly to the database, admin interface or other namespace that the NetworkPolicy was supposed to isolate.
+
 **How to fix.** Add or fix the NetworkPolicy (or firewall rule) that should block the path, and check that the CNI enforces NetworkPolicies.
+
+**References:**
+
+- <https://kubernetes.io/docs/concepts/services-networking/network-policies/>

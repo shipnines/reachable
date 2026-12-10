@@ -20,6 +20,10 @@ type Doc struct {
 	Findings []string
 	// Fix is the general remediation; each finding carries a specific one.
 	Fix string
+	// Why, Attack and References come from details (catalog_details.go):
+	// why it matters, how attackers use it, and links for further reading.
+	Why, Attack string
+	References  []string
 }
 
 // docs is keyed by check ID. TestCatalogComplete fails when a registered
@@ -176,7 +180,12 @@ var docs = map[string]Doc{
 // DocFor returns the catalog entry for a check ID.
 func DocFor(id string) (Doc, bool) {
 	d, ok := docs[id]
-	return d, ok
+	if !ok {
+		return Doc{}, false
+	}
+	x := details[id]
+	d.Why, d.Attack, d.References = x.Why, x.Attack, x.References
+	return d, true
 }
 
 // SeverityRange renders "high" or "low – critical".
@@ -197,14 +206,14 @@ func WriteCatalogMarkdown(w io.Writer, all []check.Check) error {
 	b.WriteString("Finding IDs are stable and can be used in baselines and `--only` / `--skip`.\n\n")
 	b.WriteString("| ID | Category | Severity | Title |\n|---|---|---|---|\n")
 	for _, c := range all {
-		d, ok := docs[c.ID()]
+		d, ok := DocFor(c.ID())
 		if !ok {
 			return fmt.Errorf("check %s has no catalog entry", c.ID())
 		}
 		fmt.Fprintf(&b, "| [`%s`](#%s) | %s | %s | %s |\n", c.ID(), anchor(c.ID()), c.Category(), d.SeverityRange(), c.Title())
 	}
 	for _, c := range all {
-		d := docs[c.ID()]
+		d, _ := DocFor(c.ID())
 		fmt.Fprintf(&b, "\n## %s\n\n", c.ID())
 		fmt.Fprintf(&b, "**%s** · category `%s` · severity %s\n\n", c.Title(), c.Category(), d.SeverityRange())
 		fmt.Fprintf(&b, "**What it does.** %s\n\n", d.Does)
@@ -216,7 +225,19 @@ func WriteCatalogMarkdown(w io.Writer, all []check.Check) error {
 			fmt.Fprintf(&b, "`%s`", f)
 		}
 		b.WriteString("\n\n")
+		if d.Why != "" {
+			fmt.Fprintf(&b, "**Why it matters.** %s\n\n", d.Why)
+		}
+		if d.Attack != "" {
+			fmt.Fprintf(&b, "**How attackers use it.** %s\n\n", d.Attack)
+		}
 		fmt.Fprintf(&b, "**How to fix.** %s\n", d.Fix)
+		if len(d.References) > 0 {
+			b.WriteString("\n**References:**\n\n")
+			for _, r := range d.References {
+				fmt.Fprintf(&b, "- <%s>\n", r)
+			}
+		}
 	}
 	_, err := io.WriteString(w, b.String())
 	return err

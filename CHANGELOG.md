@@ -61,6 +61,10 @@ public interface.
 - Demo lab: `make lab` runs reachable next to misconfigured Redis,
   PostgreSQL, MongoDB, Grafana and an Ollama mock (`lab/docker-compose.yml`)
   and checks `lab/expected.json`; a CI job runs it.
+- `reachable explain <check ID | finding ID | report key | term>` — offline
+  details from the check catalog: what the check does, why it matters, how
+  attackers use it, how to fix, references. docs/checks.md gains the same
+  sections (single source: `internal/checks/catalog*.go`).
 
 ## [0.1.0] — not yet tagged
 

@@ -43,3 +43,26 @@ func TestListFormats(t *testing.T) {
 		}
 	}
 }
+
+func TestExplainCommand(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := run([]string{"explain", "k8s.rbac.secrets_read"}, &out, &errb); code != 0 ||
+		!strings.Contains(out.String(), "reported by k8s.rbac") {
+		t.Fatalf("explain: %d %q %q", code, out.String(), errb.String())
+	}
+	for _, c := range []struct {
+		args []string
+		code int
+	}{
+		{[]string{"explain"}, 64},
+		{[]string{"explain", "a", "b"}, 64},
+		{[]string{"explain", "--nope"}, 64},
+		{[]string{"explain", "no.such.check"}, 1},
+		{[]string{"explain", "egress"}, 1},
+	} {
+		errb.Reset()
+		if code := run(c.args, &out, &errb); code != c.code || errb.Len() == 0 {
+			t.Errorf("%v: exit %d (stderr %q), want %d", c.args, code, errb.String(), c.code)
+		}
+	}
+}

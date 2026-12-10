@@ -71,6 +71,14 @@ func TestCatalogComplete(t *testing.T) {
 		if d.Does == "" || d.Fix == "" || len(d.Findings) == 0 {
 			t.Errorf("%s: catalog entry needs Does, Fix and Findings", c.ID())
 		}
+		if d.Why == "" || d.Attack == "" || len(d.References) == 0 {
+			t.Errorf("%s: needs Why, Attack and References in catalog_details.go", c.ID())
+		}
+		for _, r := range d.References {
+			if !strings.HasPrefix(r, "https://") || strings.ContainsAny(r, " <>") {
+				t.Errorf("%s: reference %q is not a plain https URL", c.ID(), r)
+			}
+		}
 		for _, f := range d.Findings {
 			if !strings.HasPrefix(f, c.ID()+".") {
 				t.Errorf("%s: finding %q does not start with the check ID", c.ID(), f)
@@ -80,6 +88,11 @@ func TestCatalogComplete(t *testing.T) {
 	for id := range docs {
 		if !registered[id] {
 			t.Errorf("catalog entry %s has no registered check", id)
+		}
+	}
+	for id := range details {
+		if !registered[id] {
+			t.Errorf("catalog details for %s have no registered check", id)
 		}
 	}
 }

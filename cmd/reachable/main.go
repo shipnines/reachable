@@ -34,6 +34,7 @@ Usage:
   reachable list [--format md] list available checks (md: the catalog in docs/checks.md)
   reachable merge [--format md|json] [--out FILE] REPORT.json...
                                combine JSON reports from several pods into a cluster report
+  reachable explain ID         what a check or finding means, why it matters, how to fix it
   reachable version
 
 Flags:
@@ -54,6 +55,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "list":
 		return list(args, stdout, stderr)
+	case "explain":
+		return explain(args, stdout, stderr)
 	case "scan":
 		return scan(args, stdout, stderr)
 	case "serve":
@@ -270,6 +273,26 @@ func merge(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	return 0
+}
+
+func explain(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("explain", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() {
+		fmt.Fprintln(stderr, "usage: reachable explain <check ID | finding ID | report key | search term>")
+	}
+	if err := fs.Parse(args); err != nil {
+		return 64
+	}
+	if fs.NArg() != 1 {
+		fs.Usage()
+		return 64
+	}
+	if err := checks.Explain(stdout, checks.All(), fs.Arg(0)); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
