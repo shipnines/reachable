@@ -34,7 +34,10 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+      # Build and run govulncheck with the module's toolchain (go.mod
+      # toolchain line): `go run pkg@latest` would otherwise pick its own,
+      # older Go, which cannot load the newer standard library.
+      - run: GOTOOLCHAIN=$(go env GOVERSION) go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
   release-config:
     runs-on: ubuntu-latest
