@@ -996,3 +996,4 @@ Newest entries at the bottom. One entry per iteration.
 - Gap: no vector database was probed, though they hold the source documents of RAG systems. Qdrant has no authentication unless an API key is set. New probe `qdrant` (6333): one `GET /collections`; high when the reply is `{"result":{"collections":[{"name":…}]},"status":"ok","time":…}` (401 with a key). Names counted, not recorded; no points, snapshots or cluster details requested (`/points`, `/snapshots` added to the request guard; `/cluster` left out because YARN's probe path contains it). Joins the open-data-store attack path.
 - Tests: `TestProbeQdrant` (two positives, seven look-alikes, 401), fuzz seed and fuzz list entry; signature mutation-checked; 15 s HTTP body fuzz clean. Catalog, docs/checks.md, README, CHANGELOG updated.
 - 2026-12-10T04:35Z loop A: done (Qdrant).
+- 2026-12-10T04:35Z loop A: in progress — gap: Kong Admin API without authentication (gateway takeover)
