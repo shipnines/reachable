@@ -1064,3 +1064,4 @@ Newest entries at the bottom. One entry per iteration.
 - Gap: Netdata agents serve their API without authentication by default (live host/container metrics; on recent agents, functions listing every process command line and network connection). New probe `netdata` (19999): one `GET /api/v1/info`; medium when `version` is set, `mirrored_hosts` is a list and `alarms.normal` is a number (401 with bearer protection). Version and mirrored-host count kept; host names, labels and uid not recorded; `/function` added to the request guard.
 - Tests: `TestProbeNetdata` (positive, six look-alikes, 401), fuzz seed and list entry; mutation-checked. Catalog, docs/checks.md, README, CHANGELOG updated.
 - 2026-12-10T04:52Z loop A: done (Netdata).
+- 2026-12-10T04:54Z loop A: in progress — gap: cAdvisor API reachable (every container on the node listed)
