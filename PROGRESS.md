@@ -719,3 +719,4 @@ Newest entries at the bottom. One entry per iteration.
 - Gap: Selenium Grid (CI and test namespaces) has no authentication by default and was exploited at scale for cryptomining via session capabilities that choose the browser binary and arguments. New probe `selenium-grid` (4444): one `GET /status`; reported critical when the reply is Grid's `{"value":{"ready":…,"message":"Selenium Grid …"}}` (ready or busy), never creates a session; node URIs not recorded. Plain WebDriver servers (ChromeDriver `/status`) stay quiet. Joins `exec_into_other_pods`.
 - Tests: two open cases and two look-alikes added to the compute probe tables; registration test updated. Catalog, docs, README, CHANGELOG updated.
 - 2026-12-10T02:46Z loop A: done (Selenium Grid).
+- 2026-12-10T02:47Z loop A: in progress — gap: k8s.rbac create+read secrets mints ServiceAccount tokens
