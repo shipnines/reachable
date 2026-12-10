@@ -46,7 +46,7 @@ snapshot:
 LAB = docker compose -f lab/docker-compose.yml
 
 lab:
-	$(LAB) up -d --wait redis postgres mongo grafana ollama
+	$(LAB) up -d --wait --wait-timeout 600
 	$(LAB) --profile scan build scanner
 	mkdir -p lab/out
 	$(LAB) --progress quiet run --rm -T --no-deps scanner > lab/out/report.json

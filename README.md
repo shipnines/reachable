@@ -78,20 +78,27 @@ Only run it on infrastructure you own or are authorised to test. If you find
 a way `reachable` breaks these promises, please report it as described in
 [SECURITY.md](SECURITY.md).
 
-## Try it in 60 seconds
+## Try it in a few minutes
 
-The demo lab starts deliberately misconfigured services (Redis without a
-password, PostgreSQL with trust auth, MongoDB without auth, Grafana with
-anonymous Admin, an Ollama-compatible mock) and runs reachable next to them
-with the Docker socket mounted. Nothing is published to the host's ports.
+The demo lab runs reachable next to real services. Seventeen are left open
+(Redis, PostgreSQL with trust auth, MongoDB, Grafana with anonymous Admin,
+memcached, etcd, NATS, ClickHouse, InfluxDB, Consul, Docker Registry,
+Prometheus, ZooKeeper, Elasticsearch, the Traefik API, MySQL and an
+Ollama-compatible mock); eleven run with authentication on (Redis,
+PostgreSQL, MongoDB, Grafana, NATS, ClickHouse, InfluxDB, Consul with ACLs,
+Elasticsearch, RabbitMQ, Vault); and two negative controls answer 200 with
+the same HTML or JSON on every path of every port a probe knows. The
+scanner runs with the Docker socket mounted. Nothing is published to the
+host's ports.
 
 ```sh
-make lab        # needs Docker with Compose v2; writes lab/out/report.json
+make lab        # needs Docker with Compose v2 and about 3 GB of memory; writes lab/out/report.json
 make lab-down   # remove the lab
 ```
 
-`make lab` fails if any finding in `lab/expected.json` is missing; CI runs
-it on every push.
+`make lab` fails if an open service is missed, if a protected service or a
+control is reported (a false positive), or if one of them never accepted
+the connection; see `lab/expected.json`. CI runs it on every push.
 
 ## Install
 

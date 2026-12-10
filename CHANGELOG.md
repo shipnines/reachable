@@ -19,6 +19,7 @@ public interface.
 
 ### Fixed
 
+- `network.unauth_services.kubelet` (critical, 10250) and `.kubelet_readonly` (high, 10255) were reported for any web server answering 200 at `/pods`, such as a single-page app's catch-all route; the lab's controls found it. The reply must now start with `{"kind":"PodList"` (the kubelet writes TypeMeta first); at most 81 bytes are read, pod specs never.
 - `host.kernel`: every pod on a RHEL-family node (Rocky, Alma, RHEL, CentOS Stream, Oracle Linux) or Amazon Linux node got all four kernel CVE findings, whatever its patch level: vendor builds such as `5.14.0-687.10.1.el9_8` keep an old upstream base (5.14, which never got upstream stable fixes) and backport fixes into it. Seen on a Rocky Linux 9 k3s cluster, where 5.14.0-687 has carried these fixes for years. For `.elN`, `.elNuek` and `.amznN` kernels the check is now skipped with the reason: version matching does not apply, check the vendor's errata for the build.
 
 ## [0.2.0] — 2026-12-10

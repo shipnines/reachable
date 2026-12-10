@@ -215,3 +215,7 @@ func (UnauthServices) Budget(env *check.Env) time.Duration {
 	}
 	return d
 }
+
+// ProbePorts returns every TCP port a built-in probe understands, sorted.
+// The demo lab's catch-all controls listen on all of them.
+func ProbePorts() []int { return scanPorts(nil) }

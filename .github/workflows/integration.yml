@@ -90,7 +90,7 @@ jobs:
   # finding IDs in lab/expected.json.
   lab:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
