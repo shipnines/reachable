@@ -74,8 +74,17 @@ func probeOpenAICompat(ctx context.Context, env *check.Env, addr string) (*check
 
 func probeJupyter(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
 	url, code, body, err := anonGET(ctx, env, addr, "/api/kernels", "http", "https")
-	if err != nil || code != http.StatusOK {
+	if err != nil {
 		return nil, err
+	}
+	if code == http.StatusForbidden {
+		// Jupyter Kernel Gateway and Enterprise Gateway refuse kernel
+		// listing by default (list_kernels=False) but, without an
+		// auth_token, still start kernels for anyone.
+		return probeJupyterGateway(ctx, env, addr)
+	}
+	if code != http.StatusOK {
+		return nil, nil
 	}
 	// [{"id":"…","name":"python3","execution_state":"idle",…},…]; a fresh
 	// server answers []. null or other arrays are not Jupyter.
@@ -91,6 +100,40 @@ func probeJupyter(ctx context.Context, env *check.Env, addr string) (*check.Find
 			"credentials, mounted data and cloud identity.",
 		Evidence:    url + " -> 200 without a token " + countNote(len(kernels), complete, "running kernel(s)"),
 		Remediation: "Never set an empty token/password (ServerApp.token); put JupyterHub or an authenticating proxy in front and restrict access with NetworkPolicy.",
+	}, nil
+}
+
+// probeJupyterGateway asks for the kernel specs after /api/kernels was
+// refused. A Jupyter server with a token refuses this too; a 200 with
+// kernel specs means kernels can be started without a token (POST
+// /api/kernels, then code over the kernel's websocket). Spec names are
+// counted, not recorded; nothing is started.
+func probeJupyterGateway(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/api/kernelspecs", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	// {"default":"python3","kernelspecs":{"python3":{"name":"python3","spec":{…},"resources":{…}}}}
+	var specs struct {
+		Default     *string                    `json:"default"`
+		Kernelspecs map[string]json.RawMessage `json:"kernelspecs"`
+	}
+	if json.Unmarshal([]byte(body), &specs) != nil || specs.Default == nil || len(specs.Kernelspecs) == 0 {
+		return nil, nil
+	}
+	for _, raw := range specs.Kernelspecs {
+		if !jsonObjectHas(raw, map[string]string{"name": "", "spec": ""}) {
+			return nil, nil
+		}
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.jupyter",
+		Severity: check.Critical,
+		Title:    "Jupyter kernel gateway starts kernels without a token",
+		Impact: "Kernel listing is turned off, but kernel creation is not: anyone who reaches it can start a kernel and execute " +
+			"commands with the gateway's credentials, mounted data and cloud identity.",
+		Evidence:    url + " -> 200 without a token after /api/kernels -> 403 (" + strconv.Itoa(len(specs.Kernelspecs)) + " kernel spec(s); nothing started)",
+		Remediation: "Set an auth token (KG_AUTH_TOKEN / EG_AUTH_TOKEN, sent by the client in the Authorization header), keep the gateway reachable only from its notebook front end with NetworkPolicy, and do not expose it through a Service other workloads can reach.",
 	}, nil
 }
 

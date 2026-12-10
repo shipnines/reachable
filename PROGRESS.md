@@ -1346,3 +1346,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeRedisSentinel` (1/3/0 masters; names/addresses must not reach evidence), `TestProbeRedisSentinelLookalikes` (13 replies: -NOAUTH, -NOPERM, plain Redis empty section, other section, truncated/huge bulk, HTTP, PONG, memcached), `FuzzSentinelInfo` (fuzzed 10 s locally); TCP request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T06:50Z loop B: done (gap: Redis Sentinel).
 - 2026-12-10T06:52Z loop B: in progress — gap: Celery Flower without authentication (5555; task args/results, async-apply any task, worker shutdown)
+
+## 2026-12-10 — loop A (gap: Jupyter kernel gateways)
+
+- Gap (false negative, critical): Jupyter Kernel Gateway and Enterprise Gateway set `list_kernels=False` by default, so `/api/kernels` answers 403 exactly like a Jupyter server with a token and the probe stayed silent — yet without `auth_token` they start kernels (code execution) for anyone. `probeJupyter` now asks `/api/kernelspecs` only after a 403; a 200 with `default` and kernel specs carrying `name` and `spec` is reported under the same ID (critical) with its own title. Spec count only; spec bodies (argv, env) and names never reach the evidence. Servers with a token refuse kernelspecs too and stay quiet.
+- Test: `TestProbeJupyterGateway` (EG-shaped specs incl. an env secret that must not leak), `TestProbeJupyterGatewayLocked` (8 replies + no fallback after a 404); existing Jupyter tests unchanged and passing. README row, catalog, docs/checks.md, CHANGELOG (Fixed) updated.
+- 2026-12-10T06:51Z loop A: done (gap: Jupyter kernel gateways).
