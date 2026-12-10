@@ -86,6 +86,9 @@ terminals and dashboards that display it.
   requests, anything but GET (etcd's count-only range is the one POST), or
   touches an endpoint that returns secrets or changes state
   (`/config_dump`, `/actuator/env`, user-data, credential paths, …).
+  `TestProbeTCPRequestsAreSafe` does the same for raw TCP probes against a
+  silent listener: small handshakes only, never AUTH, CONFIG, FLUSH*,
+  SHUTDOWN, KEYS/GET or other state-changing or credential commands.
 - Dependencies: standard library only. CI runs `govulncheck` against the
   Go toolchain and standard library (job `govulncheck`, reported without
   blocking merges; fixes are Go toolchain bumps in `go.mod`).
