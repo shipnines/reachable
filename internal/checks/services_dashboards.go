@@ -98,8 +98,20 @@ func probeJenkins(ctx context.Context, env *check.Env, addr string) (*check.Find
 
 func probeKibana(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
 	url, code, body, err := anonGET(ctx, env, addr, "/api/status", "http", "https")
-	if err != nil || code != http.StatusOK || !strings.Contains(body, "\"version\"") || !strings.Contains(body, "\"status\"") {
+	if err != nil || code != http.StatusOK {
 		return nil, err
+	}
+	// Many apps on port 80 have an /api/status with "status" and "version"
+	// strings; Kibana's has a version object with a number and a status
+	// object.
+	var st struct {
+		Version *struct {
+			Number string `json:"number"`
+		} `json:"version"`
+		Status map[string]json.RawMessage `json:"status"`
+	}
+	if json.Unmarshal([]byte(body), &st) != nil || st.Version == nil || st.Version.Number == "" || st.Status == nil {
+		return nil, nil
 	}
 	return &check.Finding{
 		ID:          "network.unauth_services.kibana",

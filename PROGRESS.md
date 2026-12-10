@@ -491,3 +491,9 @@ Newest entries at the bottom. One entry per iteration.
 - Reviewed without changes: API target discovery (resourceNames-limited rules do not count, 403 → namespace fallback, services/endpoints share the cap, default/kubernetes skipped), Elasticsearch/kubelet probes (kubelet `/pods` body never read), `check.ForEach` (panic re-raised in caller, cancellation stops feeding), runner budgets. Noted, not changed: discovery reads Endpoints, not EndpointSlices; an SA allowed only `endpointslices` gets service targets only.
 - 2026-12-10T01:06Z loop C: review pass finished.
 - 2026-12-10T01:06Z loop C: in progress — review: probes sharing ports (80/443/8080/5000/9090/8081) for cross-matches
+
+## 2026-12-10 — loop C (review: probes sharing ports)
+
+- Fix (false positive): port 80 gets the Kibana probe, which accepted any 200 from `/api/status` containing the strings `"version"` and `"status"` — a common shape for health endpoints of ordinary web apps (`{"status":"ok","version":"1.4.2"}`). It now requires Kibana's shape: a `version` object with a `number` and a `status` object. `TestProbeKibanaIgnoresOtherStatusAPIs` (fails before the fix).
+- Reviewed without changes: probes on 8080 (Argo CD, Jenkins, Traefik, Spring Actuator, Airflow), 5000 (MLflow, Docker Registry), 80/443 (Grafana, Harbor), 9090 (Prometheus, Kubernetes dashboard), 8081 (Nexus, Actuator) — distinct paths and specific markers. Noted, not changed: the Argo CD probe matches on `"items"` and reads the application list (specs can hold inline Helm values) into memory, never into evidence; restricting it with `?fields=items.metadata.name` would need a check against a real Argo CD.
+- 2026-12-10T01:07Z loop C: review pass finished.

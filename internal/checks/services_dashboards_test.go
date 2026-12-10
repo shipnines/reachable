@@ -221,3 +221,20 @@ func TestDashboardProbesRegistered(t *testing.T) {
 		t.Errorf("probes not registered: %v", want)
 	}
 }
+
+// Generic /api/status endpoints (port 80 gets the Kibana probe) are not
+// Kibana.
+func TestProbeKibanaIgnoresOtherStatusAPIs(t *testing.T) {
+	env := testEnv(t)
+	for _, body := range []string{
+		`{"status":"ok","version":"1.4.2"}`,
+		`{"status":{"db":"up"},"version":"2.0"}`,
+		`{"version":{"number":""},"status":{}}`,
+		`{"version":{"number":"8.13.0"},"status":"green"}`,
+	} {
+		addr, _ := httpFixture(t, "/api/status", http.StatusOK, body)
+		if f, _ := probeKibana(context.Background(), env, addr); f != nil {
+			t.Errorf("%s reported as Kibana: %+v", body, f)
+		}
+	}
+}
