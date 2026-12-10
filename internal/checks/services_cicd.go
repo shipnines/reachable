@@ -139,3 +139,30 @@ func probeTektonDashboard(ctx context.Context, env *check.Env, addr string) (*ch
 		Remediation: "Install the dashboard read-only, put an authenticating proxy (oauth2-proxy) in front, and restrict access with NetworkPolicy.",
 	}, nil
 }
+
+// probeArgoRollouts asks an Argo Rollouts dashboard for its version. The
+// dashboard has no authentication and acts with its own ServiceAccount:
+// anyone who reaches it can promote, abort, retry, restart or change the
+// image of rollouts in the namespaces it can see, i.e. decide what runs in
+// production. Nothing is changed.
+func probeArgoRollouts(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/api/v1/version", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	var v struct {
+		RolloutsVersion string `json:"rolloutsVersion"`
+	}
+	if json.Unmarshal([]byte(body), &v) != nil || v.RolloutsVersion == "" {
+		return nil, nil
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.argo_rollouts",
+		Severity: check.High,
+		Title:    "Argo Rollouts dashboard answers without authentication",
+		Impact: "The dashboard acts with its own ServiceAccount: anyone who reaches it can promote, abort, retry or restart " +
+			"rollouts and set a rollout's image, deciding which code runs in the namespaces it manages.",
+		Evidence:    url + " -> 200 without credentials (Argo Rollouts " + truncate(v.RolloutsVersion, 40) + "; nothing changed)",
+		Remediation: "Do not run the dashboard in the cluster unattended (use `kubectl argo rollouts dashboard` locally), or put it behind an authenticating proxy, and restrict port 3100 with NetworkPolicy.",
+	}, nil
+}

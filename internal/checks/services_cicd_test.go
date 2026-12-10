@@ -26,6 +26,7 @@ func TestProbeCICD(t *testing.T) {
 		{"registry empty", probeDockerRegistry, "/v2/_catalog", `{"repositories":[]}`, "network.unauth_services.docker_registry", check.High, ""},
 		{"harbor", probeHarbor, "/api/v2.0/projects", `[{"project_id":1,"name":"secret-proj","metadata":{"public":"true"}}]`, "network.unauth_services.harbor_public", check.Medium, "secret-proj"},
 		{"nexus", probeNexus, "/service/rest/v1/repositories", `[{"name":"secret-maven","format":"maven2","type":"hosted"}]`, "network.unauth_services.nexus", check.Medium, "secret-maven"},
+		{"argo rollouts", probeArgoRollouts, "/api/v1/version", `{"rolloutsVersion":"v1.7.2+59e5bd3"}`, "network.unauth_services.argo_rollouts", check.High, ""},
 		{"airflow", probeAirflow, "/api/v1/dags", `{"dags":[{"dag_id":"secret-dag"}],"total_entries":1}`, "network.unauth_services.airflow", check.Critical, "secret-dag"},
 		{"tekton", probeTektonDashboard, "/apis/tekton.dev", `{"kind":"APIGroup","apiVersion":"v1","name":"tekton.dev","versions":[{"groupVersion":"tekton.dev/v1"}]}`, "network.unauth_services.tekton_dashboard", check.High, ""},
 	}
@@ -163,5 +164,24 @@ func TestProbeNexusLongList(t *testing.T) {
 	}
 	if !strings.Contains(f.Evidence, "at least") || strings.Contains(f.Evidence, "secret-repo") {
 		t.Errorf("evidence = %q", f.Evidence)
+	}
+}
+
+func TestProbeArgoRolloutsRegistered(t *testing.T) {
+	found := false
+	for _, p := range probes {
+		if p.name == "argo-rollouts" {
+			found = containsInt(p.ports, 3100)
+		}
+	}
+	if !found {
+		t.Error("argo-rollouts not registered on 3100")
+	}
+	// Other version documents are not Argo Rollouts.
+	for _, body := range []string{`{"Version":"v3.5.0"}`, `{"rolloutsVersion":""}`, `{"version":"v1.7.2"}`} {
+		addr, _ := httpFixture(t, "/api/v1/version", http.StatusOK, body)
+		if f, _ := probeArgoRollouts(context.Background(), testEnv(t), addr); f != nil {
+			t.Errorf("%s reported: %+v", body, f)
+		}
 	}
 }

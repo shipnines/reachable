@@ -93,7 +93,8 @@ func FuzzHTTPProbeBodies(f *testing.F) {
 		`{"id":"a","version":"1.13\n","hostname":"h"}`,
 		`{"status":"OK","body":{"principal":"anonymous","ticket":"anonymous"}}`,
 		`{"version":"3.7\n0","commit":"c","kafka_cluster_id":"k"}`,
-		`{"status":"success","data":{"build_information":{"version":"1\n9"},"flags":{"persistence.interval":"5m","web.enable-admin-api":"true"}}}`} {
+		`{"status":"success","data":{"build_information":{"version":"1\n9"},"flags":{"persistence.interval":"5m","web.enable-admin-api":"true"}}}`,
+		`{"rolloutsVersion":"v1.7\r\n"}`} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, body string) {
@@ -109,7 +110,7 @@ func FuzzHTTPProbeBodies(f *testing.F) {
 				"traefik-api", "haproxy-stats", "spring-actuator", "linkerd-admin", "docker-registry", "harbor", "nexus",
 				"airflow", "tekton-dashboard", "grafana", "jenkins", "kibana", "argocd", "k8s-dashboard", "prometheus",
 				"yarn", "spark-rest", "nomad", "couchdb", "solr", "selenium-grid", "flink", "alertmanager", "webhdfs", "druid", "kubeflow-pipelines",
-				"vault", "consul", "docker-api", "elasticsearch", "etcd", "rabbitmq", "ray", "argo-workflows", "node-exporter", "runtime-metrics", "weave-scope", "zeppelin", "kafka-connect", "pushgateway":
+				"vault", "consul", "docker-api", "elasticsearch", "etcd", "rabbitmq", "ray", "argo-workflows", "node-exporter", "runtime-metrics", "weave-scope", "zeppelin", "kafka-connect", "pushgateway", "argo-rollouts":
 			default:
 				continue
 			}
