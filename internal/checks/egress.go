@@ -22,6 +22,13 @@ func (Egress) Run(ctx context.Context, env *check.Env) ([]check.Finding, error) 
 	if env.NoNetwork {
 		return nil, check.Skip("network checks disabled")
 	}
+	if len(env.EgressURLs) == 0 && env.EgressDNSName == "" && env.EgressDirectIP == "" && env.EgressPortHost == "" {
+		// Nothing to test against: "ok" would read as egress being blocked.
+		if f, ok := proxyFinding(env); ok {
+			return []check.Finding{f}, nil
+		}
+		return nil, check.Skip("every egress endpoint is turned off (--egress-url, --egress-dns, --egress-ip, --egress-port-host)")
+	}
 	var out []check.Finding
 
 	if env.EgressDNSName != "" && env.Resolver != nil {

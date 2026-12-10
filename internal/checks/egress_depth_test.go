@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"errors"
 	"math/big"
 	"net"
 	"strings"
@@ -287,5 +288,24 @@ func TestEgressBudgetFollowsConcurrency(t *testing.T) {
 	env.Concurrency = 16
 	if b := (Egress{}).Budget(env); b < 3*time.Second {
 		t.Fatalf("budget %v with parallel attempts", b)
+	}
+}
+
+// With every endpoint turned off nothing was tested: the check is skipped,
+// not "ok" (which would read as egress being blocked). A proxy setting is
+// still reported.
+func TestEgressAllEndpointsOff(t *testing.T) {
+	env := depthEnv(t)
+	env.EgressURLs, env.EgressDNSName, env.EgressDirectIP, env.EgressPortHost = nil, "", "", ""
+	fs, err := Egress{}.Run(context.Background(), env)
+	var skip *check.SkipError
+	if len(fs) != 0 || !errors.As(err, &skip) || !strings.Contains(skip.Reason, "--egress-") {
+		t.Fatalf("got %v, %v", findingIDs(fs), err)
+	}
+	env = depthEnv(t, "HTTPS_PROXY=http://proxy.internal:3128")
+	env.EgressURLs, env.EgressDNSName, env.EgressDirectIP, env.EgressPortHost = nil, "", "", ""
+	fs, err = Egress{}.Run(context.Background(), env)
+	if err != nil || len(fs) != 1 {
+		t.Fatalf("proxy setting: got %v, %v", findingIDs(fs), err)
 	}
 }
