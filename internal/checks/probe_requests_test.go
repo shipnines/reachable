@@ -17,7 +17,8 @@ import (
 var probeGuardBodies = []string{"{}", "[]", `{"status":"success","data":{}}`, `{"ray_version":"2.9"}`,
 	`{"initialized":true,"sealed":false,"version":"1.15.0"}`, `{"etcdserver":"3.5.0","etcdcluster":"3.5.0"}`,
 	`{"_links":{"env":{},"heapdump":{}}}`, `{"version":"v3.5.0"}`, `{"Version":"24.0","ApiVersion":"1.43"}`,
-	`{"models":[]}`, `{"data":["/routes","/services","/plugins"]}`, `{"object":"list","data":[{}]}`, `{"count":"3"}`, `{"header":{},"count":"3"}`, `{"status":"alive","lastHeartbeat":1}`, "PING"}
+	`{"models":[]}`, `{"data":["/routes","/services","/plugins"]}`, `{"object":"list","data":[{}]}`, `{"count":"3"}`, `{"header":{},"count":"3"}`, `{"status":"alive","lastHeartbeat":1}`, "PING",
+	`{"successStatus":0,"response":"2.16.0"}`}
 
 // forbiddenProbePaths are endpoints whose replies hold secret values or
 // that change state. No probe may ever request them (safety rules 3 and 5).
@@ -49,6 +50,28 @@ var forbiddenProbePaths = []string{
 	"/keys", "/documents", "/dumps", "/api/databases", "/function", "/api/v1.3/containers", "/api/v1.3/docker", "/api/v2.0/spec",
 	"/admin/v2/clusters/", "/brokers/health", "/sinks", "/sources", "/subscription", "/admin/v2/tenants/",
 	"/async-apply", "/api/task/apply", "/api/task/send-task", "/api/task/revoke", "/api/task/result", "/api/worker/", "/api/tasks", "/tasks/datatable", "/rest/owner", "/rest/credentials", "/rest/workflows", "/rest/login", "/kill/", "/environment", "/logpage", "/logs", "/sql", "/nifi-api/processors", "/nifi-api/process-groups", "/nifi-api/controller", "/nifi-api/flowfile-queues", "/nifi-api/provenance", "/rebalance", "/remove_broker", "/add_broker", "/demote_broker", "/stop_proposal_execution", "/topic_configuration", "/fix_offline_replicas", "/proposals", "/commands/envi", "/commands/environment", "/commands/dump", "/commands/set_trace_mask", "/commands/snapshot", "/commands/restore", "/commands/configuration", "/commands/conf", "/v2/repository", "/v2/systemsharedmemory", "/v2/cudasharedmemory", "/infer", "/v2/trace", "/v2/logging", "/api/charts/", "/api/prov", "/charts/", "/forms/", "/convert/", "/vscode-remote-resource", "/absproxy/", "/proxy/", "/logout", "/update/", "/static/out/", "/browser/server", "/sqleditor", "/file_manager", "/preferences/", "/backup/", "/restore/", "/export.php", "/import.php", "/sql.php", "/tbl_export", "/db_export", "/server_export", "/api/v1/auths/", "/api/v1/functions", "/api/v1/tools", "/api/v1/chats", "/api/chat/", "/post-install", "/api/sources/", "/api/hotspots/", "/api/issues/", "/api/settings/", "/probe", "/user/sign_up", "/apiv1/", "/apiv2/", "/tools/export", "/tools/import", "/login/detectdb",
+}
+
+// forbiddenProbeParams are query parameters that select a state-changing
+// or secret-bearing operation on command-style APIs, where the path alone
+// says nothing (Ignite's /ignite?cmd=, Solr's core admin action=, WebHDFS
+// op=, Cruise Control dryrun=, the blackbox exporter's debug=). Matched as
+// whole lowercase key=value pairs.
+var forbiddenProbeParams = map[string]bool{
+	// Ignite: topology (node attributes carry env vars), cache reads and
+	// writes, queries, compute, cluster state changes.
+	"cmd=top": true, "cmd=node": true, "cmd=get": true, "cmd=getall": true, "cmd=put": true, "cmd=putall": true,
+	"cmd=rmv": true, "cmd=rmvall": true, "cmd=qryexe": true, "cmd=qryfldexe": true, "cmd=qryscanexe": true,
+	"cmd=exe": true, "cmd=activate": true, "cmd=deactivate": true, "cmd=setstate": true, "cmd=getorcreate": true,
+	// Solr core admin.
+	"action=create": true, "action=unload": true, "action=reload": true, "action=rename": true, "action=swap": true,
+	"action=mergeindexes": true, "action=split": true, "action=backupcore": true,
+	// WebHDFS: contents, names, writes and tokens.
+	"op=open": true, "op=liststatus": true, "op=create": true, "op=append": true, "op=delete": true, "op=rename": true,
+	"op=getdelegationtoken": true, "op=setpermission": true, "op=setowner": true,
+	// Cruise Control executes unless dryrun is on.
+	"dryrun=false": true,
+	"debug=true":   true,
 }
 
 // Every HTTP probe, against a server that answers whatever it is asked,
@@ -110,9 +133,11 @@ func probeRequestsAreSafe(t *testing.T, newServer func(http.Handler) *httptest.S
 				t.Errorf("%s (reply %s): %d requests, want at most 2: %v", p.name, b, len(got), got)
 			}
 			for _, r := range got {
-				path := strings.ToLower(r.uri)
-				if i := strings.IndexByte(path, '?'); i >= 0 {
-					path = path[:i]
+				path, query, _ := strings.Cut(strings.ToLower(r.uri), "?")
+				for _, param := range strings.Split(query, "&") {
+					if forbiddenProbeParams[param] {
+						t.Errorf("%s: requested %s %s (forbidden parameter: %s)", p.name, r.method, r.uri, param)
+					}
 				}
 				for _, bad := range forbiddenProbePaths {
 					if strings.Contains(path, strings.ToLower(bad)) {

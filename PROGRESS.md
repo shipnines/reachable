@@ -1650,3 +1650,8 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeIgnite` (three states; exactly the two requests), `TestProbeIgniteNotOpen` (10 reply pairs + 401/403/404), `TestIgniteVersion`, `TestAttackPathIgnite`; fuzz list and seeds (fuzzed 5 s). README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T08:10Z loop B: done (gap: Apache Ignite REST).
 - 2026-12-10T08:11Z loop B: in progress — review: request guard ignores query strings (command-style APIs such as Ignite's /ignite?cmd= pass unchecked)
+
+## 2026-12-10 — loop B (review: request guard and query strings)
+
+- Test gap: `TestProbeRequestsAreSafe` stripped the query string before matching forbidden paths, so on command-style APIs (Ignite `/ignite?cmd=`, Solr core admin `action=`, WebHDFS `op=`, Cruise Control `dryrun=`, blackbox `debug=`) a probe could switch to a secret-bearing or state-changing operation without the guard noticing. New `forbiddenProbeParams` (whole lowercase key=value pairs: Ignite topology/cache/query/compute/state commands, Solr core create/unload/…, WebHDFS open/liststatus/writes/delegation tokens, `dryrun=false`, `debug=true`) checked on every request. A guard body with an Ignite version reply now carries the Ignite probe to its second request, so that one is checked too. Verified the guard fails when the Ignite probe asks for `cmd=top`; all current probes pass.
+- 2026-12-10T08:13Z loop B: done (review: request guard and query strings).
