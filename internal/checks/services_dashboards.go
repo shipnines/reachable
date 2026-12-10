@@ -52,16 +52,38 @@ func plainHTTPToTLSPort(code int, body string) bool {
 	return strings.Contains(b, "https") || strings.Contains(b, "ssl") || strings.Contains(b, "tls")
 }
 
+// probeGrafana lists data sources as an anonymous user (counted, never
+// recorded). Every Grafana data source entry carries orgId, type and
+// access. An empty list proves nothing by itself (many APIs answer [] for
+// unknown collections), so it counts only when /api/health confirms
+// Grafana: anonymous access with list rights, no data source configured
+// yet.
 func probeGrafana(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
 	url, code, body, err := anonGET(ctx, env, addr, "/api/datasources", "http", "https")
-	if err != nil || code != http.StatusOK || !strings.HasPrefix(strings.TrimSpace(body), "[") {
+	if err != nil || code != http.StatusOK {
 		return nil, err
 	}
-	var ds []json.RawMessage
-	n := ""
-	if json.Unmarshal([]byte(body), &ds) == nil {
-		n = fmt.Sprintf(" (%d data source(s))", len(ds))
+	// [{"id":1,"uid":"…","orgId":1,"name":"…","type":"postgres","access":"proxy","url":"…",…}]
+	ds, complete, ok := jsonList(body, "")
+	if !ok {
+		return nil, nil
 	}
+	if len(ds) > 0 && !jsonElemsHave(ds, map[string]string{"orgId": "", "type": "", "access": ""}) {
+		return nil, nil
+	}
+	if len(ds) == 0 {
+		// {"commit":"…","database":"ok","version":"11.3.0"}
+		base := strings.TrimSuffix(url, "/api/datasources")
+		hcode, hbody, herr := httpProbe(ctx, env, base+"/api/health")
+		var h struct {
+			Database string `json:"database"`
+			Version  string `json:"version"`
+		}
+		if herr != nil || hcode != http.StatusOK || json.Unmarshal([]byte(hbody), &h) != nil || h.Database == "" || h.Version == "" {
+			return nil, herr
+		}
+	}
+	n := " " + countNote(len(ds), complete, "data source(s)")
 	return &check.Finding{
 		ID:          "network.unauth_services.grafana",
 		Severity:    check.High,

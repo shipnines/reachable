@@ -23,7 +23,7 @@ func TestProbeDashboards(t *testing.T) {
 		sev    check.Severity
 		secret string
 	}{
-		{"grafana", probeGrafana, "/api/datasources", `[{"id":1,"name":"prod-db","url":"postgres://secret-host:5432"}]`, "network.unauth_services.grafana", check.High, "secret-host"},
+		{"grafana", probeGrafana, "/api/datasources", `[{"id":1,"orgId":1,"name":"prod-db","type":"postgres","access":"proxy","url":"postgres://secret-host:5432"}]`, "network.unauth_services.grafana", check.High, "secret-host"},
 		{"argocd", probeArgoCD, "/api/v1/applications", `{"metadata":{},"items":[{"metadata":{"name":"secret-app"}}]}`, "network.unauth_services.argocd", check.High, "secret-app"},
 		{"jenkins", probeJenkins, "/api/json", `{"_class":"hudson.model.Hudson","jobs":[{"name":"secret-job"}]}`, "network.unauth_services.jenkins", check.High, "secret-job"},
 		{"kibana", probeKibana, "/api/status", `{"name":"secret-kibana","version":{"number":"8.13.0"},"status":{"overall":{"level":"available"}}}`, "network.unauth_services.kibana", check.Medium, "secret-kibana"},
@@ -61,7 +61,7 @@ func TestProbeDashboards(t *testing.T) {
 
 func TestProbeGrafanaCountsDataSources(t *testing.T) {
 	env := testEnv(t)
-	addr, _ := httpFixture(t, "/api/datasources", http.StatusOK, `[{"id":1},{"id":2}]`)
+	addr, _ := httpFixture(t, "/api/datasources", http.StatusOK, `[{"id":1,"orgId":1,"type":"prometheus","access":"proxy"},{"id":2,"orgId":1,"type":"loki","access":"proxy"}]`)
 	f, _ := probeGrafana(context.Background(), env, addr)
 	if f == nil || !strings.Contains(f.Evidence, "2 data source") {
 		t.Fatalf("got %+v", f)
@@ -71,6 +71,44 @@ func TestProbeGrafanaCountsDataSources(t *testing.T) {
 // Argo CD: applications visible to the anonymous user are counted (also
 // in a list cut at the read limit); anonymous access with nothing visible
 // is reported lower; other shapes are not Argo CD.
+// Grafana: data source entries need orgId, type and access; an empty list
+// counts only when /api/health confirms Grafana.
+func TestProbeGrafanaShapes(t *testing.T) {
+	fixture := func(list, health string) string {
+		return httpFixtureFunc(t, func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.URL.Path == "/api/datasources":
+				w.Write([]byte(list))
+			case r.URL.Path == "/api/health" && health != "":
+				w.Write([]byte(health))
+			default:
+				http.NotFound(w, r)
+			}
+		})
+	}
+	health := `{"commit":"abc","database":"ok","version":"11.3.0"}`
+	for _, tc := range []struct{ name, list, health, want string }{
+		{"empty, Grafana health", `[]`, health, "(0 data source(s))"},
+		{"one", `[{"id":1,"orgId":1,"type":"postgres","access":"proxy"}]`, "", "(1 data source(s))"},
+	} {
+		f, err := probeGrafana(context.Background(), testEnv(t), fixture(tc.list, tc.health))
+		if err != nil || f == nil || !strings.Contains(f.Evidence, tc.want) {
+			t.Errorf("%s: got %+v %v", tc.name, f, err)
+		}
+	}
+	for _, tc := range []struct{ name, list, health string }{
+		{"empty, no health", `[]`, ""},
+		{"empty, other health", `[]`, `{"status":"UP"}`},
+		{"not data sources", `[{"id":1,"name":"x"}]`, health},
+		{"not objects", `[1,2,3]`, health},
+		{"not a list", `{"datasources":[]}`, health},
+	} {
+		if f, _ := probeGrafana(context.Background(), testEnv(t), fixture(tc.list, tc.health)); f != nil {
+			t.Errorf("%s reported: %+v", tc.name, f)
+		}
+	}
+}
+
 func TestProbeArgoCDApplications(t *testing.T) {
 	app := func(i int) string {
 		return fmt.Sprintf(`{"metadata":{"name":"secret-app-%d","namespace":"argocd"},"spec":{"source":{"repoURL":"https://git.example/secret-repo","path":"deploy","targetRevision":"HEAD"},"destination":{"server":"https://kubernetes.default.svc","namespace":"shop"},"project":"default"},"status":{"sync":{"status":"Synced"},"health":{"status":"Healthy"}}}`, i)
@@ -144,7 +182,7 @@ func TestHTTPFirstProbesFallBackOnTLSOnlyPort(t *testing.T) {
 		body  string
 		id    string
 	}{
-		{"grafana", probeGrafana, "/api/datasources", `[{"id":1}]`, "network.unauth_services.grafana"},
+		{"grafana", probeGrafana, "/api/datasources", `[{"id":1,"orgId":1,"type":"loki","access":"proxy"}]`, "network.unauth_services.grafana"},
 		{"jenkins", probeJenkins, "/api/json", `{"_class":"hudson.model.Hudson"}`, "network.unauth_services.jenkins"},
 		{"kibana", probeKibana, "/api/status", `{"version":{"number":"8.13.0"},"status":{}}`, "network.unauth_services.kibana"},
 		{"elasticsearch", probeElasticsearch, "/", `{"cluster_name":"c"}`, "network.unauth_services.elasticsearch"},

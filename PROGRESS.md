@@ -1112,3 +1112,10 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: `TestProbeArgoCDApplications` (two apps, cut list, null and empty lists, seven look-alikes; mutation-checked), TLS test fixture made realistic. CHANGELOG updated.
 - 2026-12-10T05:12Z loop C: done (long replies / Argo CD).
 - 2026-12-10T05:12Z loop C: in progress — review: loose body matchers (Grafana, Jenkins, Kibana, Kubernetes dashboard)
+
+## 2026-12-10 — loop C (review: loose body matchers)
+
+- Bug (false positive, high): `probeGrafana` accepted any 200 whose body began with `[` at `/api/datasources` on 3000 and 80 — the two most common web ports — so any API answering `[]` (or a JSON array) for an unknown collection became "Grafana lists data sources anonymously". Now each entry must have `orgId`, `type` and `access` (present in every Grafana release's list), parsed with `jsonList` so a long list cut at the read limit still counts; an empty list counts only when a second GET to `/api/health` returns Grafana's `database` + `version` (the lab's anonymous-admin Grafana with no data sources stays detected).
+- Reviewed without changes: Jenkins (`_class` + `hudson`), Kubernetes dashboard (`tokenPresent`), Kibana (version number + status object), Envoy (`command_line_options`), istiod (JSON array with `hostname`) — specific enough, and substring markers survive a cut reply.
+- Tests: `TestProbeGrafanaShapes` (empty + health, one entry; five look-alikes incl. empty without/with another health reply; mutation-checked); table, count and TLS-fallback fixtures given real data source fields. CHANGELOG updated.
+- 2026-12-10T05:14Z loop C: done (loose body matchers).
