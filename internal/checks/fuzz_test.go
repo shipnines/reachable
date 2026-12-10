@@ -80,7 +80,8 @@ func FuzzHTTPProbeBodies(f *testing.F) {
 	for _, s := range []string{`{"models":[]}`, `{"object":"list","data":[{}]}`, `[]`, `{"results":[{"series":[{"values":[[1]]}]}]}`,
 		`<ListAllMyBucketsResult><Bucket>`, `{"_links":{"env":{}}}`, `{"http":{},"features":{}}`, "1\n", `{"repositories":null}`,
 		`[{"project_id":1}]`, `[{"format":"maven2"}]`, `{"dags":[],"total_entries":0}`, `{"kind":"APIGroup","name":"tekton.dev"}`,
-		`{"experiments":[]}`, `{"command_line_options":{}}`, `[{"hostname":"x"}]`, "Statistics Report HAProxy", "ready"} {
+		`{"experiments":[]}`, `{"command_line_options":{}}`, `[{"hostname":"x"}]`, "Statistics Report HAProxy", "ready",
+		`{"status":"success","data":{"version":"2.53.0\n\u001b[31m","goVersion":"go1.22"}}`} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, body string) {
@@ -94,7 +95,7 @@ func FuzzHTTPProbeBodies(f *testing.F) {
 			switch p.name {
 			case "ollama", "openai-api", "jupyter", "mlflow", "s3", "clickhouse", "influxdb", "envoy-admin", "istiod-debug",
 				"traefik-api", "haproxy-stats", "spring-actuator", "linkerd-admin", "docker-registry", "harbor", "nexus",
-				"airflow", "tekton-dashboard", "grafana", "jenkins", "kibana", "argocd", "k8s-dashboard":
+				"airflow", "tekton-dashboard", "grafana", "jenkins", "kibana", "argocd", "k8s-dashboard", "prometheus":
 			default:
 				continue
 			}
