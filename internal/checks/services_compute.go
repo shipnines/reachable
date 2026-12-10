@@ -1,0 +1,153 @@
+package checks
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/rsk0-app/reachable/internal/check"
+)
+
+// Probes for compute schedulers that run whatever is submitted to them and
+// for document stores with an "open by default" history. These are the
+// services cryptominer campaigns scan for. Each probe sends one read-only
+// GET; nothing is ever submitted.
+
+// probeYARN asks a Hadoop YARN ResourceManager for its cluster info. With
+// the default simple authentication and anonymous access allowed, the same
+// REST API accepts new applications from anyone, i.e. runs their commands
+// on the cluster's NodeManagers.
+func probeYARN(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/ws/v1/cluster/info", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	var info struct {
+		ClusterInfo *struct {
+			ResourceManagerVersion string `json:"resourceManagerVersion"`
+			HAState                string `json:"haState"`
+		} `json:"clusterInfo"`
+	}
+	if json.Unmarshal([]byte(body), &info) != nil || info.ClusterInfo == nil || info.ClusterInfo.ResourceManagerVersion == "" {
+		return nil, nil
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.yarn",
+		Severity: check.Critical,
+		Title:    "Hadoop YARN ResourceManager REST API answers without authentication",
+		Impact: "With simple authentication and anonymous access (the defaults) anyone who reaches it can submit an application " +
+			"whose container command runs on the cluster's NodeManagers: remote code execution, a long-standing cryptominer target.",
+		Evidence:    url + " -> 200 without credentials (YARN " + truncate(info.ClusterInfo.ResourceManagerVersion, 40) + ")",
+		Remediation: "Enable Kerberos (hadoop.security.authentication=kerberos) and SPNEGO for the web UI/REST API, set hadoop.http.authentication.simple.anonymous.allowed=false, and restrict port 8088 with NetworkPolicy.",
+	}, nil
+}
+
+// probeSparkREST asks the Spark standalone master's REST submission server
+// for the status of a submission that does not exist. The reply proves the
+// server accepts unauthenticated requests; the same endpoint creates
+// submissions (driver commands run on the workers).
+func probeSparkREST(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/v1/submissions/status/reachable-probe-no-such-driver", "http", "https")
+	if err != nil || (code != http.StatusOK && code != http.StatusNotFound && code != http.StatusBadRequest) {
+		return nil, err
+	}
+	var resp struct {
+		Action             string `json:"action"`
+		ServerSparkVersion string `json:"serverSparkVersion"`
+	}
+	if json.Unmarshal([]byte(body), &resp) != nil || resp.ServerSparkVersion == "" ||
+		(resp.Action != "SubmissionStatusResponse" && resp.Action != "ErrorResponse") {
+		return nil, nil
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.spark_rest",
+		Severity: check.Critical,
+		Title:    "Spark standalone REST submission server answers without authentication",
+		Impact: "Anyone who reaches it can submit a driver with an attacker-chosen jar or class and arguments, which the master " +
+			"launches on a worker: remote code execution on the Spark cluster.",
+		Evidence:    url + " -> " + http.StatusText(code) + " from Spark " + truncate(resp.ServerSparkVersion, 20) + " without credentials (unknown submission ID; nothing submitted)",
+		Remediation: "Disable the REST server (spark.master.rest.enabled=false, the default since Spark 4) or protect it (spark.master.rest.filters with authentication), enable spark.authenticate, and restrict port 6066 with NetworkPolicy.",
+	}, nil
+}
+
+// probeNomad asks for the caller's own ACL token. A Nomad agent without
+// ACLs answers "ACL support disabled": every API call is then allowed,
+// including registering a job, which runs any command with the exec or
+// raw_exec driver or any container.
+func probeNomad(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/v1/acl/token/self", "http", "https")
+	if err != nil || code != http.StatusBadRequest || !strings.Contains(strings.ToLower(body), "acl support disabled") {
+		return nil, err
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.nomad",
+		Severity: check.Critical,
+		Title:    "Nomad API runs without ACLs",
+		Impact: "Every API call is allowed without a token: anyone who reaches it can register a job that runs any command " +
+			"or container on the cluster's clients, and read every job's specification and variables.",
+		Evidence:    url + " -> 400 \"ACL support disabled\"",
+		Remediation: "Enable ACLs (acl { enabled = true } on servers and clients, then nomad acl bootstrap) with a deny-by-default anonymous policy, enable mTLS, and restrict port 4646 with NetworkPolicy.",
+	}, nil
+}
+
+// probeCouchDB lists databases. CouchDB 3 restricts _all_dbs to admins by
+// default; a 200 means an admin party (pre-3.0 default, no admin
+// configured) or admin_only_all_dbs turned off. Names are counted, never
+// recorded.
+func probeCouchDB(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/_all_dbs?limit=1000", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	dbs, complete, ok := jsonList(body, "")
+	if !ok || len(dbs) == 0 {
+		return nil, nil
+	}
+	for _, d := range dbs {
+		var name string
+		if json.Unmarshal(d, &name) != nil || name == "" {
+			return nil, nil
+		}
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.couchdb",
+		Severity: check.High,
+		Title:    "CouchDB lists databases without authentication",
+		Impact: "Anonymous requests are allowed to list databases, which on CouchDB means an admin party or opened-up defaults: " +
+			"documents can be read, and with an admin party changed, deleted, and the server reconfigured (a known path to code execution).",
+		Evidence:    url + " -> 200 without credentials " + countNote(len(dbs), complete, "databases") + " (names not recorded)",
+		Remediation: "Create an admin user (CouchDB 3 refuses to start without one), keep admin_only_all_dbs=true and require_valid_user=true, and restrict port 5984 with NetworkPolicy.",
+	}, nil
+}
+
+// probeSolr asks the core admin API for the core list without index
+// details. Solr without an authentication plugin answers; the same admin
+// APIs change configuration (the route to remote code execution in
+// several Solr CVEs) and every core is queryable.
+func probeSolr(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/solr/admin/cores?action=STATUS&indexInfo=false&wt=json", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	var resp struct {
+		ResponseHeader *struct {
+			Status *int `json:"status"`
+		} `json:"responseHeader"`
+		Status map[string]json.RawMessage `json:"status"`
+	}
+	if json.Unmarshal([]byte(body), &resp) != nil || resp.ResponseHeader == nil || resp.ResponseHeader.Status == nil ||
+		*resp.ResponseHeader.Status != 0 || resp.Status == nil {
+		return nil, nil
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.solr",
+		Severity: check.High,
+		Title:    "Solr admin API answers without authentication",
+		Impact: "Anyone who reaches it can query every core and use the admin and config APIs, which several Solr vulnerabilities " +
+			"turn into file reads or remote code execution.",
+		Evidence:    url + " -> 200 without credentials (" + strconv.Itoa(len(resp.Status)) + " core(s); names not recorded)",
+		Remediation: "Enable an authentication and authorization plugin (security.json with BasicAuth or JWT), keep Solr patched, and restrict port 8983 with NetworkPolicy.",
+	}, nil
+}

@@ -82,6 +82,13 @@ var probes = []probe{
 	{"argo-workflows", []int{2746}, probeArgoWorkflows},
 	{"airflow", []int{8080}, probeAirflow},
 	{"tekton-dashboard", []int{9097}, probeTektonDashboard},
+	// Compute schedulers (job submission = code execution) and document
+	// stores with open-by-default histories.
+	{"yarn", []int{8088}, probeYARN},
+	{"spark-rest", []int{6066}, probeSparkREST},
+	{"nomad", []int{4646}, probeNomad},
+	{"couchdb", []int{5984}, probeCouchDB},
+	{"solr", []int{8983}, probeSolr},
 	// Node-local services, mostly reached via 127.0.0.1 with hostNetwork.
 	{"kubelet-healthz", []int{10248}, probeKubeletHealthz},
 	{"node-exporter", []int{9100}, probeNodeExporter},

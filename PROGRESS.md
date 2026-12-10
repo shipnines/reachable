@@ -654,3 +654,15 @@ Newest entries at the bottom. One entry per iteration.
 - Kept quiet (benign prefixes): k3s local-path PV data `/var/lib/rancher/k3s/storage/` (would otherwise be a critical false positive on every k3s PVC) and RKE2's containerd dir.
 - Tests: `TestHostMountsDistributionStateDirs`, `TestAttackPathDistributionStateMounts`. README, CHANGELOG updated.
 - 2026-12-10T02:35Z loop A: review pass finished (host.mounts).
+
+## 2026-12-10 — loop A (gap: compute schedulers and document stores)
+
+- Gap (false negative): the probe set had no coverage for the services most scanned by cryptominer campaigns after Docker and Redis. New probes, one read-only GET each, nothing submitted:
+  - Hadoop YARN ResourceManager `/ws/v1/cluster/info` (8088) → `yarn` critical (simple auth + anonymous = anyone submits applications).
+  - Spark standalone REST `/v1/submissions/status/<non-existent id>` (6066) → `spark_rest` critical (SubmissionStatusResponse/ErrorResponse with `serverSparkVersion`).
+  - Nomad `/v1/acl/token/self` (4646) → `nomad` critical only on 400 "ACL support disabled"; 403 or the anonymous token (ACLs on) stay quiet.
+  - CouchDB `/_all_dbs` (5984) → `couchdb` high (list of names; count only, names not recorded).
+  - Solr `/solr/admin/cores?action=STATUS&indexInfo=false` (8983) → `solr` high (responseHeader status 0; core count only).
+- Attack paths: YARN, Spark, Nomad → `exec_into_other_pods`; CouchDB, Solr → `data_store_exfiltration`. Catalog, docs/checks.md, README, CHANGELOG updated.
+- Tests: `TestProbeComputeAndDocumentStores` (open → finding, no credentials sent, names never in evidence, unrelated 200/400 bodies and 401 quiet), `TestProbeComputeLookalikes` (9 cases), `TestComputeProbesRegistered`.
+- 2026-12-10T02:38Z loop A: done (compute/document-store probes).
