@@ -1367,3 +1367,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeFlower` (API open, empty type list, 2.x UI-only, 1.x navigation under a URL prefix; request counts), `TestProbeFlowerLookalikes` (9 API bodies; basic auth, OAuth redirect, another 401 service, title-only page, 403/404 not followed); fuzz list and seed (fuzzed 10 s); request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T06:54Z loop B: done (gap: Celery Flower).
 - 2026-12-10T06:56Z loop B: in progress — gap: n8n before owner setup (5678; anyone creates the owner account and runs Code nodes)
+
+## 2026-12-10 — loop A (gap: mongo-express)
+
+- Gap (false negative, critical): mongo-express (a common MongoDB admin UI next to dev/staging databases) was not probed. Since 1.0 basic auth is on by default; a home page served without credentials means it was turned off (or a pre-1.0 instance) and every database the connection reaches can be read, edited and dropped. New probe `mongo-express` (8081): one `GET /`; 200 with "Mongo Express" inside `<title>` and `href="/db/` links → critical. A 401 is not reported (no password tried); database names are not recorded.
+- Test: `TestProbeMongoExpress` (real-shaped home page; db names must not leak), `TestProbeMongoExpressLookalikes` (basic auth 401, title without db links, db links under another title, name outside the title, JSON, unterminated title); fuzz list and seed; request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T06:56Z loop A: done (gap: mongo-express).

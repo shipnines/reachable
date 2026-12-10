@@ -74,6 +74,7 @@ public interface.
 
 ### Added
 
+- `network.unauth_services.mongo_express` (critical, port 8081): mongo-express home page (title "Mongo Express" plus database links) served without credentials, i.e. basic auth turned off or a pre-1.0 instance — every database its connection reaches can be read, edited and dropped. A 401 is not reported and no password is tried; database names are not recorded.
 - `network.unauth_services.tempo` (port 3200): Grafana Tempo `/api/search/tags` (span attribute names counted, not recorded; no trace searched) — 200 without a tenant header is high (every trace and span attribute readable), a 401 "no org id" is medium (multi-tenant, reachable directly past the gateway; no header is sent).
 - `network.unauth_services.flower` (port 5555): Celery Flower without authentication. API answering (`/api/task/types`, task types counted) → high: any registered task can be run with chosen arguments, tasks revoked and workers shut down. Flower 2.x refuses its API without authentication but still serves the UI with every task's arguments and results; after that 401 the UI root is checked → medium. No task is read.
 - `network.unauth_services.redis_sentinel` (high, port 26379; low when it monitors no master): Redis Sentinel answering `INFO sentinel` without a password. Anyone who reaches it can SENTINEL MONITOR/SET/REMOVE/FAILOVER, so clients that discover Redis through Sentinel can be sent to an attacker's server with their AUTH password. Only the master count is recorded.
