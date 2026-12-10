@@ -272,3 +272,20 @@ func TestPortquizBlockPages(t *testing.T) {
 		}
 	}
 }
+
+// With --concurrency 1 the depth attempts run one after another, each up
+// to a dial plus a reply (2 × Timeout); the budget must cover them all.
+func TestEgressBudgetFollowsConcurrency(t *testing.T) {
+	env := depthEnv(t)
+	env.Timeout = time.Second
+	env.EgressURLs = nil
+	env.EgressDirectIP, env.EgressPortHost = "1.1.1.1:443", "portquiz.net"
+	env.Concurrency = 1
+	if b, want := (Egress{}).Budget(env), time.Duration(2*(1+len(exfilPorts)))*time.Second; b < want {
+		t.Fatalf("budget %v, want >= %v", b, want)
+	}
+	env.Concurrency = 16
+	if b := (Egress{}).Budget(env); b < 3*time.Second {
+		t.Fatalf("budget %v with parallel attempts", b)
+	}
+}

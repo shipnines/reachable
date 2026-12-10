@@ -1086,3 +1086,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbePanicIsolatedToTarget` (unit: next probe on the same target still runs; end to end through `Run` with two targets: both keep their finding, note names `boom on 10.0.0.1:8080`). SECURITY.md threat model and CHANGELOG updated (also the per-target time cap).
 - 2026-12-10T04:59Z loop B: done (per-probe panic isolation).
 - 2026-12-10T05:00Z loop B: in progress — review: network.egress budget ignores --concurrency (depth dials)
+
+## 2026-12-10 — loop B (review: egress budget and --concurrency)
+
+- Bug: `Egress.Budget` counted the direct-IP and exfil-port attempts as one parallel round (2 × Timeout), but they run in rounds of `--concurrency`. With `--concurrency 1` (a low-noise run) and filtered egress, the 7 attempts need up to 14 × Timeout against 4 × Timeout of room: the check was cut ("did not finish within its budget") and the port results lost. The depth term is now rounds(attempts) × 2 × Timeout; unchanged for the default concurrency.
+- Test: `TestEgressBudgetFollowsConcurrency`; fails before (4 s < 12 s).
+- 2026-12-10T05:00Z loop B: done (egress budget and --concurrency).

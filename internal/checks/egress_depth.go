@@ -195,7 +195,21 @@ func redactProxy(v string) string {
 
 // Budget gives network.egress room for its sequential steps when egress
 // is filtered and every step runs into its timeout: DNS lookup, each HTTP
-// fetch (client timeout is 2 × Timeout) and the parallel depth dials.
+// fetch (client timeout is 2 × Timeout) and the depth attempts (dial plus
+// handshake or reply, 2 × Timeout) in rounds of env.Concurrency, plus one
+// Timeout of slack.
 func (Egress) Budget(env *check.Env) time.Duration {
-	return env.Timeout * time.Duration(1+2*len(env.EgressURLs)+1+2)
+	conc := env.Concurrency
+	if conc <= 0 {
+		conc = check.DefaultConcurrency
+	}
+	attempts := 0
+	if env.EgressDirectIP != "" {
+		attempts++
+	}
+	if env.EgressPortHost != "" {
+		attempts += len(exfilPorts)
+	}
+	rounds := (attempts + conc - 1) / conc
+	return env.Timeout * time.Duration(1+2*len(env.EgressURLs)+2*rounds+1)
 }
