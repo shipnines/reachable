@@ -276,3 +276,36 @@ func probeLoki(ctx context.Context, env *check.Env, addr string) (*check.Finding
 	}
 	return nil, nil
 }
+
+// probeJaeger lists the services known to a Jaeger query service (names
+// counted, not recorded); no trace is fetched. Jaeger has no
+// authentication of its own: anyone who reaches the query API can read
+// every trace, whose spans routinely carry URLs with tokens, SQL
+// statements, user IDs and the call graph of the whole system.
+func probeJaeger(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/api/services", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	// {"data":["frontend",…],"total":2,"limit":0,"offset":0,"errors":null}
+	var resp struct {
+		Data   []string        `json:"data"`
+		Total  *int            `json:"total"`
+		Limit  *int            `json:"limit"`
+		Offset *int            `json:"offset"`
+		Errors json.RawMessage `json:"errors"`
+	}
+	if json.Unmarshal([]byte(body), &resp) != nil || resp.Total == nil || resp.Limit == nil || resp.Offset == nil ||
+		string(resp.Errors) != "null" || *resp.Total != len(resp.Data) {
+		return nil, nil
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.jaeger",
+		Severity: check.Medium,
+		Title:    "Jaeger query API answers without authentication",
+		Impact: "Anyone who reaches it can read every stored trace: span tags routinely carry URLs with tokens, SQL statements " +
+			"and user identifiers, and the traces map every service and call path in the system.",
+		Evidence:    fmt.Sprintf("%s -> 200 without credentials (%d service(s); names not recorded, no traces fetched)", url, len(resp.Data)),
+		Remediation: "Put the Jaeger UI/query service behind an authenticating proxy (oauth2-proxy), avoid recording secrets in span tags, and restrict port 16686 with NetworkPolicy.",
+	}, nil
+}

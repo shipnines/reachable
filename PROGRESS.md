@@ -965,3 +965,9 @@ Newest entries at the bottom. One entry per iteration.
 - 2026-12-10T04:25Z loop C: in progress — test gap: request guard's forbidden endpoints for today's new probes
 - 2026-12-10T04:25Z loop C: test gap (safety rules 3, 5) — `forbiddenProbePaths` predated the probes added today, so nothing stopped e.g. the Langflow probe from calling `/validate/code` or ComfyUI `/prompt`. Added the state-changing or secret-bearing neighbours of every probe added since (Prometheus config/TSDB admin/reload/quit, Alertmanager status/silences, Pushgateway push, Loki query/tail, Druid properties/SQL, Kafka Connect connectors, Flink jars, Zeppelin notebooks, Langflow run/validate/auto_login, ComfyUI prompt/manager/upload, Portainer admin init, Weave Scope exec, Prefect flow runs, Argo Rollouts promote, ttyd terminal). Mutation-checked (ComfyUI → `/prompt` fails).
 - 2026-12-10T04:26Z loop C: in progress — gap: Jaeger query API without authentication (traces readable)
+
+## 2026-12-10 — loop C (gap: Jaeger query API)
+
+- Gap: Jaeger has no authentication of its own; its query API serves every trace (span tags carry URLs with tokens, SQL, user IDs) and maps the whole call graph. New probe `jaeger` (16686): one `GET /api/services`; medium when the reply has `data` (strings), `total` equal to their count, `limit`, `offset` and `errors: null`. Names counted, not recorded; no traces fetched (`/api/traces` added to the request guard's forbidden list).
+- Tests: `TestProbeJaeger` (two positives, five look-alikes), fuzz seed. Catalog, docs/checks.md, README, CHANGELOG updated.
+- 2026-12-10T04:27Z loop C: done (Jaeger).

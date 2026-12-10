@@ -250,3 +250,31 @@ func TestProbeLoki(t *testing.T) {
 		}
 	}
 }
+
+func TestProbeJaeger(t *testing.T) {
+	for _, body := range []string{
+		`{"data":["secret-svc","driver"],"total":2,"limit":0,"offset":0,"errors":null}`,
+		`{"data":[],"total":0,"limit":0,"offset":0,"errors":null}`,
+	} {
+		addr, auth := httpFixture(t, "/api/services", http.StatusOK, body)
+		f, err := probeJaeger(context.Background(), testEnv(t), addr)
+		if err != nil || f == nil || f.ID != "network.unauth_services.jaeger" || f.Severity != check.Medium {
+			t.Fatalf("%s: %+v %v", body, f, err)
+		}
+		if strings.Contains(f.Evidence, "secret-svc") || atomic.LoadInt32(auth) != 0 || !strings.Contains(f.Evidence, "service(s)") {
+			t.Errorf("evidence %q", f.Evidence)
+		}
+	}
+	for _, body := range []string{
+		`{"data":["a"],"total":1}`,
+		`{"data":["a"],"total":2,"limit":0,"offset":0,"errors":null}`,
+		`{"data":null,"total":0,"limit":0,"offset":0,"errors":[{"code":500,"msg":"x"}]}`,
+		`{"data":[1],"total":1,"limit":0,"offset":0,"errors":null}`,
+		`["frontend"]`,
+	} {
+		addr, _ := httpFixture(t, "/api/services", http.StatusOK, body)
+		if f, _ := probeJaeger(context.Background(), testEnv(t), addr); f != nil {
+			t.Errorf("%s reported: %+v", body, f)
+		}
+	}
+}

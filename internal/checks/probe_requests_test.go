@@ -31,7 +31,7 @@ var forbiddenProbePaths = []string{
 	"/status/config", "/admin/tsdb", "/-/reload", "/-/quit", "/api/v2/status", "/silences", "/metrics/job",
 	"/loki/api/v1/query", "/loki/api/v1/tail", "/status/properties", "/druid/v2", "/connectors", "/jars",
 	"/api/notebook", "/run", "/validate/code", "/auto_login", "/prompt", "/manager/", "/upload", "/admin/init",
-	"/exec", "/create_deployment_flow_run", "/promote", "/terminal",
+	"/exec", "/create_deployment_flow_run", "/promote", "/terminal", "/api/traces",
 }
 
 // Every HTTP probe, against a server that answers whatever it is asked,

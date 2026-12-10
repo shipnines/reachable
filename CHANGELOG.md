@@ -58,6 +58,7 @@ public interface.
 
 ### Added
 
+- `network.unauth_services.jaeger` (medium, port 16686): Jaeger query API `/api/services` answering without authentication (every trace readable; span tags often carry tokens, SQL and user IDs). Service names counted, not recorded; no trace fetched.
 - `network.unauth_services.ttyd` (critical, port 7681): ttyd web terminal whose `/token` returns an empty token (no `-c` credential): every visitor gets its terminal, writable with `-W` or before 1.7.0, otherwise a live read-only view. The terminal is never opened; a non-empty token is never recorded. Joins `exec_into_other_pods`.
 - `network.unauth_services.portainer_uninitialized` (critical, ports 9000/9443): Portainer answering `/api/users/admin/check` with 404 "No administrator account found" — the first visitor can create the admin and control every Docker/Kubernetes environment it manages. Nothing is created. Joins `exec_into_other_pods`.
 - `network.unauth_services.torchserve` (high, port 8081): TorchServe management API listing models without token authorization: models can be unregistered or rescaled, and where registration is allowed (always before 0.11, `--enable-model-api` since) an archive from a URL runs its Python handler (ShellTorch, CVE-2023-43654). Model names counted, not recorded; nothing registered.
