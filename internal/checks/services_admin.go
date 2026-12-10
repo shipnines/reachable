@@ -190,3 +190,43 @@ func probeAlertmanager(ctx context.Context, env *check.Env, addr string) (*check
 		Remediation: "Put Alertmanager behind an authenticating proxy or enable its web basic auth (--web.config.file with basic_auth_users) and TLS, and restrict port 9093 with NetworkPolicy to Prometheus and operators.",
 	}, nil
 }
+
+// probePushgateway asks a Prometheus Pushgateway for its status: build
+// information and command-line flags (paths and intervals, nothing
+// secret). The Pushgateway has no authentication of its own; anyone who
+// reaches it can push or delete metric groups that Prometheus scrapes as if
+// they were real, which fakes or suppresses alerts and steers autoscalers
+// (HPA via an adapter, KEDA) that act on those metrics. Nothing is pushed.
+func probePushgateway(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/api/v1/status", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	var st struct {
+		Status string `json:"status"`
+		Data   *struct {
+			Build *struct {
+				Version string `json:"version"`
+			} `json:"build_information"`
+			Flags map[string]json.RawMessage `json:"flags"`
+		} `json:"data"`
+	}
+	if json.Unmarshal([]byte(body), &st) != nil || st.Status != "success" || st.Data == nil || st.Data.Build == nil ||
+		st.Data.Build.Version == "" || st.Data.Flags["persistence.interval"] == nil {
+		return nil, nil
+	}
+	admin := ""
+	var on string
+	if json.Unmarshal(st.Data.Flags["web.enable-admin-api"], &on) == nil && on == "true" {
+		admin = "; admin API enabled (wipe all groups)"
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.pushgateway",
+		Severity: check.Medium,
+		Title:    "Prometheus Pushgateway accepts requests without authentication",
+		Impact: "Anyone who reaches it can push or delete metric groups that Prometheus scrapes as genuine: fake or suppress " +
+			"alerts, poison dashboards, and steer autoscalers (HPA through a metrics adapter, KEDA) that act on those metrics.",
+		Evidence:    fmt.Sprintf("%s -> 200 without credentials (Pushgateway %s%s; nothing pushed)", url, truncate(st.Data.Build.Version, 20), admin),
+		Remediation: "Enable basic auth and TLS (--web.config.file), keep --web.enable-admin-api off, push only from trusted jobs, and restrict port 9091 with NetworkPolicy.",
+	}, nil
+}

@@ -29,6 +29,7 @@ func TestProbeAdminEndpoints(t *testing.T) {
 		{"haproxy", probeHAProxyStats, "/stats", `<html><head><title>Statistics Report for HAProxy on secret-lb</title></head></html>`, "network.unauth_services.haproxy_stats", check.Low, "secret-lb"},
 		{"actuator", probeSpringActuator, "/actuator", `{"_links":{"self":{"href":"http://secret-app/actuator"},"health":{},"env":{},"heapdump":{},"loggers":{}}}`, "network.unauth_services.spring_actuator", check.High, "secret-app"},
 		{"linkerd", probeLinkerdAdmin, "/ready", "ready\n", "network.unauth_services.linkerd_admin", check.Info, ""},
+		{"pushgateway", probePushgateway, "/api/v1/status", `{"status":"success","data":{"build_information":{"branch":"HEAD","buildUser":"secret-builder","version":"1.9.0"},"flags":{"persistence.file":"","persistence.interval":"5m0s","web.enable-admin-api":"false"},"start_time":"2026-12-01T00:00:00Z"}}`, "network.unauth_services.pushgateway", check.Medium, "secret-builder"},
 		{"alertmanager", probeAlertmanager, "/api/v2/receivers", `[{"name":"secret-pager"},{"name":"null"}]`, "network.unauth_services.alertmanager", check.Medium, "secret-pager"},
 	}
 	for _, tc := range cases {
@@ -173,6 +174,29 @@ func TestProbeAlertmanagerLookAlikes(t *testing.T) {
 	for _, p := range probes {
 		if p.name == "alertmanager" && !containsInt(p.ports, 9093) {
 			t.Errorf("alertmanager not on 9093: %v", p.ports)
+		}
+	}
+}
+
+// Prometheus's own status documents and partial shapes are not a
+// Pushgateway; an enabled admin API is called out.
+func TestProbePushgatewayShapes(t *testing.T) {
+	for _, body := range []string{`{"status":"success","data":{"version":"2.53.0","goVersion":"go1.22"}}`,
+		`{"status":"success","data":{"build_information":{"version":"1.9.0"},"flags":{}}}`,
+		`{"status":"error","data":{"build_information":{"version":"1.9.0"},"flags":{"persistence.interval":"5m"}}}`} {
+		addr, _ := httpFixture(t, "/api/v1/status", http.StatusOK, body)
+		if f, _ := probePushgateway(context.Background(), testEnv(t), addr); f != nil {
+			t.Errorf("%s reported: %+v", body, f)
+		}
+	}
+	addr, _ := httpFixture(t, "/api/v1/status", http.StatusOK, `{"status":"success","data":{"build_information":{"version":"1.9.0"},"flags":{"persistence.interval":"5m0s","web.enable-admin-api":"true"}}}`)
+	f, err := probePushgateway(context.Background(), testEnv(t), addr)
+	if err != nil || f == nil || !strings.Contains(f.Evidence, "admin API enabled") {
+		t.Fatalf("admin api: %+v %v", f, err)
+	}
+	for _, p := range probes {
+		if p.name == "pushgateway" && !containsInt(p.ports, 9091) {
+			t.Errorf("pushgateway not on 9091: %v", p.ports)
 		}
 	}
 }

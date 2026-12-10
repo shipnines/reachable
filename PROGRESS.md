@@ -850,3 +850,9 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: `TestMetadataDigitalOceanHetzner` (both providers, ID must not leak, no user-data path, four look-alike bodies). Catalog, docs, README, CHANGELOG updated.
 - 2026-12-10T03:45Z loop A: done (DigitalOcean/Hetzner metadata).
 - 2026-12-10T03:47Z loop A: in progress — gap: Prometheus Pushgateway without authentication (metric injection)
+
+## 2026-12-10 — loop A (gap: Prometheus Pushgateway)
+
+- Gap: the Pushgateway (9091) has no authentication; anyone who reaches it can push or delete metric groups that Prometheus scrapes as genuine (fake or suppressed alerts, poisoned dashboards, metric-driven autoscalers steered). New probe `pushgateway`: one `GET /api/v1/status`; medium when the reply is `success` with build information and the Pushgateway-only `persistence.interval` flag; evidence notes `--web.enable-admin-api`. Nothing pushed.
+- Tests: admin table case (build user must not leak), `TestProbePushgatewayShapes` (Prometheus buildinfo, missing flag, error status, admin API note, port), fuzz target + seed. Catalog, docs, README, CHANGELOG updated.
+- 2026-12-10T03:47Z loop A: done (Pushgateway).
