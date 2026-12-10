@@ -490,3 +490,4 @@ Newest entries at the bottom. One entry per iteration.
 - Test gaps closed: the Prometheus and etcd probes had no tests. `TestProbePrometheus` (fails before the fix: config endpoint requested), `TestProbePrometheusTLS`, `TestProbeEtcd` (TLS without client cert, plain HTTP, non-etcd body).
 - Reviewed without changes: API target discovery (resourceNames-limited rules do not count, 403 → namespace fallback, services/endpoints share the cap, default/kubernetes skipped), Elasticsearch/kubelet probes (kubelet `/pods` body never read), `check.ForEach` (panic re-raised in caller, cancellation stops feeding), runner budgets. Noted, not changed: discovery reads Endpoints, not EndpointSlices; an SA allowed only `endpointslices` gets service targets only.
 - 2026-12-10T01:06Z loop C: review pass finished.
+- 2026-12-10T01:06Z loop C: in progress — review: probes sharing ports (80/443/8080/5000/9090/8081) for cross-matches
