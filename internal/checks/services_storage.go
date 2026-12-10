@@ -236,6 +236,39 @@ func probeChroma(ctx context.Context, env *check.Env, addr string) (*check.Findi
 	}, nil
 }
 
+// probeMeilisearch lists the indexes of a Meilisearch server (uids counted,
+// not recorded). Without a master key (allowed in development mode) every
+// route is open; with one, a request without a key is refused (401
+// missing_authorization_header). Documents, keys and dumps are never
+// requested.
+func probeMeilisearch(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/indexes?limit=1", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	// {"results":[{"uid":"movies","createdAt":"…","updatedAt":"…","primaryKey":"id"}],"offset":0,"limit":1,"total":3}
+	var resp struct {
+		Results []json.RawMessage `json:"results"`
+		Offset  *int              `json:"offset"`
+		Limit   *int              `json:"limit"`
+		Total   *int              `json:"total"`
+	}
+	if json.Unmarshal([]byte(body), &resp) != nil || resp.Results == nil || resp.Offset == nil || resp.Limit == nil ||
+		resp.Total == nil || *resp.Total < len(resp.Results) ||
+		!jsonElemsHave(resp.Results, map[string]string{"uid": "", "createdAt": "", "updatedAt": ""}) {
+		return nil, nil
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.meilisearch",
+		Severity: check.High,
+		Title:    "Meilisearch answers without a master key",
+		Impact: "Every route is open: anyone who reaches it can read every document of every index, add, change or delete " +
+			"documents and indexes, change settings and create dumps.",
+		Evidence:    fmt.Sprintf("%s -> 200 without a key (%d index(es); uids not recorded, no documents read)", url, *resp.Total),
+		Remediation: "Start Meilisearch with MEILI_ENV=production and a MEILI_MASTER_KEY of at least 16 bytes, give applications scoped API keys, and restrict port 7700 with NetworkPolicy.",
+	}, nil
+}
+
 // Cassandra native protocol v4 opcodes.
 const (
 	cqlOpStartup      = 0x01

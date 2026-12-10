@@ -1033,3 +1033,8 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: `TestProbeTargetCapsSlowAnsweringTarget` (7 probes at 0.75 × Timeout each: stops at the cap, third probe cut), `TestProbeTargetSlowOnlyForTargetCap`; mutation-checked (cap removed → 7 probes, 1.05 s, test fails).
 - 2026-12-10T04:47Z loop B: done (per-target probe time cap).
 - 2026-12-10T04:47Z loop B: in progress — review: raw TCP probe deadlines ignore the context deadline
+## 2026-12-10 — loop A (gap: Meilisearch)
+
+- Gap: Meilisearch without a master key (allowed in development mode) opens every route. New probe `meilisearch` (7700): one `GET /indexes?limit=1`; high when `results` elements have `uid`, `createdAt`, `updatedAt` and `offset`/`limit`/`total` are present with `total` ≥ the results (401 `missing_authorization_header` with a key). Index count from `total`; uids not recorded; `/keys`, `/documents`, `/dumps` added to the request guard (`/search` not: MLflow's probe path contains it). Joins the open-data-store attack path.
+- Tests: `TestProbeMeilisearch` (three positives, six look-alikes, 401), fuzz seed and list entry; mutation-checked. Catalog, docs/checks.md, README, CHANGELOG updated.
+- 2026-12-10T04:46Z loop A: done (Meilisearch).

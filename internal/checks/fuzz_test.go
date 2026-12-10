@@ -103,7 +103,8 @@ func FuzzHTTPProbeBodies(f *testing.F) {
 		`{"data":["/routes","/services","/plugins"]}`,
 		`{"classes":[{"class":"A\n","invertedIndexConfig":{}}]}`,
 		`[{"id":"a","name":"b\n","metadata":null}]`,
-		`[{"name":"a\n","status":"online","defaultCluster":true}]`} {
+		`[{"name":"a\n","status":"online","defaultCluster":true}]`,
+		`{"results":[{"uid":"a\n","createdAt":"x","updatedAt":"y"}],"offset":0,"limit":1,"total":9}`} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, body string) {
@@ -116,7 +117,7 @@ func FuzzHTTPProbeBodies(f *testing.F) {
 		for _, p := range probes {
 			switch p.name {
 			case "kubelet-healthz", "kubelet-readonly": // plain HTTP; the kubelet API (10250) needs TLS and stays out
-			case "qdrant", "kong-admin", "weaviate", "chroma", "kafka-ui":
+			case "qdrant", "kong-admin", "weaviate", "chroma", "kafka-ui", "meilisearch":
 			case "ollama", "openai-api", "jupyter", "mlflow", "s3", "clickhouse", "influxdb", "envoy-admin", "istiod-debug",
 				"traefik-api", "haproxy-stats", "spring-actuator", "linkerd-admin", "docker-registry", "harbor", "nexus",
 				"airflow", "tekton-dashboard", "grafana", "jenkins", "kibana", "argocd", "k8s-dashboard", "prometheus",

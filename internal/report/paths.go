@@ -146,6 +146,7 @@ var (
 		"network.unauth_services.qdrant",
 		"network.unauth_services.weaviate",
 		"network.unauth_services.chroma",
+		"network.unauth_services.meilisearch",
 		"network.unauth_services.couchdb",
 		"network.unauth_services.solr",
 		"network.unauth_services.webhdfs",

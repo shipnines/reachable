@@ -379,3 +379,46 @@ func TestProbeChroma(t *testing.T) {
 		})
 	}
 }
+
+// Meilisearch without a master key lists its indexes; with one it answers
+// 401. The count comes from "total"; uids are not recorded.
+func TestProbeMeilisearch(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, want string
+	}{
+		{"indexes", `{"results":[{"uid":"secret-customers","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-02T00:00:00Z","primaryKey":"id"}],"offset":0,"limit":1,"total":7}`, "(7 index(es); uids not recorded"},
+		{"no primary key", `{"results":[{"uid":"a","createdAt":"x","updatedAt":"y","primaryKey":null}],"offset":0,"limit":1,"total":1}`, "(1 index(es);"},
+		{"empty", `{"results":[],"offset":0,"limit":1,"total":0}`, "(0 index(es);"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			addr, auth := httpFixture(t, "/indexes", http.StatusOK, tc.body)
+			f, err := probeMeilisearch(context.Background(), testEnv(t), addr)
+			if err != nil || f == nil || f.ID != "network.unauth_services.meilisearch" || f.Severity != check.High {
+				t.Fatalf("got %+v %v", f, err)
+			}
+			if !strings.Contains(f.Evidence, tc.want) || strings.Contains(f.Evidence, "secret-") || !strings.Contains(f.Evidence, "/indexes?limit=1") {
+				t.Errorf("evidence = %q", f.Evidence)
+			}
+			if atomic.LoadInt32(auth) != 0 {
+				t.Errorf("probe sent credentials")
+			}
+		})
+	}
+	for _, other := range []string{
+		`{"results":[{"uid":"a"}],"offset":0,"limit":1,"total":1}`,                                 // no timestamps
+		`{"results":[{"uid":"a","createdAt":"x","updatedAt":"y"}],"offset":0,"limit":1,"total":0}`, // total < results
+		`{"results":[],"offset":0,"limit":1}`,                                                      // no total
+		`{"results":null,"offset":0,"limit":1,"total":0}`,
+		`{"results":[],"total":0}`,
+		`<html>other app</html>`,
+	} {
+		addr, _ := httpFixture(t, "/indexes", http.StatusOK, other)
+		if f, _ := probeMeilisearch(context.Background(), testEnv(t), addr); f != nil {
+			t.Errorf("look-alike %s reported: %+v", other, f)
+		}
+	}
+	addr, _ := httpFixture(t, "/indexes", http.StatusUnauthorized, `{"message":"The Authorization header is missing.","code":"missing_authorization_header","type":"auth","link":"https://docs.meilisearch.com/errors#missing_authorization_header"}`)
+	if f, _ := probeMeilisearch(context.Background(), testEnv(t), addr); f != nil {
+		t.Errorf("master key set but reported: %+v", f)
+	}
+}
