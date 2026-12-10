@@ -125,7 +125,6 @@ var (
 		"network.unauth_services.zeppelin",
 		"network.unauth_services.prefect",
 		"network.unauth_services.langflow_rce",
-		"network.unauth_services.torchserve",
 		"network.unauth_services.portainer_uninitialized",
 		"network.unauth_services.ttyd",
 	}

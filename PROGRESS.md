@@ -961,3 +961,4 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: dashboards table case, `TestProbeTTYdShapes` (six look-alikes incl. a real token, plus 401). Catalog, docs/checks.md, README, CHANGELOG updated.
 - 2026-12-10T04:23Z loop C: done (ttyd).
 - 2026-12-10T04:23Z loop A: in progress — review: loop C's newest probes (ComfyUI, Langflow, TorchServe, Portainer, ttyd)
+- 2026-12-10T04:24Z loop C: correction (TorchServe) — since 0.11 model registration through the management API is off unless `--enable-model-api`, and `/models` does not reveal the version, so an open management API is not proof of code execution. Lowered to high with qualified impact and taken out of `exec_into_other_pods`; CHANGELOG adjusted. Same ID.

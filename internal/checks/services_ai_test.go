@@ -37,8 +37,8 @@ func TestProbeAIServices(t *testing.T) {
 		{"langflow vulnerable", probeLangflow, "/api/v1/version", `{"version":"1.2.0","main_version":"1.2.0","package":"Langflow"}`, "network.unauth_services.langflow_rce", check.Critical, "", "Langflow 1.2.0 (version-based"},
 		{"langflow base", probeLangflow, "/api/v1/version", `{"version":"0.0.99","main_version":"1.0.19.post2","package":"Langflow Base"}`, "network.unauth_services.langflow_rce", check.Critical, "", "Langflow 1.0.19.post2"},
 		{"langflow fixed", probeLangflow, "/api/v1/version", `{"version":"1.4.2","main_version":"1.4.2","package":"Langflow"}`, "network.unauth_services.langflow", check.Info, "", "Langflow 1.4.2 (login requirement not tested"},
-		{"torchserve", probeTorchServe, "/models", `{"models":[{"modelName":"secret-squeezenet","modelUrl":"secret-squeezenet.mar"},{"modelName":"b","modelUrl":"https://example.com/b.mar"}]}`, "network.unauth_services.torchserve", check.Critical, "secret-", "(2 model(s)); names not recorded"},
-		{"torchserve empty", probeTorchServe, "/models", `{"models": []}`, "network.unauth_services.torchserve", check.Critical, "", "(0 model(s))"},
+		{"torchserve", probeTorchServe, "/models", `{"models":[{"modelName":"secret-squeezenet","modelUrl":"secret-squeezenet.mar"},{"modelName":"b","modelUrl":"https://example.com/b.mar"}]}`, "network.unauth_services.torchserve", check.High, "secret-", "(2 model(s)); names not recorded"},
+		{"torchserve empty", probeTorchServe, "/models", `{"models": []}`, "network.unauth_services.torchserve", check.High, "", "(0 model(s))"},
 		{"kubeflow pipelines", probeKubeflowPipelines, "/apis/v1beta1/healthz", `{"commit_sha":"secret-sha","tag_name":"2.2.0","multi_user":false,"pipeline_store":"database"}`, "network.unauth_services.kubeflow_pipelines", check.Critical, "secret-sha", "Pipelines 2.2.0, multi_user=false"},
 	}
 	for _, tc := range cases {
