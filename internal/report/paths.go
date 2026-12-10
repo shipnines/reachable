@@ -112,6 +112,15 @@ var (
 		"network.unauth_services.cassandra",
 		"network.unauth_services.nats",
 	}
+	// Services whose job is to hold other systems' credentials (Vault),
+	// that store them for their tasks (Airflow connections and variables),
+	// or that hand out process memory and configuration (Actuator heapdump
+	// and env).
+	credentialStores = []string{
+		"network.unauth_services.vault",
+		"network.unauth_services.airflow",
+		"network.unauth_services.spring_actuator",
+	}
 	localCreds = []string{
 		"secrets.env.",
 		"secrets.files.",
@@ -175,6 +184,14 @@ var pathRules = []pathRule{
 		steps: []ruleStep{
 			{"A data store or broker answers without credentials", openDataStores},
 			{"Outbound internet access lets its contents leave the network", egressOut},
+		},
+	},
+	{
+		id: "credential_store_exfiltrated", severity: check.High,
+		title: "Read a service's stored credentials and send them out",
+		steps: []ruleStep{
+			{"A service that holds credentials for other systems answers without authentication (Vault, Airflow connections and variables, Spring Boot Actuator env/heapdump)", credentialStores},
+			{"Outbound internet access lets those credentials be used from attacker infrastructure", egressOut},
 		},
 	},
 	{

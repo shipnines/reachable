@@ -582,3 +582,8 @@ Newest entries at the bottom. One entry per iteration.
 - Evidence: "session opened without credentials; getChildren / answered (N znode(s); names not recorded)". The version from `srvr` is no longer shown.
 - Tests: `TestProbeZooKeeper` rewritten around a fake jute server (open → finding and getChildren then closeSession; -124 / -102 / refused session / 4lw text / HTTP → quiet; child names never in evidence). `FuzzZooKeeperReplies` covers both reply parsers (20 s locally, no crashes).
 - 2026-12-10T02:09Z loop C: done (ZooKeeper session probe).
+
+## 2026-12-10 — loop C (attack path for credential stores)
+
+- Gap (noted by loop A): the critical `network.unauth_services.vault` (anonymous `sys/mounts`) and `airflow` (variables and connections) findings, and the high `spring_actuator` (env/heapdump), joined no attack path. New path `credential_store_exfiltrated` (high, same shape as `cluster_secrets_exfiltrated`): a service holding other systems' credentials answers without authentication + outbound internet access. `vault_reachable` (info) is deliberately not part of it. `TestAttackPathCredentialStores` (each finding with egress → path; without egress or with only `vault_reachable` → none).
+- 2026-12-10T02:10Z loop C: done (credential store attack path).

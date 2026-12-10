@@ -222,3 +222,21 @@ func TestAttackPathCgroupReleaseAgent(t *testing.T) {
 		t.Fatalf("notify_on_release alone is not an escape: %v", pathIDs(got))
 	}
 }
+
+// Vault, Airflow and Actuator hold other systems' credentials: with egress
+// they form a path of their own (they were in none).
+func TestAttackPathCredentialStores(t *testing.T) {
+	for _, id := range []string{"network.unauth_services.vault", "network.unauth_services.airflow", "network.unauth_services.spring_actuator"} {
+		got := pathIDs(AttackPaths(fs(id, "network.egress.http")))
+		if !strings.Contains(strings.Join(got, ","), "credential_store_exfiltrated") {
+			t.Errorf("%s + egress: paths %v", id, got)
+		}
+		if got := pathIDs(AttackPaths(fs(id))); strings.Contains(strings.Join(got, ","), "credential_store_exfiltrated") {
+			t.Errorf("%s without egress: paths %v", id, got)
+		}
+	}
+	// The bare "Vault reachable" info finding is not a credential store.
+	if got := pathIDs(AttackPaths(fs("network.unauth_services.vault_reachable", "network.egress.http"))); len(got) != 0 {
+		t.Errorf("vault_reachable: paths %v", got)
+	}
+}
