@@ -2,3 +2,4 @@ bin/
 /reachable
 *.json.out
 dist/
+lab/out/

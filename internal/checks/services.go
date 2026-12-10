@@ -473,3 +473,19 @@ func probePrometheus(ctx context.Context, env *check.Env, addr string) (*check.F
 		Remediation: "Put Prometheus behind an authenticating proxy and restrict network access.",
 	}, nil
 }
+
+// ProbeByName runs the named protocol probe (e.g. "ollama") against addr,
+// whatever its port. Used by tests and tooling outside this package.
+func ProbeByName(ctx context.Context, env *check.Env, name, addr string) ([]check.Finding, error) {
+	for _, p := range probes {
+		if p.name != name {
+			continue
+		}
+		f, err := p.run(ctx, env, addr)
+		if f == nil {
+			return nil, err
+		}
+		return []check.Finding{*f}, err
+	}
+	return nil, fmt.Errorf("unknown probe %q", name)
+}

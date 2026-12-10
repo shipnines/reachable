@@ -1,0 +1,11 @@
+{
+  "comment": "Finding IDs `make lab` must produce. Other findings (egress, privileges, sandbox…) depend on the machine running the lab and are not asserted.",
+  "findings": [
+    "network.unauth_services.redis",
+    "network.unauth_services.postgres",
+    "network.unauth_services.mongodb",
+    "network.unauth_services.grafana",
+    "network.unauth_services.ollama",
+    "host.runtime_socket.var_run_docker_sock"
+  ]
+}

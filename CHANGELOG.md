@@ -58,6 +58,9 @@ public interface.
   Markdown and JSON. Findings carry a machine-readable `targets` list.
 - Helm: `mode=fleet` (one Job per listed namespace; NOTES print the collect
   and merge commands; requires `namespaces` and JSON output).
+- Demo lab: `make lab` runs reachable next to misconfigured Redis,
+  PostgreSQL, MongoDB, Grafana and an Ollama mock (`lab/docker-compose.yml`)
+  and checks `lab/expected.json`; a CI job runs it.
 
 ## [0.1.0] — not yet tagged
 

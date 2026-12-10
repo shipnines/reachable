@@ -394,3 +394,9 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: `TestMerge` (ordering, Targets and evidence fallback, Markdown grid, JSON), `TestMergeMatrixAsListWhenWide`, `TestMergeSanitizes`, `TestMergeCLI`. README ("Cluster view") and CHANGELOG updated. Item 35 `[x]`.
 - 2026-12-10T00:11Z loop B: in progress — PLAN item 37
 - 2026-12-10T00:12Z session (interactive): added PLAN item 41 (`job --from`, mirror a real workload) before release prep
+
+## 2026-12-10 — loop B (PLAN item 37: demo lab)
+
+- `lab/docker-compose.yml`: Redis without a password, PostgreSQL with `POSTGRES_HOST_AUTH_METHOD=trust`, MongoDB without auth, Grafana with anonymous Admin, and `lab/ollama-mock` (stdlib Ollama-compatible `/api/tags`), each with a healthcheck; no ports published. The `scanner` service builds the repo's Dockerfile, runs read-only with all capabilities dropped and the Docker socket mounted read-only, and probes the five services by name.
+- `make lab` starts the services (`up --wait`), writes `lab/out/report.json` and runs `go run ./lab/check lab/expected.json lab/out/report.json`, which fails when an expected ID is missing (the six IDs that do not depend on the host: redis, postgres, mongodb, grafana, ollama, `host.runtime_socket.var_run_docker_sock`). `make lab-down` cleans up. New CI job `integration/lab` runs it on every push and uploads the report.
+- `checks.ProbeByName` runs one named probe against any address; `TestMockIsDetectedAsOllama` proves the mock is recognised by the real probe. `lab/check` has its own tests (missing IDs, non-reachable JSON, expected.json parses). The compose file passes `docker compose config`; there is no Docker daemon in this sandbox, so the lab itself was not run here — the CI job is the end-to-end check. README "Try it in 60 seconds" and CHANGELOG updated. Item 37 `[x]`.

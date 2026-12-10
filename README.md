@@ -66,6 +66,21 @@ Only run it on infrastructure you own or are authorised to test. If you find
 a way `reachable` breaks these promises, please report it as described in
 [SECURITY.md](SECURITY.md).
 
+## Try it in 60 seconds
+
+The demo lab starts deliberately misconfigured services (Redis without a
+password, PostgreSQL with trust auth, MongoDB without auth, Grafana with
+anonymous Admin, an Ollama-compatible mock) and runs reachable next to them
+with the Docker socket mounted. Nothing is published to the host's ports.
+
+```sh
+make lab        # needs Docker with Compose v2; writes lab/out/report.json
+make lab-down   # remove the lab
+```
+
+`make lab` fails if any finding in `lab/expected.json` is missing; CI runs
+it on every push.
+
 ## Quick start
 
 ```sh

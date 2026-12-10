@@ -84,3 +84,32 @@ jobs:
             echo "--- logs job/$j"
             kubectl -n reachable-it logs "job/$j" --tail=300 || true
           done
+
+  # Demo lab (lab/docker-compose.yml): the same scanner image next to
+  # misconfigured services on a Compose network; `make lab` asserts the
+  # finding IDs in lab/expected.json.
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: make lab
+        run: make lab
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lab-report
+          path: lab/out/report.json
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: diagnostics
+        if: failure()
+        run: |
+          docker compose -f lab/docker-compose.yml ps -a || true
+          docker compose -f lab/docker-compose.yml logs --tail=100 || true
+      - name: clean up
+        if: always()
+        run: make lab-down

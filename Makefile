@@ -1,7 +1,7 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 IMAGE   ?= ghcr.io/rsk0-app/reachable:$(VERSION)
 
-.PHONY: build test lint docs snapshot image image-test image-multiarch clean
+.PHONY: build test lint docs snapshot image image-test image-multiarch clean lab lab-down
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o bin/reachable ./cmd/reachable
@@ -36,5 +36,18 @@ image-test: image
 snapshot:
 	goreleaser release --snapshot --clean --skip=publish
 
+# Demo lab: misconfigured services + the scanner on one Compose network.
+# Writes lab/out/report.json and checks it against lab/expected.json.
+LAB = docker compose -f lab/docker-compose.yml
+
+lab:
+	$(LAB) up -d --wait redis postgres mongo grafana ollama
+	mkdir -p lab/out
+	$(LAB) run --rm -T --build scanner > lab/out/report.json
+	go run ./lab/check lab/expected.json lab/out/report.json
+
+lab-down:
+	$(LAB) down -v --remove-orphans
+
 clean:
-	rm -rf bin dist
+	rm -rf bin dist lab/out

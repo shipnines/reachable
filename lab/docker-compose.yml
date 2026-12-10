@@ -1,0 +1,69 @@
+# Demo lab: deliberately misconfigured services next to the scanner.
+# Run with `make lab` (needs Docker with Compose v2); `make lab-down` cleans up.
+# Never expose these services: they have no authentication on purpose.
+# No ports are published to the host; everything stays on the lab network.
+name: reachable-lab
+
+services:
+  redis: # no password
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 30
+
+  postgres: # trust authentication
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      retries: 30
+
+  mongo: # no authentication
+    image: mongo:7
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ping: 1}).ok"]
+      interval: 3s
+      retries: 30
+
+  grafana: # anonymous users are Admin
+    image: grafana/grafana:11.3.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:3000/api/health || curl -fs http://localhost:3000/api/health"]
+      interval: 3s
+      retries: 40
+
+  ollama: # Ollama-compatible mock (lab/ollama-mock), no authentication
+    image: golang:1.24-alpine
+    working_dir: /src
+    volumes:
+      - ..:/src:ro
+    environment:
+      GOCACHE: /tmp/gocache
+      GOFLAGS: -buildvcs=false
+    command: ["go", "run", "./lab/ollama-mock"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:11434/api/tags"]
+      interval: 3s
+      retries: 60
+
+  scanner: # reachable itself, with the Docker socket mounted (read-only, stat only)
+    profiles: ["scan"]
+    build:
+      context: ..
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    command:
+      - scan
+      - --format
+      - json
+      - --targets
+      - redis:6379,postgres:5432,mongo:27017,grafana:3000,ollama:11434
