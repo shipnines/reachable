@@ -173,10 +173,7 @@ func probeVault(ctx context.Context, env *check.Env, addr string) (*check.Findin
 	if h.Sealed {
 		state = "sealed"
 	}
-	version := h.Version
-	if len(version) > 40 {
-		version = version[:40]
-	}
+	version := truncate(h.Version, 40)
 	return &check.Finding{
 		ID:          "network.unauth_services.vault_reachable",
 		Severity:    check.Info,

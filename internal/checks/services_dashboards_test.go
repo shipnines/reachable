@@ -238,3 +238,22 @@ func TestProbeKibanaIgnoresOtherStatusAPIs(t *testing.T) {
 		}
 	}
 }
+
+// Vault's version string comes from the server; it must not break the
+// one-line evidence.
+func TestProbeVaultVersionOneLine(t *testing.T) {
+	addr := httpFixtureFunc(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/sys/health" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.Write([]byte(`{"initialized":true,"sealed":false,"version":"1.15.0\n## injected\u001b[2J"}`))
+	})
+	f, err := probeVault(context.Background(), testEnv(t), addr)
+	if err != nil || f == nil || f.ID != "network.unauth_services.vault_reachable" {
+		t.Fatalf("vault: %+v %v", f, err)
+	}
+	if strings.ContainsAny(f.Evidence, "\r\n\x1b") || !strings.Contains(f.Evidence, "1.15.0## injected") {
+		t.Errorf("evidence %q", f.Evidence)
+	}
+}
