@@ -647,3 +647,10 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: `TestFileSecretsCLICredentialStores` (10 files, config files next to them not reported, no content in evidence), `TestAttackPathCLICloudCredentials` (also pins `pods_modify` → `exec_into_other_pods` and wildcard-alone → no path).
 - Catalog, docs/checks.md, README, CHANGELOG updated.
 - 2026-12-10T02:34Z loop A: review pass finished (secrets.files).
+
+## 2026-12-10 — loop A (review: host.mounts distribution state dirs)
+
+- Gap: k3s/RKE2 keep the cluster-admin kubeconfig (`/etc/rancher/k3s/k3s.yaml`), join token, PKI and (on servers) the datastore under `/etc/rancher` and `/var/lib/rancher`; kubeadm etcd keeps every object, Secrets included, in `/var/lib/etcd`. A hostPath of `/etc/rancher` was reported as generic `/etc` (high), the other two not at all. New critical entries → `host.mounts.hostpath_{etc_rancher,var_lib_rancher,var_lib_etcd}`, also in `container_escape_node_secrets`.
+- Kept quiet (benign prefixes): k3s local-path PV data `/var/lib/rancher/k3s/storage/` (would otherwise be a critical false positive on every k3s PVC) and RKE2's containerd dir.
+- Tests: `TestHostMountsDistributionStateDirs`, `TestAttackPathDistributionStateMounts`. README, CHANGELOG updated.
+- 2026-12-10T02:35Z loop A: review pass finished (host.mounts).

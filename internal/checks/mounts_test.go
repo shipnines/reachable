@@ -403,3 +403,42 @@ func TestHostMountsHostRootTwice(t *testing.T) {
 		}
 	}
 }
+
+// k3s/RKE2 and etcd keep cluster-admin material outside /etc/kubernetes
+// and /var/lib/kubelet; their data directories were reported at most as
+// the generic /etc (high) or not at all. k3s local-path PersistentVolumes
+// live under /var/lib/rancher/k3s/storage and stay quiet.
+func TestHostMountsDistributionStateDirs(t *testing.T) {
+	const mi = `100 90 0:50 / / rw,relatime - overlay overlay rw
+110 100 259:1 /etc/rancher/k3s /host/k3s-config ro,relatime - ext4 /dev/sda1 rw
+111 100 259:1 /var/lib/rancher/k3s/server /host/k3s-server ro,relatime - ext4 /dev/sda1 rw
+112 100 259:1 /var/lib/etcd /var/lib/etcd rw,relatime - ext4 /dev/sda1 rw
+113 100 259:1 /var/lib/rancher/k3s/storage/pvc-1234_default_data /data rw,relatime - ext4 /dev/sda1 rw
+114 100 259:1 /var/lib/rancher/rke2/agent/containerd/io.containerd.grpc.v1.cri/sandboxes/x/hosts /etc/hosts2 rw,relatime - ext4 /dev/sda1 rw
+`
+	fs, err := HostMounts{}.Run(context.Background(), mountsEnv(t, mi))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{
+		"host.mounts.hostpath_etc_rancher":     true,
+		"host.mounts.hostpath_var_lib_rancher": true,
+		"host.mounts.hostpath_var_lib_etcd":    true,
+	}
+	for _, f := range fs {
+		if !want[f.ID] {
+			t.Errorf("unexpected %s: %s", f.ID, f.Evidence)
+			continue
+		}
+		if f.Severity != check.Critical {
+			t.Errorf("%s severity %v, want critical", f.ID, f.Severity)
+		}
+		if strings.Contains(f.Evidence, "pvc-1234") || strings.Contains(f.Evidence, "sandboxes") {
+			t.Errorf("data volume or sandbox file in %s: %q", f.ID, f.Evidence)
+		}
+		delete(want, f.ID)
+	}
+	for id := range want {
+		t.Errorf("missing %s in %v", id, findingIDs(fs))
+	}
+}

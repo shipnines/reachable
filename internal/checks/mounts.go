@@ -44,6 +44,9 @@ type sensitiveHostPath struct {
 // Ordered most specific first: the first match wins.
 var sensitiveHostPaths = []sensitiveHostPath{
 	{"/etc/kubernetes", check.Critical, "Kubeconfigs and cluster PKI live here: an attacker can act as the kubelet or an admin."},
+	{"/etc/rancher", check.Critical, "k3s/RKE2 configuration: k3s.yaml / rke2.yaml is a cluster-admin kubeconfig, and config.yaml carries the cluster join token."},
+	{"/var/lib/rancher", check.Critical, "k3s/RKE2 data: the server join token, cluster PKI, kubelet credentials and, on servers, the cluster datastore with every Secret."},
+	{"/var/lib/etcd", check.Critical, "etcd's data directory: every Kubernetes object, including every Secret (unencrypted unless encryption at rest is configured)."},
 	{"/var/lib/kubelet", check.Critical, "Holds the kubelet's credentials and every pod's volumes, including other pods' Secrets and tokens."},
 	{"/var/lib/docker", check.High, "Container images, layers and runtime state of every container on the node."},
 	{"/var/lib/containerd", check.High, "Container images, snapshots and runtime state of every container on the node."},
@@ -72,6 +75,9 @@ var benignRootPrefixes = []string{
 	"/run/containerd/io.containerd.runtime.v2.task/",
 	"/var/run/containerd/io.containerd.runtime.v2.task/",
 	"/var/lib/rancher/k3s/agent/containerd/",
+	"/var/lib/rancher/rke2/agent/containerd/",
+	// k3s local-path-provisioner default: PersistentVolume data, not node state.
+	"/var/lib/rancher/k3s/storage/",
 }
 
 // Named volumes of Docker and Podman are data volumes, not runtime state:

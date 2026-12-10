@@ -56,6 +56,10 @@ var (
 		"host.mounts.hostpath_var_lib_kubelet",
 		"host.mounts.hostpath_etc_kubernetes",
 		"host.mounts.hostpath_proc",
+		// k3s/RKE2 state and kubeconfigs, etcd's data directory.
+		"host.mounts.hostpath_etc_rancher",
+		"host.mounts.hostpath_var_lib_rancher",
+		"host.mounts.hostpath_var_lib_etcd",
 	}
 	egressOut = []string{
 		"network.egress.http",

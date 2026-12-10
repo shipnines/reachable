@@ -257,3 +257,12 @@ func TestAttackPathCLICloudCredentials(t *testing.T) {
 		t.Errorf("wildcard alone: got %v, want none", got)
 	}
 }
+
+func TestAttackPathDistributionStateMounts(t *testing.T) {
+	for _, id := range []string{"host.mounts.hostpath_etc_rancher", "host.mounts.hostpath_var_lib_rancher", "host.mounts.hostpath_var_lib_etcd"} {
+		got := pathIDs(AttackPaths(fs(id)))
+		if strings.Join(got, ",") != "container_escape_node_secrets" {
+			t.Errorf("%s: got %v, want container_escape_node_secrets", id, got)
+		}
+	}
+}
