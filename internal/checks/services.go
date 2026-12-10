@@ -55,6 +55,7 @@ var probes = []probe{
 	{"kafka-rest", []int{8082}, probeKafkaREST},
 	{"schema-registry", []int{8081}, probeSchemaRegistry},
 	{"kafka-ui", []int{8080}, probeKafkaUI},
+	{"pulsar-admin", []int{8080, 8443}, probePulsarAdmin},
 	// Helm charts usually expose these UIs on 80/443, so those ports get
 	// the dashboard probes too (one GET each, strict body markers).
 	{"grafana", []int{3000, 80}, probeGrafana},

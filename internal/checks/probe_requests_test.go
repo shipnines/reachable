@@ -35,6 +35,7 @@ var forbiddenProbePaths = []string{
 	"/points", "/snapshots", "/consumers", "/key-auths", "/basic-auths",
 	"/v1/objects", "/v1/graphql", "/v1/backups", "/collections/", "/topics", "/messages",
 	"/keys", "/documents", "/dumps", "/api/databases", "/function", "/api/v1.3/containers", "/api/v1.3/docker", "/api/v2.0/spec",
+	"/admin/v2/clusters/", "/brokers/health", "/sinks", "/sources", "/subscription", "/admin/v2/tenants/",
 }
 
 // Every HTTP probe, against a server that answers whatever it is asked,

@@ -1325,3 +1325,9 @@ Newest entries at the bottom. One entry per iteration.
 - 2026-12-10T06:44Z loop A: done (gap: Dagster).
 - 2026-12-10T06:44Z loop A: in progress — gap: Longhorn UI / manager API without authentication (every volume: delete, snapshot, back up to any target)
 - 2026-12-10T06:46Z loop B: in progress — gap: Apache Pulsar admin REST API without authentication (tenants, topics, functions)
+
+## 2026-12-10 — loop B (gap: Apache Pulsar admin API)
+
+- Gap (false negative): Apache Pulsar was not probed, although it ships with `authenticationEnabled=false` and then allows every admin call. New probe `pulsar-admin` (8080/8443): `GET /admin/v2/clusters`; a non-empty JSON array (≤ 256) of valid Pulsar cluster names → high (read/reset any subscription, delete tenants/namespaces/topics, upload functions where the Functions worker runs). Only the count is recorded; `/admin/v2/clusters/<name>` is never fetched because ClusterData holds geo-replication `authenticationParameters` and key store passwords — added to the request guard's forbidden list along with `/brokers/health` (writes a heartbeat message), `/sinks`, `/sources`, `/subscription`.
+- Test: `TestProbePulsarAdmin` (3 replies; names must not reach evidence), `TestProbePulsarAdminLookalikes` (18 bodies, 401/403/404/500), `TestPulsarClusterName`; fuzz list and seed (fuzzed 10 s locally); request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T06:48Z loop B: done (gap: Apache Pulsar admin API).

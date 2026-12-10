@@ -126,7 +126,8 @@ func FuzzHTTPProbeBodies(f *testing.F) {
 		`{"kind":"KafkaClusterList","data":[{"kind":"KafkaCluster","cluster_id":"a\n"}]}`, `{"compatibilityLevel":"FULL\n"}`,
 		`{"Auth":{"Enabled":false},"DefaultNamespace":"a","Version":"2.3\n","namespaces":[{"namespaceInfo":{}}]}`,
 		"kube_secret_info{namespace=\"a\n\",secret=\"b\"} 1\nkube_secret_annotations{annotation_kubectl_kubernetes_io_last_applied_configuration=\"{\"} 1\n",
-		`{"dagster_webserver_version":"1.9.3\n","dagster_version":"1.9.3","dagster_graphql_version":"1.9.3"}`} {
+		`{"dagster_webserver_version":"1.9.3\n","dagster_version":"1.9.3","dagster_graphql_version":"1.9.3"}`,
+		`["standalone\n","b"]`} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, body string) {
@@ -139,7 +140,7 @@ func FuzzHTTPProbeBodies(f *testing.F) {
 		for _, p := range probes {
 			switch p.name {
 			case "kubelet-healthz", "kubelet-readonly": // plain HTTP; the kubelet API (10250) needs TLS and stays out
-			case "qdrant", "kong-admin", "weaviate", "chroma", "kafka-ui", "meilisearch", "redisinsight", "netdata", "cadvisor", "dask", "kafka-rest", "schema-registry", "temporal-ui", "kube-state-metrics", "dagster":
+			case "qdrant", "kong-admin", "weaviate", "chroma", "kafka-ui", "meilisearch", "redisinsight", "netdata", "cadvisor", "dask", "kafka-rest", "schema-registry", "temporal-ui", "kube-state-metrics", "dagster", "pulsar-admin":
 			case "ollama", "openai-api", "jupyter", "mlflow", "s3", "clickhouse", "influxdb", "envoy-admin", "istiod-debug",
 				"traefik-api", "haproxy-stats", "spring-actuator", "linkerd-admin", "docker-registry", "harbor", "nexus",
 				"airflow", "tekton-dashboard", "grafana", "jenkins", "kibana", "argocd", "k8s-dashboard", "prometheus",
