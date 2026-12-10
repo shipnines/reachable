@@ -73,6 +73,7 @@ var probes = []probe{
 	{"vault", []int{8200}, probeVault},
 	// AI/ML infrastructure.
 	{"ollama", []int{11434}, probeOllama},
+	{"open-webui", []int{8080, 3000}, probeOpenWebUI},
 	{"openai-api", []int{8000, 4000}, probeOpenAICompat},
 	{"jupyter", []int{8888}, probeJupyter},
 	{"kubeflow-pipelines", []int{8888}, probeKubeflowPipelines},

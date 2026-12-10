@@ -379,3 +379,16 @@ func TestAttackPathLivy(t *testing.T) {
 		t.Errorf("got %v, want exec_into_other_pods", got)
 	}
 }
+
+// Open WebUI without auth or administrator (critical) runs Python Functions;
+// the trusted-header variant (high) forms no path on its own.
+func TestAttackPathOpenWebUI(t *testing.T) {
+	crit := check.Finding{ID: "network.unauth_services.open_webui", Severity: check.Critical}
+	if got := pathIDs(AttackPaths([]check.Finding{crit})); strings.Join(got, ",") != "exec_into_other_pods" {
+		t.Errorf("critical: got %v, want exec_into_other_pods", got)
+	}
+	high := check.Finding{ID: "network.unauth_services.open_webui", Severity: check.High}
+	if got := AttackPaths([]check.Finding{high}); len(got) != 0 {
+		t.Errorf("high: %v", pathIDs(got))
+	}
+}
