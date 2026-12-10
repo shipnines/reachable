@@ -17,12 +17,18 @@ import (
 // silentListener accepts connections and never answers, like a hung
 // service or a black-holing middlebox.
 func silentListener(t *testing.T) (addr string, port int) {
+	addr, port, _ = countingSilentListener(t)
+	return addr, port
+}
+
+func countingSilentListener(t *testing.T) (addr string, port int, accepted *int32) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { ln.Close() })
+	accepted = new(int32)
 	go func() {
 		var held []net.Conn
 		defer func() {
@@ -35,10 +41,11 @@ func silentListener(t *testing.T) (addr string, port int) {
 			if err != nil {
 				return
 			}
+			atomic.AddInt32(accepted, 1)
 			held = append(held, c)
 		}
 	}()
-	return ln.Addr().String(), ln.Addr().(*net.TCPAddr).Port
+	return ln.Addr().String(), ln.Addr().(*net.TCPAddr).Port, accepted
 }
 
 // After one probe times out on a target, the other probes for that port
@@ -109,5 +116,20 @@ func TestIsTimeout(t *testing.T) {
 	_, err := (&http.Client{Timeout: 50 * time.Millisecond}).Get("http://" + addr + "/")
 	if !isTimeout(err) {
 		t.Errorf("client timeout not recognised: %v", err)
+	}
+}
+
+// anonGET does not retry with TLS after plain HTTP timed out.
+func TestAnonGETNoSchemeRetryAfterTimeout(t *testing.T) {
+	addr, _, accepted := countingSilentListener(t)
+	env := testEnv(t)
+	env.InsecureHTTP = &http.Client{Timeout: 100 * time.Millisecond}
+	_, code, _, err := anonGET(context.Background(), env, addr, "/", "http", "https")
+	if !isTimeout(err) || code != 0 {
+		t.Fatalf("code %d err %v", code, err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if n := atomic.LoadInt32(accepted); n != 1 {
+		t.Errorf("%d connections, want 1 (no HTTPS retry)", n)
 	}
 }

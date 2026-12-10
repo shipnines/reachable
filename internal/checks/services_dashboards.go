@@ -22,6 +22,12 @@ func anonGET(ctx context.Context, env *check.Env, addr, path string, schemes ...
 	for i, s := range schemes {
 		url = s + "://" + addr + path
 		code, body, err = httpProbe(ctx, env, url)
+		if isTimeout(err) {
+			// A TLS-only port answers plain HTTP at once (a 400, an alert
+			// or a close); a timeout means the service is not answering,
+			// and the next scheme would only wait as long again.
+			return url, 0, "", err
+		}
 		if err != nil {
 			continue
 		}
