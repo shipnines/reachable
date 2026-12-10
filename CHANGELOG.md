@@ -9,6 +9,7 @@ public interface.
 
 ### Fixed
 
+- `--scan-cidr`: an IPv4-mapped IPv6 range (`::ffff:10.0.0.0/120`) was scanned as IPv6: not de-duplicated against the same IPv4 range, counted twice towards the /22 limit, and its network and broadcast addresses probed. It is now treated as the IPv4 range.
 - `--fix`: the "block the cloud instance metadata service" NetworkPolicy allowed only IPv4 egress, so on dual-stack and IPv6 clusters it cut all IPv6 egress of the namespace; it now also allows `::/0` except the AWS (`fd00:ec2::254`) and GCP (`fd20:ce::254`) IPv6 metadata addresses.
 - `serve`: a `/metrics` client that stopped reading held the server lock while its response was written, delaying publication of the next scan and every later request.
 - `--expect-deny`: a destination listed twice (or with a zero-padded port) was dialled twice and reported twice; ports must be plain digits and are normalised, duplicates are tested once.

@@ -189,6 +189,9 @@ func TestParseScanCIDRs(t *testing.T) {
 		{in: []string{"10.0.0.0/23", "10.0.2.0/23"}, want: []string{"10.0.0.0/23", "10.0.2.0/23"}},
 		{in: []string{"10.0.0.0/23", "10.0.2.0/23", "10.0.4.0/30"}, wantErr: true},
 		{in: []string{"10.0.0.0/22", "fd00::/118"}, wantErr: true},
+		// IPv4-mapped IPv6 is the same IPv4 range.
+		{in: []string{"::ffff:10.0.0.0/120", "10.0.0.0/24"}, want: []string{"10.0.0.0/24"}},
+		{in: []string{"10.0.0.0/22", "::ffff:10.0.8.0/118"}, wantErr: true},
 		{in: []string{"10.0.0.0/21"}, wantErr: true},
 	}
 	for _, c := range cases {

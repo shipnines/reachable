@@ -26,6 +26,13 @@ func ParseScanCIDR(s string) (netip.Prefix, error) {
 	if err != nil {
 		return netip.Prefix{}, fmt.Errorf("--scan-cidr %q: %v", s, err)
 	}
+	// An IPv4-mapped IPv6 range (::ffff:10.0.0.0/120) is the IPv4 range
+	// 10.0.0.0/24: scan it as such, so that it de-duplicates against the
+	// IPv4 form, counts once towards the limit and skips the network and
+	// broadcast addresses.
+	if p.Addr().Is4In6() && p.Bits() >= 96 {
+		p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-96)
+	}
 	p = p.Masked()
 	hostBits := p.Addr().BitLen() - p.Bits()
 	if hostBits > 10 { // 2^10 = MaxScanAddresses
