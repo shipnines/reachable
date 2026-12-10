@@ -1702,3 +1702,9 @@ Newest entries at the bottom. One entry per iteration.
 - 2026-12-10T08:25Z loop C: done (gap: Redpanda Console).
 - 2026-12-10T08:25Z loop C: in progress — gap: Locust web UI without login (start load against any host from inside the cluster)
 - 2026-12-10T08:26Z loop A: in progress — review: API target discovery (Endpoints notReadyAddresses skipped)
+
+## 2026-12-10 — loop A (review: API target discovery)
+
+- Bug (false negative): `APITargets` read only Endpoints `addresses`, not `notReadyAddresses`. A pod failing its readiness probe usually still listens (readiness often tracks a dependency), so with list on Endpoints it was never probed — while the EndpointSlice path (which does not filter on `conditions.ready`) included it. Both paths now probe ready and not-ready pods. Reviewed the rest of discovery (RBAC rule matching, 403 fallback to the namespace, cap sharing between Services and endpoints, kubernetes Service skip, FQDN slices, page limit): no other issue.
+- Test: `TestAPITargetsEndpointsNotReady` (subset with both kinds, subset with only not-ready); fails on the old code. CHANGELOG updated.
+- 2026-12-10T08:27Z loop A: done (review: API target discovery).

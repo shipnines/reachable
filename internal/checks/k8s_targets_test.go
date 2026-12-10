@@ -336,3 +336,32 @@ func TestAPITargetsPrefersEndpoints(t *testing.T) {
 		t.Errorf("listed endpointslices too: %v", srv.paths)
 	}
 }
+
+// A pod failing its readiness probe sits under notReadyAddresses but
+// usually still listens; it must be probed like a ready one (the
+// EndpointSlice path already includes it).
+func TestAPITargetsEndpointsNotReady(t *testing.T) {
+	rules := `{"resourceRules":[{"verbs":["list"],"apiGroups":[""],"resources":["endpoints"]}]}`
+	srv := newFakeListAPI(t, rules, map[string]struct {
+		code int
+		body string
+	}{
+		"/api/v1/endpoints": {200, `{"items":[
+ {"metadata":{"name":"redis","namespace":"shop"},"subsets":[{"addresses":[{"ip":"10.244.1.7"}],"notReadyAddresses":[{"ip":"10.244.3.9"}],"ports":[{"port":6379,"protocol":"TCP"}]}]},
+ {"metadata":{"name":"mongo","namespace":"shop"},"subsets":[{"notReadyAddresses":[{"ip":"10.244.4.2"}],"ports":[{"port":27017}]}]}
+]}`},
+	})
+	env := fakeListAPIEnv(t, srv, true)
+	got, note := APITargets(context.Background(), env)
+	if note != "" {
+		t.Errorf("note = %q", note)
+	}
+	var addrs []string
+	for _, tg := range got {
+		addrs = append(addrs, tg.Addr)
+	}
+	want := "10.244.1.7:6379,10.244.3.9:6379,10.244.4.2:27017"
+	if strings.Join(addrs, ",") != want {
+		t.Fatalf("targets = %v, want %s", addrs, want)
+	}
+}

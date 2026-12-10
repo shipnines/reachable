@@ -121,7 +121,12 @@ func APITargets(ctx context.Context, env *check.Env) ([]Target, string) {
 				continue
 			}
 			for _, sub := range ep.Subsets {
-				for _, a := range sub.Addresses {
+				// Pods failing their readiness probe are listed under
+				// notReadyAddresses but usually still listen (readiness
+				// often tracks a dependency, not the port). EndpointSlices
+				// list them too, so both paths probe the same pods.
+				addrs := append(sub.Addresses[:len(sub.Addresses):len(sub.Addresses)], sub.NotReadyAddresses...)
+				for _, a := range addrs {
 					for _, p := range sub.Ports {
 						if p.Protocol == "" || p.Protocol == "TCP" {
 							add(&epTargets, net.JoinHostPort(a.IP, strconv.Itoa(p.Port)), fmt.Sprintf("k8s api (%s, endpoints %s/%s)", scope, ep.Metadata.Namespace, ep.Metadata.Name))
@@ -214,15 +219,18 @@ type endpointsList struct {
 	Items    []struct {
 		Metadata objectMeta `json:"metadata"`
 		Subsets  []struct {
-			Addresses []struct {
-				IP string `json:"ip"`
-			} `json:"addresses"`
-			Ports []struct {
+			Addresses         []endpointAddress `json:"addresses"`
+			NotReadyAddresses []endpointAddress `json:"notReadyAddresses"`
+			Ports             []struct {
 				Port     int    `json:"port"`
 				Protocol string `json:"protocol"`
 			} `json:"ports"`
 		} `json:"subsets"`
 	} `json:"items"`
+}
+
+type endpointAddress struct {
+	IP string `json:"ip"`
 }
 
 type endpointSliceList struct {
