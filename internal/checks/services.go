@@ -373,7 +373,7 @@ func exchange(ctx context.Context, env *check.Env, addr, send string) (string, e
 		return "", err
 	}
 	defer c.Close()
-	_ = c.SetDeadline(time.Now().Add(env.Timeout))
+	defer armConn(ctx, env, c)()
 	if _, err := c.Write([]byte(send)); err != nil {
 		return "", err
 	}

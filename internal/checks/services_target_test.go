@@ -201,3 +201,40 @@ func TestProbeTargetSlowOnlyForTargetCap(t *testing.T) {
 		t.Error("check deadline blamed on the target")
 	}
 }
+
+// Raw TCP probes honour their context after the dial: a cancel or an
+// earlier context deadline (the per-target cap) ends a read that the
+// connection deadline (env.Timeout) alone would keep waiting on.
+func TestRawProbesHonourContext(t *testing.T) {
+	addr, _ := silentListener(t)
+	env := testEnv(t)
+	env.Timeout = 3 * time.Second
+	raw := map[string]func(context.Context, *check.Env, string) (*check.Finding, error){
+		"redis": probeRedis, "postgres": probePostgres, "kafka": probeKafka,
+		"zookeeper": probeZooKeeper, "cassandra": probeCassandra,
+	}
+	for name, run := range raw {
+		t.Run(name+"/deadline", func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+			defer cancel()
+			start := time.Now()
+			if f, err := run(ctx, env, addr); f != nil || !isTimeout(err) {
+				t.Errorf("got %+v %v, want a timeout", f, err)
+			}
+			if d := time.Since(start); d > time.Second {
+				t.Errorf("took %v; the context deadline was 100ms", d)
+			}
+		})
+		t.Run(name+"/cancel", func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			time.AfterFunc(100*time.Millisecond, cancel)
+			start := time.Now()
+			if f, _ := run(ctx, env, addr); f != nil {
+				t.Errorf("finding from a silent service: %+v", f)
+			}
+			if d := time.Since(start); d > time.Second {
+				t.Errorf("took %v after a cancel at 100ms", d)
+			}
+		})
+	}
+}

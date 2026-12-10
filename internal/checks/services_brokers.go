@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/rsk0-app/reachable/internal/check"
 )
@@ -31,7 +30,7 @@ func probeKafka(ctx context.Context, env *check.Env, addr string) (*check.Findin
 		return nil, err
 	}
 	defer c.Close()
-	_ = c.SetDeadline(time.Now().Add(env.Timeout))
+	defer armConn(ctx, env, c)()
 
 	const correlationID = 0x52454143 // "REAC"
 	if _, err := c.Write(kafkaMetadataRequest(correlationID)); err != nil {
@@ -126,7 +125,7 @@ func probeZooKeeper(ctx context.Context, env *check.Env, addr string) (*check.Fi
 		return nil, err
 	}
 	defer c.Close()
-	_ = c.SetDeadline(time.Now().Add(env.Timeout))
+	defer armConn(ctx, env, c)()
 	if _, err := c.Write(zkConnectRequest()); err != nil {
 		return nil, err
 	}

@@ -1039,3 +1039,9 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: `TestProbeMeilisearch` (three positives, six look-alikes, 401), fuzz seed and list entry; mutation-checked. Catalog, docs/checks.md, README, CHANGELOG updated.
 - 2026-12-10T04:46Z loop A: done (Meilisearch).
 - 2026-12-10T04:48Z loop A: in progress — gap: RedisInsight reachable (no authentication; saved Redis connections usable)
+
+## 2026-12-10 — loop B (review: raw TCP probe deadlines)
+
+- Bug: raw TCP probes (Redis/Memcached/NATS line exchange, PostgreSQL/MongoDB/MySQL via `dialDeadline`, Kafka, ZooKeeper, Cassandra) set the connection deadline to now + Timeout after the dial and ignored their context from then on, so neither the new per-target cap, the check budget nor Ctrl-C ended a read from a silent service early. New `armConn`: deadline is the earlier of Timeout and the context deadline, and `context.AfterFunc` expires the connection when the context is cancelled.
+- Tests: `TestRawProbesHonourContext` (5 probes × context deadline and cancel against a silent listener with Timeout 3 s; each returns in < 1 s); mutation-checked (old deadline → all 10 subtests fail).
+- 2026-12-10T04:49Z loop B: done (raw TCP probe deadlines).

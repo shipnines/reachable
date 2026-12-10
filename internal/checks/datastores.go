@@ -24,8 +24,21 @@ func dialDeadline(ctx context.Context, env *check.Env, addr string) (net.Conn, e
 	if err != nil {
 		return nil, err
 	}
-	_ = c.SetDeadline(time.Now().Add(env.Timeout))
+	armConn(ctx, env, c) // the watch ends with ctx; a late deadline on a closed c is harmless
 	return c, nil
+}
+
+// armConn bounds a raw probe connection by env.Timeout and by ctx: the
+// deadline is the earlier of the two, and cancelling ctx (a per-target
+// cap, the check budget, Ctrl-C) unblocks a pending read or write at once.
+// Call the returned function once done with c; a closed c needs no call.
+func armConn(ctx context.Context, env *check.Env, c net.Conn) (stop func() bool) {
+	d := time.Now().Add(env.Timeout)
+	if cd, ok := ctx.Deadline(); ok && cd.Before(d) {
+		d = cd
+	}
+	_ = c.SetDeadline(d)
+	return context.AfterFunc(ctx, func() { _ = c.SetDeadline(time.Unix(1, 0)) })
 }
 
 // --- PostgreSQL -----------------------------------------------------------

@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/rsk0-app/reachable/internal/check"
 )
@@ -287,7 +286,7 @@ func probeCassandra(ctx context.Context, env *check.Env, addr string) (*check.Fi
 		return nil, err
 	}
 	defer c.Close()
-	_ = c.SetDeadline(time.Now().Add(env.Timeout))
+	defer armConn(ctx, env, c)()
 	if _, err := c.Write(cqlStartupFrame()); err != nil {
 		return nil, err
 	}
