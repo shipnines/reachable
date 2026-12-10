@@ -1481,3 +1481,4 @@ Newest entries at the bottom. One entry per iteration.
 - Review gap: `data_store_exfiltration` chained Loki (high) with egress, but not Tempo, whose trace spans carry the same tokens, SQL and headers, nor today's open time-series stores. Added `tempo>=high`, `mimir>=high` (the multi-tenant medium variants stay out: they need a gateway bypass and a tenant name) and `victoriametrics`. Thanos Query and Prometheus (medium, read-only metric APIs) stay out.
 - Test: `TestAttackPathTraceAndMetricStores` (each high store + egress → data_store_exfiltration; medium variants, Thanos and Prometheus + egress → none). CHANGELOG (Changed) updated.
 - 2026-12-10T07:23Z loop C: done (review: trace and metric stores in attack paths).
+- 2026-12-10T07:24Z loop C: in progress — gap: Metabase setup token exposed (3000; before setup anyone becomes admin; after setup = CVE-2023-38646 pre-auth RCE)
