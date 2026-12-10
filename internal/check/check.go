@@ -79,9 +79,12 @@ type Finding struct {
 	// Key is the evidence-independent identity used for baseline diffs:
 	// ID, or ID@Subject. Filled in by the runner.
 	Key string `json:"key,omitempty"`
-	// Diff is "new" or "unchanged" when the report was compared with a
-	// baseline.
+	// Diff is "new", "escalated" or "unchanged" when the report was
+	// compared with a baseline.
 	Diff string `json:"diff,omitempty"`
+	// BaselineSeverity is the severity the baseline had for an escalated
+	// finding.
+	BaselineSeverity *Severity `json:"baseline_severity,omitempty"`
 }
 
 // IdentityKey returns the finding's evidence-independent identity.

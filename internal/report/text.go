@@ -63,6 +63,9 @@ func (r *Report) WriteText(w io.Writer, color bool) error {
 	if r.Baseline != nil {
 		bs := r.Baseline
 		p("baseline: %s new, %d unchanged, %s fixed", style(fmt.Sprint(bs.New), ansiBold), bs.Unchanged, style(fmt.Sprint(bs.Fixed), ansiBold))
+		if bs.Escalated > 0 {
+			p(", %s escalated", style(fmt.Sprint(bs.Escalated), ansiBold))
+		}
 		if bs.NotRechecked > 0 {
 			p(", %d not re-checked", bs.NotRechecked)
 		}
@@ -93,8 +96,14 @@ func (r *Report) WriteText(w io.Writer, color bool) error {
 	}
 	for _, f := range findings {
 		tag := ""
-		if f.Diff == DiffNew {
+		switch f.Diff {
+		case DiffNew:
 			tag = " " + style("NEW", ansiBold)
+		case DiffEscalated:
+			tag = " " + style("ESCALATED", ansiBold)
+			if f.BaselineSeverity != nil {
+				tag += " (was " + f.BaselineSeverity.String() + ")"
+			}
 		}
 		p("%s  %-*s  %s%s\n", style(sevLabel[f.Severity], sevStyle[f.Severity]), idWidth, f.ID, f.Title, tag)
 		if f.Evidence != "" {

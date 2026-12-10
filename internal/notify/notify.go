@@ -20,11 +20,14 @@ import (
 	"github.com/rsk0-app/reachable/internal/report"
 )
 
-// Item is one new finding in the payload.
+// Item is one new or escalated finding in the payload.
 type Item struct {
 	ID       string `json:"id"`
 	Title    string `json:"title"`
 	Severity string `json:"severity"`
+	// BaselineSeverity is set for a finding whose severity rose since the
+	// baseline (diff "escalated").
+	BaselineSeverity string `json:"baseline_severity,omitempty"`
 }
 
 // Payload is the webhook body. Text makes it a valid Slack (and Mattermost,
@@ -50,10 +53,17 @@ func Build(r *report.Report, minSev check.Severity) *Payload {
 		p.Namespace, p.Pod = clean(r.Context.Namespace), clean(r.Context.Hostname)
 	}
 	for _, f := range r.Findings() {
-		if f.Diff != report.DiffNew || f.Severity < minSev {
+		if (f.Diff != report.DiffNew && f.Diff != report.DiffEscalated) || f.Severity < minSev {
 			continue
 		}
-		p.New = append(p.New, Item{ID: clean(f.ID), Title: clean(f.Title), Severity: f.Severity.String()})
+		it := Item{ID: clean(f.ID), Title: clean(f.Title), Severity: f.Severity.String()}
+		if f.Diff == report.DiffEscalated {
+			it.BaselineSeverity = "lower"
+			if f.BaselineSeverity != nil {
+				it.BaselineSeverity = f.BaselineSeverity.String()
+			}
+		}
+		p.New = append(p.New, it)
 	}
 	if len(p.New) == 0 {
 		return nil
@@ -70,6 +80,9 @@ func Build(r *report.Report, minSev check.Severity) *Payload {
 			break
 		}
 		fmt.Fprintf(&b, "\n[%s] %s (%s)", strings.ToUpper(it.Severity), it.Title, it.ID)
+		if it.BaselineSeverity != "" {
+			fmt.Fprintf(&b, " — escalated, was %s", it.BaselineSeverity)
+		}
 	}
 	p.Text = b.String()
 	return p

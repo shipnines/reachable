@@ -149,3 +149,87 @@ func TestBaselineFindingWithoutCheckField(t *testing.T) {
 		t.Fatalf("summary %+v", cur.Baseline)
 	}
 }
+
+// A finding that keeps its key but rises in severity (a Role widened from
+// named secrets to all secrets) must gate --fail-on-new like a new one;
+// a drop in severity stays "unchanged".
+func TestBaselineEscalation(t *testing.T) {
+	old := New("v1", nil, []check.Result{
+		res("k8s.rbac", check.StatusFindings,
+			check.Finding{ID: "k8s.rbac.secrets_read", Severity: check.Medium, Title: "read secrets"},
+			check.Finding{ID: "k8s.rbac.pods_create", Severity: check.Critical, Title: "create pods"},
+		),
+	}, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+	var buf bytes.Buffer
+	if err := old.WriteJSON(&buf); err != nil {
+		t.Fatal(err)
+	}
+	base, err := ReadReport(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cur := New("v2", nil, []check.Result{
+		res("k8s.rbac", check.StatusFindings,
+			check.Finding{ID: "k8s.rbac.secrets_read", Severity: check.High, Title: "read secrets"},
+			check.Finding{ID: "k8s.rbac.pods_create", Severity: check.High, Title: "create pods"},
+		),
+	}, time.Now())
+	cur.ApplyBaseline(base)
+
+	got := map[string]check.Finding{}
+	for _, f := range cur.Findings() {
+		got[f.ID] = f
+	}
+	esc := got["k8s.rbac.secrets_read"]
+	if esc.Diff != DiffEscalated || esc.BaselineSeverity == nil || *esc.BaselineSeverity != check.Medium {
+		t.Errorf("secrets_read: diff %q baseline %v", esc.Diff, esc.BaselineSeverity)
+	}
+	if dn := got["k8s.rbac.pods_create"]; dn.Diff != DiffUnchanged || dn.BaselineSeverity != nil {
+		t.Errorf("pods_create (lower now): diff %q baseline %v", dn.Diff, dn.BaselineSeverity)
+	}
+	if b := cur.Baseline; b.New != 0 || b.Escalated != 1 || b.Unchanged != 1 || b.Fixed != 0 {
+		t.Errorf("summary = %+v", *b)
+	}
+	if !cur.NewAtOrAbove(check.High) || cur.NewAtOrAbove(check.Critical) {
+		t.Error("NewAtOrAbove ignores escalated findings")
+	}
+
+	var md, js, txt bytes.Buffer
+	if err := cur.WriteMarkdown(&md); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"**1 escalated**", "ESCALATED (was medium)"} {
+		if !strings.Contains(md.String(), s) {
+			t.Errorf("markdown missing %q", s)
+		}
+	}
+	if err := cur.WriteJSON(&js); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{`"diff": "escalated"`, `"baseline_severity": "medium"`, `"escalated": 1`} {
+		if !strings.Contains(js.String(), s) {
+			t.Errorf("json missing %s", s)
+		}
+	}
+	if err := cur.WriteText(&txt, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"1 escalated", "ESCALATED (was medium)"} {
+		if !strings.Contains(txt.String(), s) {
+			t.Errorf("text missing %q", s)
+		}
+	}
+
+	// Re-applying a newer baseline (this report) clears the old state.
+	again, err := ReadReport(&js)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := New("v3", nil, []check.Result{
+		res("k8s.rbac", check.StatusFindings, check.Finding{ID: "k8s.rbac.secrets_read", Severity: check.High}),
+	}, time.Now())
+	next.ApplyBaseline(again)
+	if f := next.Findings()[0]; f.Diff != DiffUnchanged || f.BaselineSeverity != nil {
+		t.Errorf("second run: diff %q baseline %v", f.Diff, f.BaselineSeverity)
+	}
+}

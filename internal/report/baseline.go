@@ -14,6 +14,10 @@ import (
 const (
 	DiffNew       = "new"
 	DiffUnchanged = "unchanged"
+	// DiffEscalated marks a finding that was in the baseline at a lower
+	// severity (same key): for example a Role widened from named secrets to
+	// all secrets. It gates --fail-on-new and --notify-url like a new one.
+	DiffEscalated = "escalated"
 )
 
 // BaselineSummary counts changes against a previous report.
@@ -21,6 +25,7 @@ type BaselineSummary struct {
 	GeneratedAt string `json:"generated_at,omitempty"`
 	New         int    `json:"new"`
 	Unchanged   int    `json:"unchanged"`
+	Escalated   int    `json:"escalated"`
 	Fixed       int    `json:"fixed"`
 	// NotRechecked counts baseline findings whose check did not run to
 	// completion this time (skipped, error, or not selected); they are not
@@ -100,9 +105,9 @@ func (r *Report) ApplyBaseline(base *Report) {
 		}
 	}
 	baseKeys := occurrenceKeys(baseFindings)
-	inBase := make(map[string]bool, len(baseKeys))
-	for _, k := range baseKeys {
-		inBase[k] = true
+	baseSev := make(map[string]check.Severity, len(baseKeys))
+	for i, k := range baseKeys {
+		baseSev[k] = baseFindings[i].Severity
 	}
 
 	sum := &BaselineSummary{}
@@ -125,12 +130,19 @@ func (r *Report) ApplyBaseline(base *Report) {
 	}
 	for i, k := range occurrenceKeys(flat) {
 		current[k] = true
-		if inBase[k] {
-			all[i].Diff = DiffUnchanged
-			sum.Unchanged++
-		} else {
+		all[i].BaselineSeverity = nil
+		prev, inBase := baseSev[k]
+		switch {
+		case !inBase:
 			all[i].Diff = DiffNew
 			sum.New++
+		case all[i].Severity > prev:
+			all[i].Diff = DiffEscalated
+			all[i].BaselineSeverity = &prev
+			sum.Escalated++
+		default:
+			all[i].Diff = DiffUnchanged
+			sum.Unchanged++
 		}
 	}
 
@@ -144,6 +156,7 @@ func (r *Report) ApplyBaseline(base *Report) {
 			continue
 		}
 		f.Diff = ""
+		f.BaselineSeverity = nil
 		r.Fixed = append(r.Fixed, f)
 	}
 	sort.SliceStable(r.Fixed, func(i, j int) bool {
@@ -156,10 +169,11 @@ func (r *Report) ApplyBaseline(base *Report) {
 	r.Baseline = sum
 }
 
-// NewAtOrAbove reports whether any finding marked new has at least sev.
+// NewAtOrAbove reports whether any finding marked new or escalated has at
+// least sev.
 func (r *Report) NewAtOrAbove(sev check.Severity) bool {
 	for _, f := range r.Findings() {
-		if f.Diff == DiffNew && f.Severity >= sev {
+		if (f.Diff == DiffNew || f.Diff == DiffEscalated) && f.Severity >= sev {
 			return true
 		}
 	}

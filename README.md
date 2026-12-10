@@ -222,8 +222,10 @@ reachable --format json --out baseline.json
 reachable --baseline baseline.json --fail-on-new high
 ```
 
-Each finding gets a `diff` of `new` or `unchanged`, and findings that are gone
-are listed under `fixed`. Findings are matched by `key` — the finding ID, plus
+Each finding gets a `diff` of `new`, `escalated` (same finding, higher
+severity than in the baseline; `baseline_severity` says what it was) or
+`unchanged`, and findings that are gone are listed under `fixed`.
+`--fail-on-new` and `--notify-url` act on new and escalated findings. Findings are matched by `key` — the finding ID, plus
 the target (`subject`) for per-target findings such as
 `network.unauth_services.redis@10.0.4.7:6379` — never by evidence, so a
 changed version string does not make a finding "new". Baseline findings from

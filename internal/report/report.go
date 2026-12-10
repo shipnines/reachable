@@ -108,6 +108,9 @@ func (r *Report) WriteMarkdown(w io.Writer) error {
 			p("Compared with the report from %s: ", bs.GeneratedAt)
 		}
 		p("**%d new**, %d unchanged, **%d fixed**", bs.New, bs.Unchanged, bs.Fixed)
+		if bs.Escalated > 0 {
+			p(", **%d escalated** (higher severity than in the baseline)", bs.Escalated)
+		}
 		if bs.NotRechecked > 0 {
 			p(", %d not re-checked (check skipped or failed this run)", bs.NotRechecked)
 		}
@@ -194,8 +197,13 @@ func (r *Report) WriteMarkdown(w io.Writer) error {
 }
 
 func newTag(f check.Finding) string {
-	if f.Diff == DiffNew {
+	switch {
+	case f.Diff == DiffNew:
 		return " NEW"
+	case f.Diff == DiffEscalated && f.BaselineSeverity != nil:
+		return " ESCALATED (was " + f.BaselineSeverity.String() + ")"
+	case f.Diff == DiffEscalated:
+		return " ESCALATED"
 	}
 	return ""
 }

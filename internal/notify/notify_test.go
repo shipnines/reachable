@@ -147,3 +147,22 @@ func TestClientBoundsResponseHeaders(t *testing.T) {
 		t.Errorf("MaxResponseHeaderBytes = %d, want %d", got, check.MaxResponseHeaderBytes)
 	}
 }
+
+func TestBuildIncludesEscalated(t *testing.T) {
+	base := report.New("v", nil, []check.Result{{Check: "x", Status: check.StatusFindings, Findings: []check.Finding{
+		{Check: "x", ID: "x.rbac", Severity: check.Medium, Title: "Reads secrets"},
+		{Check: "x", ID: "x.same", Severity: check.High, Title: "Same"},
+	}}}, time.Unix(0, 0))
+	cur := report.New("v", nil, []check.Result{{Check: "x", Status: check.StatusFindings, Findings: []check.Finding{
+		{Check: "x", ID: "x.rbac", Severity: check.High, Title: "Reads secrets"},
+		{Check: "x", ID: "x.same", Severity: check.High, Title: "Same"},
+	}}}, time.Unix(1, 0))
+	cur.ApplyBaseline(base)
+	p := Build(cur, check.Low)
+	if p == nil || len(p.New) != 1 || p.New[0].ID != "x.rbac" || p.New[0].BaselineSeverity != "medium" {
+		t.Fatalf("payload %+v", p)
+	}
+	if !strings.HasSuffix(p.Text, "[HIGH] Reads secrets (x.rbac) — escalated, was medium") {
+		t.Errorf("text %q", p.Text)
+	}
+}
