@@ -76,7 +76,28 @@ var runtimeSockets = []string{
 	"/run/cri-dockerd.sock",
 	"/run/k0s/containerd.sock",
 	"/var/snap/microk8s/common/run/containerd.sock",
+	// Docker 18.09–22.x ran its own containerd under /run/docker; nodes
+	// on Kubernetes <= 1.23 expose the dockershim CRI; balena-engine is
+	// Docker's API on IoT fleets.
+	"/var/run/docker/containerd/containerd.sock",
+	"/run/docker/containerd/containerd.sock",
+	"/var/run/dockershim.sock",
+	"/run/dockershim.sock",
+	"/var/run/balena-engine.sock",
+	"/run/balena-engine.sock",
+	// LXD's API creates privileged containers with host paths attached.
+	"/var/snap/lxd/common/lxd/unix.socket",
+	"/var/lib/lxd/unix.socket",
+	// NRI (containerd 2.0, CRI-O): a plugin adjusts every container the
+	// node creates.
+	"/var/run/nri/nri.sock",
+	"/run/nri/nri.sock",
 }
+
+// nriImpact replaces the generic impact for the NRI socket, which does not
+// start containers itself.
+const nriImpact = "A Node Resource Interface plugin connected to this socket adjusts every container the node creates: it can add host " +
+	"mounts, devices and OCI hooks, which run on the node as root, so the node is taken over."
 
 func (RuntimeSocket) Run(_ context.Context, env *check.Env) ([]check.Finding, error) {
 	var out []check.Finding
@@ -105,11 +126,15 @@ func (RuntimeSocket) Run(_ context.Context, env *check.Env) ([]check.Finding, er
 		if !accessWritable(env.Path(p)) {
 			usable = "not writable by this process's user; the workload's own user or group may differ"
 		}
+		impact := "Whoever can talk to this socket can start a privileged container and take over the node."
+		if path.Base(p) == "nri.sock" {
+			impact = nriImpact
+		}
 		out = append(out, check.Finding{
 			ID:          "host.runtime_socket." + slug(p),
 			Severity:    check.Critical,
 			Title:       "Container runtime socket is mounted",
-			Impact:      "Whoever can talk to this socket can start a privileged container and take over the node.",
+			Impact:      impact,
 			Evidence:    p + " (" + usable + ")",
 			Remediation: "Remove the hostPath mount of the runtime socket; use a dedicated, isolated build service instead.",
 		})
@@ -128,6 +153,10 @@ var runtimeSocketRel = []string{
 	"cri-dockerd.sock",
 	"k0s/containerd.sock",
 	"containerd.sock", // MicroK8s run directory
+	"docker/containerd/containerd.sock",
+	"dockershim.sock",
+	"balena-engine.sock",
+	"nri/nri.sock",
 }
 
 // mountedSocketCandidates finds runtime sockets mounted at non-standard

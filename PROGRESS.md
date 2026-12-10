@@ -1221,3 +1221,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestRBACProxyAndPersistentVolumes` (8 shapes incl. `pods/*`, named Service proxy, PVC create not matched); services/proxy entry mutation-checked. Both standalone in `TestRBACFindingsInAttackPaths`. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T06:13Z loop C: done (gap: k8s.rbac proxy subresources, PersistentVolume create).
 - 2026-12-10T06:14Z loop C: in progress — gap: host.runtime_socket misses Docker's embedded containerd, dockershim, NRI, balena-engine and LXD sockets
+
+## 2026-12-10 — loop C (gap: host.runtime_socket coverage)
+
+- Gap (false negative, critical): runtime sockets outside the Docker/containerd/CRI-O/Podman/cri-dockerd paths were missed: Docker 18.09–22.x's embedded containerd (`/run/docker/containerd/containerd.sock`, still common on older Docker hosts and CI runners), the dockershim CRI socket (Kubernetes ≤ 1.23 nodes), balena-engine (IoT fleets), LXD (snap and deb paths) and the NRI plugin socket (containerd 2.0 / CRI-O: a plugin adds host mounts, devices and OCI hooks to every new container). Added at standard paths and (except LXD's generic `unix.socket`) inside a host `/run` mounted elsewhere or as a bind-mounted socket file. NRI findings get their own impact text. Considered and left out: rootful BuildKit (no node takeover without the insecure entitlement), libvirt and the host D-Bus (not container runtimes; would need different wording).
+- Test: 7 new cases in `TestRuntimeSocketOtherDistributions` and `TestRuntimeSocketNRIImpact`; mutation-checked. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T06:15Z loop C: done (gap: host.runtime_socket coverage).

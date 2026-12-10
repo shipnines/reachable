@@ -44,7 +44,7 @@ var docs = map[string]Doc{
 	},
 	"host.runtime_socket": {
 		Min: check.Critical, Max: check.Critical,
-		Does: "Looks for container runtime sockets (Docker, containerd, CRI-O, Podman) at their well-known paths, and at " +
+		Does: "Looks for container runtime sockets (Docker incl. its embedded containerd, containerd, CRI-O, Podman, cri-dockerd, dockershim, balena-engine, LXD, and the NRI plugin socket) at their well-known paths, and at " +
 			"non-standard mount points found in /proc/self/mountinfo (a bind-mounted socket file, or a host /run mounted elsewhere). " +
 			"The socket is only stat'ed, never spoken to.",
 		Findings: []string{"host.runtime_socket.<socket path>"},

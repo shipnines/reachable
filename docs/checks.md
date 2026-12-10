@@ -46,7 +46,7 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **Container runtime socket** · category `host` · severity critical
 
-**What it does.** Looks for container runtime sockets (Docker, containerd, CRI-O, Podman) at their well-known paths, and at non-standard mount points found in /proc/self/mountinfo (a bind-mounted socket file, or a host /run mounted elsewhere). The socket is only stat'ed, never spoken to.
+**What it does.** Looks for container runtime sockets (Docker incl. its embedded containerd, containerd, CRI-O, Podman, cri-dockerd, dockershim, balena-engine, LXD, and the NRI plugin socket) at their well-known paths, and at non-standard mount points found in /proc/self/mountinfo (a bind-mounted socket file, or a host /run mounted elsewhere). The socket is only stat'ed, never spoken to.
 
 **Findings:** `host.runtime_socket.<socket path>`
 

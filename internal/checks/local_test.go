@@ -282,6 +282,13 @@ func TestRuntimeSocketOtherDistributions(t *testing.T) {
 		{"microk8s", "", "/var/snap/microk8s/common/run/containerd.sock", "host.runtime_socket.var_snap_microk8s_common_run_containerd_sock"},
 		{"microk8s run dir mounted", "120 100 0:30 /var/snap/microk8s/common/run /host/mk8s rw - ext4 /dev/sda1 rw\n", "/host/mk8s/containerd.sock", "host.runtime_socket.host_mk8s_containerd_sock"},
 		{"k0s run dir mounted", "121 100 0:24 / /host/run rw,nosuid - tmpfs tmpfs rw\n", "/host/run/k0s/containerd.sock", "host.runtime_socket.host_run_k0s_containerd_sock"},
+		{"docker embedded containerd", "", "/var/run/docker/containerd/containerd.sock", "host.runtime_socket.var_run_docker_containerd_containerd_sock"},
+		{"dockershim", "", "/var/run/dockershim.sock", "host.runtime_socket.var_run_dockershim_sock"},
+		{"balena-engine", "", "/var/run/balena-engine.sock", "host.runtime_socket.var_run_balena_engine_sock"},
+		{"lxd snap", "", "/var/snap/lxd/common/lxd/unix.socket", "host.runtime_socket.var_snap_lxd_common_lxd_unix_socket"},
+		{"nri", "", "/var/run/nri/nri.sock", "host.runtime_socket.var_run_nri_nri_sock"},
+		{"nri socket bind-mounted", "122 100 0:24 /nri/nri.sock /plugin/nri.sock rw - tmpfs tmpfs rw\n", "/plugin/nri.sock", "host.runtime_socket.plugin_nri_sock"},
+		{"host run with old docker", "123 100 0:24 / /host/run rw - tmpfs tmpfs rw\n", "/host/run/docker/containerd/containerd.sock", "host.runtime_socket.host_run_docker_containerd_containerd_sock"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -373,6 +380,24 @@ func TestCapabilityFindingsNodeWideCaps(t *testing.T) {
 		fs = capabilityFindings(dockerDefault | uint64(1)<<uint(c.bit))
 		if len(fs) != 1 || !strings.Contains(fs[0].Evidence, c.name) || fs[0].Severity != max(c.sev, check.Low) {
 			t.Errorf("docker default + %s: got %+v", c.name, fs)
+		}
+	}
+}
+
+// The NRI socket does not start containers; its finding says what a plugin
+// does instead.
+func TestRuntimeSocketNRIImpact(t *testing.T) {
+	env := testEnv(t)
+	writeFile(t, env, "/var/run/nri/nri.sock", "")
+	writeFile(t, env, "/run/containerd/containerd.sock", "")
+	fs, _ := RuntimeSocket{}.Run(context.Background(), env)
+	if len(fs) != 2 {
+		t.Fatalf("got %v", findingIDs(fs))
+	}
+	for _, f := range fs {
+		isNRI := strings.Contains(f.ID, "nri")
+		if (f.Impact == nriImpact) != isNRI {
+			t.Errorf("%s: impact %q", f.ID, f.Impact)
 		}
 	}
 }

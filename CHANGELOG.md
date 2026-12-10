@@ -73,6 +73,7 @@ public interface.
 
 ### Added
 
+- `host.runtime_socket`: also Docker 18.09–22.x's embedded containerd (`/run/docker/containerd/containerd.sock`), the dockershim CRI socket of Kubernetes ≤ 1.23 nodes, balena-engine, LXD (`/var/snap/lxd/common/lxd/unix.socket`, `/var/lib/lxd/unix.socket`) and the NRI plugin socket (`/var/run/nri/nri.sock`; a plugin adds host mounts, devices and OCI hooks to every new container), at their standard paths and inside a host `/run` mounted elsewhere. Critical, IDs follow `host.runtime_socket.<path>`.
 - `k8s.rbac.pods_proxy` (high; medium when limited by resourceNames): any verb on `pods/proxy` or `services/proxy` sends HTTP from the API server to pods and Services in scope, usually past NetworkPolicy, like `pods_portforward`.
 - `k8s.rbac.persistentvolumes_create` (high): Pod Security admission does not inspect PersistentVolumes, so a hostPath/local PV claimed by a pod mounts the node filesystem even where hostPath pods are forbidden (Kubernetes RBAC good-practices escalation path).
 - `k8s.rbac.networkpolicies_modify` (medium) and `k8s.rbac.cluster_networkpolicies_modify` (high): create/update/patch/delete on NetworkPolicies (`networking.k8s.io`, Cilium `ciliumnetworkpolicies`, Calico `networkpolicies`) or on cluster-wide policies (`adminnetworkpolicies`, `baselineadminnetworkpolicies`, `ciliumclusterwidenetworkpolicies`, Calico `globalnetworkpolicies`). Policies are additive, so one allow-all policy lifts the segmentation that `network.expect_deny` verifies; cluster-wide ones override every namespace.
