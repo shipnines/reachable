@@ -666,3 +666,4 @@ Newest entries at the bottom. One entry per iteration.
 - Attack paths: YARN, Spark, Nomad → `exec_into_other_pods`; CouchDB, Solr → `data_store_exfiltration`. Catalog, docs/checks.md, README, CHANGELOG updated.
 - Tests: `TestProbeComputeAndDocumentStores` (open → finding, no credentials sent, names never in evidence, unrelated 200/400 bodies and 401 quiet), `TestProbeComputeLookalikes` (9 cases), `TestComputeProbesRegistered`.
 - 2026-12-10T02:38Z loop A: done (compute/document-store probes).
+- 2026-12-10T02:38Z loop A: in progress — gap: k8s.rbac CSR approval (sign client certificates for any identity)
