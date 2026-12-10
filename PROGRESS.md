@@ -551,3 +551,9 @@ Newest entries at the bottom. One entry per iteration.
 - Fix (false positive): the NATS probe reported "accepts clients without authentication" for servers that require mutual TLS (`tls { verify: true }`), because only `auth_required` was read. A client certificate is client authentication, so an INFO with `tls_verify: true` is no longer reported (NATS protocol docs: "the client must provide a valid certificate during the TLS handshake"). `tls_required` without `tls_verify` is still reported, with "TLS required but no client certificate" in the evidence. `TestProbeNATS` extended (fails before the fix).
 - Reviewed without changes: Kafka Metadata v1 (still supported by Kafka 4.x brokers — KIP-896 removed no Metadata versions; protocol table lists v0–v13), Cassandra STARTUP v4 framing and stream check, MongoDB OP_MSG listDatabases, ZooKeeper/RabbitMQ/Consul/Docker reply checks. Noted, not changed: `srvr` is on ZooKeeper's default 4lw whitelist, so a server that requires SASL for sessions (`zookeeper.sessionRequireClientSASLAuth=true`) still gets the medium finding; telling them apart needs a ConnectRequest instead of `srvr`.
 - 2026-12-10T01:51Z loop B: review pass finished (binary-protocol probes).
+
+## 2026-12-10 — loop B (review: line-protocol probes, test gaps)
+
+- Fix (evidence hygiene): the Memcached and Redis probes put the server's first line (up to 4 KiB, any bytes) into evidence verbatim; a hostile service could fill the report with kilobytes or terminal escape sequences. Both now pass it through `oneLineASCII` and cap it at 64 bytes, like the NATS and ZooKeeper evidence.
+- Test gap: `probeMemcached` had no test (0 % coverage). `TestProbeMemcached` covers an open server, a SASL-enabled one (`CLIENT_ERROR unauthenticated` → nothing), and hostile replies for Memcached and Redis (fail before the fix).
+- 2026-12-10T01:53Z loop B: review pass finished (line-protocol probes).

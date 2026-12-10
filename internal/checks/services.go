@@ -364,7 +364,7 @@ func probeRedis(ctx context.Context, env *check.Env, addr string) (*check.Findin
 		Severity:    check.High,
 		Title:       "Redis answers without a password",
 		Impact:      "An attacker can read and modify cached data, sessions and queues, and on misconfigured servers write files to disk.",
-		Evidence:    addr + ": PING -> " + resp,
+		Evidence:    addr + ": PING -> " + truncate(oneLineASCII(resp), 64),
 		Remediation: "Enable requirepass / ACLs and restrict who can reach Redis with NetworkPolicy.",
 	}, nil
 }
@@ -379,7 +379,7 @@ func probeMemcached(ctx context.Context, env *check.Env, addr string) (*check.Fi
 		Severity:    check.Medium,
 		Title:       "Memcached answers without authentication",
 		Impact:      "An attacker can read and poison cached data.",
-		Evidence:    addr + ": " + resp,
+		Evidence:    addr + ": " + truncate(oneLineASCII(resp), 64),
 		Remediation: "Enable SASL or restrict access with NetworkPolicy.",
 	}, nil
 }

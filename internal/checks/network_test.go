@@ -181,6 +181,30 @@ func TestProbeRedis(t *testing.T) {
 	}
 }
 
+func TestProbeMemcached(t *testing.T) {
+	env := testEnv(t)
+	f, err := probeMemcached(context.Background(), env, fakeLineServer(t, "VERSION 1.6.21\r\n"))
+	if err != nil || f == nil || f.ID != "network.unauth_services.memcached" {
+		t.Fatalf("open memcached: %+v %v", f, err)
+	}
+	if !strings.HasSuffix(f.Evidence, ": VERSION 1.6.21") {
+		t.Errorf("evidence = %q", f.Evidence)
+	}
+	// SASL-enabled memcached refuses ASCII commands before authentication.
+	if f, _ := probeMemcached(context.Background(), env, fakeLineServer(t, "CLIENT_ERROR unauthenticated\r\n")); f != nil {
+		t.Errorf("SASL memcached reported: %+v", f)
+	}
+	// A hostile reply cannot put control characters or kilobytes into evidence.
+	f, _ = probeMemcached(context.Background(), env, fakeLineServer(t, "VERSION 1\x1b[2J"+strings.Repeat("A", 3000)+"\r\n"))
+	if f == nil || strings.ContainsRune(f.Evidence, 0x1b) || len(f.Evidence) > 128 {
+		t.Errorf("hostile evidence = %q", f.Evidence)
+	}
+	f, _ = probeRedis(context.Background(), env, fakeLineServer(t, "+PONG\x07"+strings.Repeat("B", 3000)+"\r\n"))
+	if f == nil || strings.ContainsRune(f.Evidence, 0x07) || len(f.Evidence) > 128 {
+		t.Errorf("hostile redis evidence = %+v", f)
+	}
+}
+
 func TestProbeKubeletReadOnly(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/pods" {
