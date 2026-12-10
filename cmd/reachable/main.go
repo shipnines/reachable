@@ -106,6 +106,7 @@ func scan(args []string, stdout, stderr io.Writer) int {
 	concurrency := fs.Int("concurrency", check.DefaultConcurrency, "maximum parallel network probes (1-256)")
 	baseline := fs.String("baseline", "", "previous JSON report: mark findings as new / unchanged / fixed")
 	failOnNew := fs.String("fail-on-new", "", "with --baseline: exit 2 if a NEW finding is at or above this severity")
+	fix := fs.Bool("fix", false, "add a \"How to close this\" section with ready-to-apply snippets (securityContext patch, NetworkPolicies, kubelet config); never applied")
 	failOn := fs.String("fail-on", "", "exit 2 if any finding is at or above this severity (info|low|medium|high|critical)")
 	if err := fs.Parse(args); err != nil {
 		return 64
@@ -232,6 +233,9 @@ func scan(args []string, stdout, stderr io.Writer) int {
 	rep := report.New(version, env.Context, results, time.Now())
 	if base != nil {
 		rep.ApplyBaseline(base)
+	}
+	if *fix {
+		rep.Fixes = report.BuildFixes(rep)
 	}
 
 	w := stdout

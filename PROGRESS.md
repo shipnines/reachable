@@ -368,3 +368,10 @@ Newest entries at the bottom. One entry per iteration.
 - Argo Workflows joins the `exec_into_other_pods` attack path. Catalog, docs/checks.md, README, CHANGELOG updated.
 - Tests: `TestProbeCICD` (open, unrelated 200s incl. `[]`/`[{"id":1}]`, 401, no credentials, no names in evidence), `TestProbeArgoWorkflows` (secret workflow body never in evidence, client auth mode 401, non-Argo version), `TestProbeHarborNoPublicProjects`. Item 32 `[x]`.
 - 2026-12-10T00:05Z loop B: in progress — PLAN item 34
+
+## 2026-12-10 — loop B (PLAN item 34: --fix suggestions)
+
+- New `--fix` flag: `report.BuildFixes` turns findings into templates, shown as "How to close this" in Markdown (fenced YAML, "Closes: <finding IDs>"), in text output, and as `fixes` in JSON. Rules: pod securityContext strategic-merge patch (runAsNonRoot, seccomp RuntimeDefault, drop ALL, readOnlyRootFilesystem, allowPrivilegeEscalation false, automountServiceAccountToken false) for `host.privileges.*`, `host.sandbox.*`, `host.cgroup_escape.*`, `k8s.sa_token.mounted`; default-deny egress NetworkPolicy with kube-dns allowed for `network.egress.*`; IMDS-blocking NetworkPolicy for `cloud.metadata.*`; KubeletConfiguration (anonymous off, Webhook authz, readOnlyPort 0) for open kubelets.
+- NetworkPolicies are additive allow-lists, so the IMDS policy (allow all except 169.254.169.254/32) would undo a default-deny egress policy; when both apply only default-deny is emitted, and it lists the metadata findings it also closes.
+- Namespace comes from the pod context and is used only if it is a valid DNS-1123 label, otherwise `<namespace>`. Snippets were checked to parse as YAML. Nothing is applied.
+- Tests: `TestBuildFixes`, `TestFixNamespace` (malformed namespaces never reach YAML), `TestFixesRendered` (absent without --fix; Markdown, text, JSON), `TestScanFix` (CLI). README flags and CHANGELOG updated. Item 34 `[x]`.

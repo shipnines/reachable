@@ -35,6 +35,11 @@ public interface.
   `/v2/_catalog?n=1` (high), Harbor public projects (medium), Nexus
   repositories (medium), Argo Workflows list by status code only
   (critical), Airflow `/api/v1/dags` (critical), Tekton Dashboard (high).
+- `--fix`: a "How to close this" section (Markdown, text, and `fixes` in
+  JSON) with templates generated from the findings — pod securityContext
+  patch, default-deny egress NetworkPolicy with DNS allowed, IMDS-blocking
+  NetworkPolicy (only when egress stays open), KubeletConfiguration. The
+  pod's namespace is filled in; nothing is ever applied.
 
 ## [0.1.0] — not yet tagged
 

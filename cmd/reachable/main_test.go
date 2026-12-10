@@ -171,3 +171,27 @@ func TestScanMaxDuration(t *testing.T) {
 		t.Fatalf("need at least two host checks, got %d", len(rep.Results))
 	}
 }
+
+func TestScanFix(t *testing.T) {
+	var out, errb bytes.Buffer
+	code := run([]string{"scan", "--no-network", "--format", "json", "--only", "host.privileges", "--fix"}, &out, &errb)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	var rep struct {
+		Summary struct {
+			Total int `json:"total"`
+		} `json:"summary"`
+		Fixes []struct {
+			ID string `json:"id"`
+		} `json:"fixes"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &rep); err != nil {
+		t.Fatal(err)
+	}
+	// Findings depend on where the test runs (root or not); fixes must
+	// follow them.
+	if (rep.Summary.Total > 0) != (len(rep.Fixes) > 0) {
+		t.Fatalf("findings %d, fixes %v", rep.Summary.Total, rep.Fixes)
+	}
+}

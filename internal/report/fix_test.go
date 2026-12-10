@@ -1,0 +1,112 @@
+package report
+
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rsk0-app/reachable/internal/check"
+)
+
+func reportWith(ns string, ids ...string) *Report {
+	var fs []check.Finding
+	for _, id := range ids {
+		fs = append(fs, check.Finding{ID: id, Severity: check.High, Title: id})
+	}
+	return New("v", &check.Context{Namespace: ns}, []check.Result{{Check: "x", Status: check.StatusFindings, Findings: fs}}, time.Unix(0, 0))
+}
+
+func fixIDs(fx []Fix) []string {
+	var out []string
+	for _, f := range fx {
+		out = append(out, f.ID)
+	}
+	return out
+}
+
+func TestBuildFixes(t *testing.T) {
+	cases := []struct {
+		name string
+		ids  []string
+		want string
+	}{
+		{"nothing", nil, ""},
+		{"privileges", []string{"host.privileges.root", "k8s.sa_token.mounted"}, "pod_security_context"},
+		{"egress", []string{"network.egress.http"}, "default_deny_egress"},
+		{"imds only", []string{"cloud.metadata.aws_role"}, "block_instance_metadata"},
+		// Default-deny already blocks IMDS; an allow-all-except-IMDS
+		// policy next to it would undo it.
+		{"egress and imds", []string{"network.egress.http", "cloud.metadata.aws_role"}, "default_deny_egress"},
+		{"kubelet", []string{"network.unauth_services.kubelet_readonly"}, "kubelet_auth"},
+		{"unrelated", []string{"secrets.env.aws_access_key", "network.unauth_services.kubeletx"}, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := BuildFixes(reportWith("shop", tc.ids...))
+			if strings.Join(fixIDs(got), ",") != tc.want {
+				t.Fatalf("got %v, want %q", fixIDs(got), tc.want)
+			}
+		})
+	}
+	fx := BuildFixes(reportWith("shop", "network.egress.http", "cloud.metadata.aws_role"))
+	if strings.Join(fx[0].Why, ",") != "cloud.metadata.aws_role,network.egress.http" {
+		t.Errorf("why = %v", fx[0].Why)
+	}
+}
+
+func TestFixNamespace(t *testing.T) {
+	fx := BuildFixes(reportWith("shop", "network.egress.http"))
+	if !strings.Contains(fx[0].Snippet, "namespace: shop\n") {
+		t.Errorf("snippet:\n%s", fx[0].Snippet)
+	}
+	// Unknown or malformed namespaces become a placeholder, never raw text
+	// in YAML.
+	for _, ns := range []string{"", "Shop", "a\nb: c", strings.Repeat("a", 64)} {
+		fx := BuildFixes(reportWith(ns, "network.egress.http"))
+		if !strings.Contains(fx[0].Snippet, "namespace: <namespace>\n") {
+			t.Errorf("ns %q: snippet:\n%s", ns, fx[0].Snippet)
+		}
+	}
+	fx = BuildFixes(reportWith("shop", "host.privileges.root"))
+	if !strings.Contains(fx[0].Note, "-n shop ") {
+		t.Errorf("note = %q", fx[0].Note)
+	}
+}
+
+func TestFixesRendered(t *testing.T) {
+	r := reportWith("shop", "network.egress.http", "host.privileges.root")
+	var md, txt, js bytes.Buffer
+	if err := r.WriteMarkdown(&md); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(md.String(), "How to close this") {
+		t.Fatal("fixes rendered without --fix")
+	}
+	r.Fixes = BuildFixes(r)
+	md.Reset()
+	if err := r.WriteMarkdown(&md); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.WriteText(&txt, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.WriteJSON(&js); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"## How to close this", "### Default-deny egress", "```yaml\napiVersion: networking.k8s.io/v1", "Closes: `network.egress.http`"} {
+		if !strings.Contains(md.String(), want) {
+			t.Errorf("markdown missing %q", want)
+		}
+	}
+	if !strings.Contains(txt.String(), "fix: Harden the pod's securityContext (host.privileges.root)") {
+		t.Errorf("text:\n%s", txt.String())
+	}
+	var back struct {
+		Fixes []Fix `json:"fixes"`
+	}
+	if err := json.Unmarshal(js.Bytes(), &back); err != nil || len(back.Fixes) != 2 {
+		t.Errorf("json fixes: %v %+v", err, back.Fixes)
+	}
+}

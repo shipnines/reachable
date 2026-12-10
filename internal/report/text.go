@@ -109,6 +109,14 @@ func (r *Report) WriteText(w io.Writer, color bool) error {
 		p("\n")
 	}
 
+	for _, fx := range r.Fixes {
+		p("%s %s (%s)\n", style("fix:", ansiBold), fx.Title, strings.Join(fx.Why, ", "))
+		if fx.Note != "" {
+			p("%s\n", style(fx.Note, ansiDim))
+		}
+		p("%s\n", fx.Snippet)
+	}
+
 	var counts []string
 	for s := check.Critical; s >= check.Info; s-- {
 		if n := r.Summary.BySev[s.String()]; n > 0 {

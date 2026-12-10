@@ -25,6 +25,8 @@ type Report struct {
 	// Baseline and Fixed are set by ApplyBaseline.
 	Baseline *BaselineSummary `json:"baseline,omitempty"`
 	Fixed    []check.Finding  `json:"fixed,omitempty"`
+	// Fixes are snippets to close the findings, set with --fix.
+	Fixes []Fix `json:"fixes,omitempty"`
 }
 
 // Summary counts findings by severity.
@@ -168,6 +170,19 @@ func (r *Report) WriteMarkdown(w io.Writer) error {
 			p("- **Fix:** %s\n", f.Remediation)
 		}
 		p("\n")
+	}
+
+	if len(r.Fixes) > 0 {
+		p("## How to close this\n\n")
+		p("_Templates generated from the findings above, with this pod's namespace filled in. Review them before applying; reachable applies nothing._\n\n")
+		for _, fx := range r.Fixes {
+			p("### %s\n\n", fx.Title)
+			p("Closes: `%s`\n\n", strings.Join(fx.Why, "`, `"))
+			if fx.Note != "" {
+				p("%s\n\n", fx.Note)
+			}
+			p("```%s\n%s```\n\n", fx.Language, fx.Snippet)
+		}
 	}
 
 	p("## Checks\n\n| Check | Status | Note |\n|---|---|---|\n")
