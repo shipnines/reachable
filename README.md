@@ -1,10 +1,11 @@
 # reachable
 
-**Trivy tells you what's vulnerable. reachable tells you what's reachable.**
+**If an attacker gets code execution in this pod, what can they get to?**
+The node, the Kubernetes API, cloud credentials, the databases next door,
+the internet: `reachable` runs inside a pod, container or VM and finds out,
+read-only.
 
-`reachable` answers one question: *if an attacker gets code execution right here — in this pod, container or VM — what can they get to?*
-
-It runs from the inside, the way an attacker with a foothold would look around, and turns what it sees into a short report. This is real output from the project's kind integration test, scanning from a deliberately insecure pod (privileged, root, containerd socket mounted, a ServiceAccount that can read Secrets, a password-less Redis next door):
+It looks around the way an attacker with a foothold would and turns what it sees into a short report. This is real output from the project's kind integration test, scanning from a deliberately insecure pod (privileged, root, containerd socket mounted, a ServiceAccount that can read Secrets, a password-less Redis next door):
 
 ```
 reachable it — host reachable-insecure-q68w7, uid 0, kubernetes ns reachable-it
