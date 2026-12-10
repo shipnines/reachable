@@ -180,3 +180,40 @@ func TestMirrorStatefulSetClaimsAndAppArmor(t *testing.T) {
 		t.Errorf("unexpected annotations copied:\n%s", raw)
 	}
 }
+
+// Generic ephemeral volumes (a new claim and disk per pod) and inline
+// single-attach disks (the production disk itself) are dropped like claims;
+// hostPath, configMap, secret, emptyDir and NFS keep their mounts.
+func TestMirrorDropsEphemeralAndInlineDisks(t *testing.T) {
+	in := `{"kind":"Pod","metadata":{"name":"etl","namespace":"batch"},"spec":{
+	 "volumes":[
+	  {"name":"scratch","ephemeral":{"volumeClaimTemplate":{"spec":{"accessModes":["ReadWriteOnce"],"resources":{"requests":{"storage":"100Gi"}}}}}},
+	  {"name":"ebs","awsElasticBlockStore":{"volumeID":"vol-0abc","fsType":"ext4"}},
+	  {"name":"pd","gcePersistentDisk":{"pdName":"etl-disk"}},
+	  {"name":"lun","iscsi":{"targetPortal":"10.0.0.5:3260","iqn":"iqn.2001-04.com.example:storage","lun":0}},
+	  {"name":"cache","emptyDir":{}},
+	  {"name":"logs","hostPath":{"path":"/var/log"}},
+	  {"name":"share","nfs":{"server":"nfs.batch","path":"/exports"}}],
+	 "containers":[{"name":"etl","volumeMounts":[
+	  {"name":"scratch","mountPath":"/scratch"},{"name":"ebs","mountPath":"/ebs"},{"name":"pd","mountPath":"/pd"},
+	  {"name":"lun","mountPath":"/lun"},{"name":"cache","mountPath":"/cache"},{"name":"logs","mountPath":"/host/log"},
+	  {"name":"share","mountPath":"/share"}]}]}}`
+	job, err := Build(strings.NewReader(in), Options{Image: "img"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := path(job, "metadata", "annotations", "reachable.dev/dropped-volumes"); got != "ebs,lun,pd,scratch" {
+		t.Errorf("dropped = %v", got)
+	}
+	var names []string
+	for _, v := range asList(path(job, "spec", "template", "spec", "volumes")) {
+		names = append(names, asObj(v)["name"].(string))
+	}
+	if strings.Join(names, ",") != "cache,logs,share" {
+		t.Errorf("volumes = %v", names)
+	}
+	c := asObj(asList(path(job, "spec", "template", "spec", "containers"))[0])
+	if ms := asList(c["volumeMounts"]); len(ms) != 3 {
+		t.Errorf("mounts = %v", ms)
+	}
+}

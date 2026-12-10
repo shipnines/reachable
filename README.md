@@ -125,7 +125,9 @@ kubectl -n shop logs job/reachable-mirror-api > api.json
 
 Env variables keep their names but get a placeholder value (`--copy-env`
 copies Secret/ConfigMap references, never literal values). Only the first
-container's volumes are copied, PersistentVolumeClaims are dropped, and
+container's volumes are copied, PersistentVolumeClaims, generic ephemeral
+volumes and inline cloud/block disks are dropped (listed in the
+`reachable.dev/dropped-volumes` annotation), and
 cloud-identity webhook env/volumes are left for the webhook to inject. The
 mirror pod has a readiness probe that never passes, so a Service that
 selects the copied labels never sends it traffic.

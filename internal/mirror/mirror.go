@@ -172,10 +172,20 @@ func Build(r io.Reader, o Options) (obj, error) {
 	}, nil
 }
 
+// Volume sources that are dropped like claims: generic ephemeral volumes
+// provision a new claim and disk for every pod (a side effect, and an empty
+// disk tells nothing about reachability), and inline single-attach disks are
+// the production data disk itself, which would not attach a second time.
+var droppedVolumeSources = []string{
+	"persistentVolumeClaim", "ephemeral",
+	"awsElasticBlockStore", "gcePersistentDisk", "azureDisk", "cinder",
+	"iscsi", "rbd", "fc", "vsphereVolume", "portworxVolume", "photonPersistentDisk", "scaleIO",
+}
+
 // copyVolumes returns the first container's mounts and the volumes they
 // use. PersistentVolumeClaims are dropped (with their mounts): a mirror must
 // not attach production data volumes, and ReadWriteOnce claims would not
-// schedule anyway.
+// schedule anyway. The same goes for droppedVolumeSources.
 func copyVolumes(first, podSpec obj) (mounts, volumes []any, dropped []string) {
 	byName := map[string]obj{}
 	for _, v := range asList(podSpec["volumes"]) {
@@ -194,8 +204,14 @@ func copyVolumes(first, podSpec obj) (mounts, volumes []any, dropped []string) {
 		v, ok := byName[n]
 		// No pod volume of that name: a StatefulSet volumeClaimTemplate
 		// (a PVC per replica). Dropped like any other claim.
-		_, pvc := v["persistentVolumeClaim"]
-		if !ok || pvc {
+		drop := false
+		for _, src := range droppedVolumeSources {
+			if _, has := v[src]; has {
+				drop = true
+				break
+			}
+		}
+		if !ok || drop {
 			if !contains(dropped, n) {
 				dropped = append(dropped, n)
 			}

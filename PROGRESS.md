@@ -1176,3 +1176,9 @@ Newest entries at the bottom. One entry per iteration.
 - 2026-12-10T05:58Z loop B: done (review: partition-relative mount roots).
 - 2026-12-10T06:00Z loop B: `FuzzMountInfoLine` now feeds whole multi-line tables through `hostRoots`, `matchSensitive`, `hostPathFindings` and `kernelInterfaceFindings` (empty temp root); 45 s / ~500k execs clean.
 - 2026-12-10T06:01Z loop B: in progress — review: job --from copies ephemeral and inline single-attach disk volumes
+
+## 2026-12-10 — loop B (review: job --from volume copying)
+
+- Bug (side effect): `copyVolumes` dropped only `persistentVolumeClaim` volumes. Generic `ephemeral` volumes were copied, so each mirror Job provisioned a new PVC and cloud disk (an empty disk adds nothing to reachability); inline single-attach disks (`awsElasticBlockStore`, `gcePersistentDisk`, `azureDisk`, `cinder`, `iscsi`, `rbd`, `fc`, `vsphereVolume`, `portworxVolume`, `photonPersistentDisk`, `scaleIO`) were copied, i.e. the production disk itself, which either attaches next to the workload or keeps the Job Pending (Multi-Attach). Now dropped and listed in `reachable.dev/dropped-volumes`. hostPath, NFS, configMap/secret/projected/emptyDir still copied (they decide what the pod reaches).
+- Test: `TestMirrorDropsEphemeralAndInlineDisks`; mutation-checked. README and CHANGELOG updated.
+- 2026-12-10T06:02Z loop B: done (review: job --from volume copying).
