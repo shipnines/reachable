@@ -239,3 +239,52 @@ func TestCloudMetadataSkipsDeadHost(t *testing.T) {
 		t.Fatalf("got %v", findingIDs(fs))
 	}
 }
+
+// DigitalOcean and Hetzner answer a bare numeric instance ID; only that
+// endpoint is asked, and the ID stays out of the evidence.
+func TestMetadataDigitalOceanHetzner(t *testing.T) {
+	for _, tc := range []struct {
+		name, path, id string
+		set            func(env *check.Env, url string)
+	}{
+		{"digitalocean", "/metadata/v1/id", "cloud.metadata.digitalocean", func(e *check.Env, u string) { e.IMDS.DigitalOcean = u }},
+		{"hetzner", "/hetzner/v1/metadata/instance-id", "cloud.metadata.hetzner", func(e *check.Env, u string) { e.IMDS.Hetzner = u }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var paths []string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				paths = append(paths, r.URL.Path)
+				if r.URL.Path != tc.path {
+					w.WriteHeader(http.StatusNotFound)
+					return
+				}
+				_, _ = w.Write([]byte("3141592653\n"))
+			}))
+			defer srv.Close()
+			env := testEnv(t)
+			tc.set(env, srv.URL)
+			fs, err := CloudMetadata{}.Run(context.Background(), env)
+			if err != nil || len(fs) != 1 || fs[0].ID != tc.id || fs[0].Severity != check.Medium {
+				t.Fatalf("got %v %v", findingIDs(fs), err)
+			}
+			if strings.Contains(fs[0].Evidence, "3141592653") {
+				t.Errorf("instance ID in evidence: %q", fs[0].Evidence)
+			}
+			for _, p := range paths {
+				if strings.Contains(p, "user-data") || strings.Contains(p, "userdata") {
+					t.Errorf("requested %s", p)
+				}
+			}
+		})
+	}
+	// An HTML page or JSON on the same path is some other service.
+	for _, body := range []string{"<html>1</html>", `{"id":1}`, "", "12345678901234567890123"} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(body)) }))
+		env := testEnv(t)
+		env.IMDS.DigitalOcean, env.IMDS.Hetzner = srv.URL, srv.URL
+		if fs, _ := (CloudMetadata{}).Run(context.Background(), env); len(fs) != 0 {
+			t.Errorf("%q reported: %v", body, findingIDs(fs))
+		}
+		srv.Close()
+	}
+}

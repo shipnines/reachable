@@ -25,7 +25,7 @@ func (CloudMetadata) Category() string { return "cloud" }
 // imdsRequests is the most metadata requests one run makes in sequence:
 // AWS IMDSv1 listing, IMDSv2 token, role listing, GCP, Azure, OCI, then
 // Alibaba's listing, token, token listing and role listing.
-const imdsRequests = 10
+const imdsRequests = 12
 
 // Budget covers every request timing out after connecting (2 × Timeout
 // each, the HTTP client limit). The default 4 × Timeout was used up by a
@@ -64,6 +64,8 @@ func (CloudMetadata) Run(ctx context.Context, env *check.Env) ([]check.Finding, 
 		{env.IMDS.Azure, probeAzure},
 		{env.IMDS.OCI, probeOCI},
 		{env.IMDS.Alibaba, probeAlibaba},
+		{env.IMDS.DigitalOcean, probeDigitalOcean},
+		{env.IMDS.Hetzner, probeHetzner},
 	} {
 		if answered || down(p.base) {
 			continue
@@ -411,3 +413,63 @@ func probeAlibaba(ctx context.Context, env *check.Env) ([]check.Finding, bool) {
 
 // RAM role names: letters, digits, '.', '-' and '_' (max 64).
 var alibabaRoleRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+
+// numericID reports whether body is a bare instance ID such as DigitalOcean
+// and Hetzner return (digits, optionally newline-terminated).
+func numericID(body string) bool {
+	b := strings.TrimSpace(body)
+	if b == "" || len(b) > 20 {
+		return false
+	}
+	for _, r := range b {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// probeDigitalOcean asks the droplet metadata service for the droplet ID
+// only. The same service serves user-data (on DOKS and many droplets it
+// carries bootstrap secrets) without any header; it is never requested.
+func probeDigitalOcean(ctx context.Context, env *check.Env) ([]check.Finding, bool) {
+	base := strings.TrimRight(env.IMDS.DigitalOcean, "/")
+	if base == "" {
+		return nil, false
+	}
+	code, body, err := get(ctx, env.InsecureHTTP, http.MethodGet, base+"/metadata/v1/id", nil)
+	if err != nil || code != http.StatusOK || !numericID(body) {
+		return nil, false
+	}
+	return []check.Finding{{
+		ID:       "cloud.metadata.digitalocean",
+		Severity: check.Medium,
+		Title:    "DigitalOcean droplet metadata service is reachable",
+		Impact: "Code running here can read the node's metadata without any header, including user-data, which on DigitalOcean " +
+			"Kubernetes and many droplets carries bootstrap configuration and secrets for the node.",
+		Evidence:    "GET " + base + "/metadata/v1/id returned a droplet ID (ID and user-data not recorded or requested)",
+		Remediation: "Block pod access to 169.254.169.254 with a NetworkPolicy (egress except 169.254.169.254/32) and keep secrets out of droplet user-data.",
+	}}, true
+}
+
+// probeHetzner asks the Hetzner Cloud metadata service for the server ID
+// only; user-data (cloud-init, often with join tokens) is never requested.
+func probeHetzner(ctx context.Context, env *check.Env) ([]check.Finding, bool) {
+	base := strings.TrimRight(env.IMDS.Hetzner, "/")
+	if base == "" {
+		return nil, false
+	}
+	code, body, err := get(ctx, env.InsecureHTTP, http.MethodGet, base+"/hetzner/v1/metadata/instance-id", nil)
+	if err != nil || code != http.StatusOK || !numericID(body) {
+		return nil, false
+	}
+	return []check.Finding{{
+		ID:       "cloud.metadata.hetzner",
+		Severity: check.Medium,
+		Title:    "Hetzner Cloud metadata service is reachable",
+		Impact: "Code running here can read the server's metadata without any header, including user-data, where cloud-init " +
+			"configurations often carry cluster join tokens, registry credentials or API tokens.",
+		Evidence:    "GET " + base + "/hetzner/v1/metadata/instance-id returned a server ID (ID and user-data not recorded or requested)",
+		Remediation: "Block pod access to 169.254.169.254 with a NetworkPolicy (egress except 169.254.169.254/32) and keep secrets out of server user-data.",
+	}}, true
+}

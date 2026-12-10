@@ -27,6 +27,9 @@ type IMDSEndpoints struct {
 	Azure   string
 	OCI     string
 	Alibaba string
+	// DigitalOcean and Hetzner Cloud also serve 169.254.169.254.
+	DigitalOcean string
+	Hetzner      string
 }
 
 // Env is everything a check may touch. Production values come from
@@ -146,6 +149,9 @@ func NewEnv(timeout time.Duration) *Env {
 			Azure:   "http://169.254.169.254",
 			OCI:     "http://169.254.169.254",
 			Alibaba: "http://100.100.100.200",
+			// Same link-local address as AWS, Azure and OCI.
+			DigitalOcean: "http://169.254.169.254",
+			Hetzner:      "http://169.254.169.254",
 		},
 		Context: &Context{Hostname: hostname},
 	}

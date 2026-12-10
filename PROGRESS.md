@@ -843,3 +843,9 @@ Newest entries at the bottom. One entry per iteration.
 - 2026-12-10T03:43Z loop A: done (Kafka Connect).
 - 2026-12-10T03:43Z loop B: in progress — review: reachable serve (metrics, rescan loop, handlers), --scan-cidr and --expect-deny parsing
 - 2026-12-10T03:44Z loop A: in progress — gap: cloud.metadata for DigitalOcean and Hetzner Cloud
+
+## 2026-12-10 — loop A (gap: DigitalOcean and Hetzner Cloud metadata)
+
+- Gap: `cloud.metadata` did not know DigitalOcean or Hetzner Cloud. Both serve metadata at 169.254.169.254 without any header, including user-data (DOKS node bootstrap configuration, cloud-init join tokens). New `cloud.metadata.digitalocean` and `cloud.metadata.hetzner` (medium): one GET each of the instance-ID endpoint (`/metadata/v1/id`, `/hetzner/v1/metadata/instance-id`), reported only for a bare numeric reply; the ID is not recorded and user-data is never requested. Asked only when no earlier provider answered and the shared address was not found down; `imdsRequests` 10 → 12 so the budget still covers every request timing out. `--fix` IMDS block applies via the `cloud.metadata.` prefix.
+- Tests: `TestMetadataDigitalOceanHetzner` (both providers, ID must not leak, no user-data path, four look-alike bodies). Catalog, docs, README, CHANGELOG updated.
+- 2026-12-10T03:45Z loop A: done (DigitalOcean/Hetzner metadata).

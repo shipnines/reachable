@@ -130,10 +130,11 @@ var docs = map[string]Doc{
 	"cloud.metadata": {
 		Min: check.Medium, Max: check.High,
 		Does: "Queries the instance metadata service (169.254.169.254) the way the cloud SDKs do: AWS IMDSv2 and IMDSv1, " +
-			"the instance role name, GCP, Azure and Oracle Cloud metadata, and Alibaba Cloud ECS metadata (100.100.100.200, " +
+			"the instance role name, GCP, Azure, Oracle Cloud, DigitalOcean and Hetzner Cloud metadata (instance ID only, never user-data), and Alibaba Cloud ECS metadata (100.100.100.200, " +
 			"incl. hardened token mode and the RAM role name). Credentials are never requested.",
 		Findings: []string{"cloud.metadata.aws_reachable", "cloud.metadata.aws_imdsv1", "cloud.metadata.aws_role",
-			"cloud.metadata.gcp", "cloud.metadata.azure", "cloud.metadata.oci", "cloud.metadata.alibaba", "cloud.metadata.alibaba_role"},
+			"cloud.metadata.gcp", "cloud.metadata.azure", "cloud.metadata.oci", "cloud.metadata.alibaba", "cloud.metadata.alibaba_role",
+			"cloud.metadata.digitalocean", "cloud.metadata.hetzner"},
 		Fix: "Block 169.254.169.254 (and 100.100.100.200 on Alibaba Cloud) from pods with a NetworkPolicy, require IMDSv2 with a hop limit of 1 on AWS, enable GKE " +
 			"Workload Identity / metadata concealment, and give workloads their own identity instead of the node's.",
 	},
