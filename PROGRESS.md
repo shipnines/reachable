@@ -617,3 +617,4 @@ Newest entries at the bottom. One entry per iteration.
 - Attack paths: `k8s.rbac.wildcard` removed from `pod_create_node_takeover` and `token_to_cluster_admin`; a wildcard that covers pods, bindings etc. already raises those specific findings, which carry the paths (a wildcard on rolebindings alone no longer claims "may create pods"). Listed as standalone in `TestRBACFindingsInAttackPaths`.
 - Test: `TestRBACWildcardScope` (10 cases).
 - 2026-12-10T02:31Z loop A: review pass finished (cloud.metadata, network.egress, serve reviewed without changes; ProbeByName and helpers fine; `go test -race -count=4 ./...` clean, no flaky tests).
+- 2026-12-10T02:29Z loop A: in progress — review: egress depth (direct IP TLS, exfil ports), network.expect_deny
