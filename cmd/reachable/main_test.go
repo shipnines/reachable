@@ -176,6 +176,24 @@ func TestScanMaxDuration(t *testing.T) {
 	if len(rep.Results) < 2 {
 		t.Fatalf("need at least two host checks, got %d", len(rep.Results))
 	}
+	// JSON on stdout: no warning, `kubectl logs` would mix it into the JSON.
+	if strings.Contains(errb.String(), "did not finish") {
+		t.Errorf("warning with JSON on stdout: %q", errb.String())
+	}
+	// Markdown, or JSON to a file: failed checks are called out on stderr.
+	for _, args := range [][]string{
+		{"scan", "--no-network", "--format", "md", "--only", "host", "--max-duration", "1ns"},
+		{"scan", "--no-network", "--format", "json", "--out", filepath.Join(t.TempDir(), "r.json"), "--only", "host", "--max-duration", "1ns"},
+	} {
+		out.Reset()
+		errb.Reset()
+		if code := run(args, &out, &errb); code != 0 {
+			t.Fatalf("%v: exit %d", args, code)
+		}
+		if !strings.Contains(errb.String(), "check(s) did not finish, results are incomplete: host.") {
+			t.Errorf("%v: stderr %q", args, errb.String())
+		}
+	}
 }
 
 func TestScanFix(t *testing.T) {
@@ -237,6 +255,17 @@ func TestMergeCLI(t *testing.T) {
 	if code := run([]string{"merge", bad}, &out, &errb); code != 64 {
 		t.Errorf("non-reachable JSON accepted: exit %d", code)
 	}
+	// A merged report is not a scan report: merging it again would read
+	// as an empty, clean scan.
+	merged := dir + "/merged.json"
+	out.Reset()
+	if code := run(append([]string{"merge", "--format", "json", "--out", merged}, paths...), &out, &errb); code != 0 {
+		t.Fatalf("merge --out: %d %s", code, errb.String())
+	}
+	errb.Reset()
+	if code := run([]string{"merge", merged, paths[0]}, &out, &errb); code != 64 || !strings.Contains(errb.String(), "not a scan report") {
+		t.Errorf("merged report accepted as input: exit %d, %q", code, errb.String())
+	}
 }
 
 func TestScanNotify(t *testing.T) {
@@ -271,6 +300,32 @@ func TestScanNotify(t *testing.T) {
 	}
 	if rep.Summary.Total > 0 && (!bytes.Contains(body, []byte(`"text":"reachable: `)) || bytes.Contains(body, []byte("evidence"))) {
 		t.Errorf("payload %s", body)
+	}
+}
+
+// A failed webhook is reported after the report: `kubectl logs` mixes
+// stderr into stdout, and the JSON must come first to stay parseable.
+func TestScanNotifyWarningAfterReport(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer srv.Close()
+	t.Setenv("REACHABLE_TEST_DB_PASSWORD", "x")
+	empty := filepath.Join(t.TempDir(), "empty.json")
+	if err := os.WriteFile(empty, []byte(`{"tool":"reachable","results":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var both bytes.Buffer
+	args := []string{"scan", "--no-network", "--format", "json", "--only", "secrets.env", "--baseline", empty, "--notify-url", srv.URL + "/hook", "--notify-min", "info"}
+	if code := run(args, &both, &both); code != 0 {
+		t.Fatalf("exit %d: %s", code, both.String())
+	}
+	var rep map[string]any
+	if err := json.NewDecoder(bytes.NewReader(both.Bytes())).Decode(&rep); err != nil {
+		t.Fatalf("combined stream does not start with the JSON report: %v\n%s", err, both.String())
+	}
+	if !strings.Contains(both.String(), "}\nwarning: notify ") {
+		t.Fatalf("notify warning missing or not after the report:\n%s", both.String())
 	}
 }
 

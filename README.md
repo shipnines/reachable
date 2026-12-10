@@ -194,7 +194,8 @@ or a search term that matches one ID (`reachable explain jupyter`). What is comi
 --scan-cidr CIDR,... opt-in: probe every host in these ranges (at most /22 in total)
 --ports p,...        extra TCP ports for --scan-cidr hosts
 --only / --skip      run or skip checks by ID or prefix (e.g. --only network)
---fail-on SEVERITY   exit 2 if a finding is at or above SEVERITY
+--fail-on SEVERITY   exit 2 if a finding is at or above SEVERITY (checks that failed find nothing:
+                     they are named on stderr, except for JSON on stdout, which has each check's status)
 --baseline FILE      compare with a previous JSON report (new / unchanged / fixed)
 --fail-on-new SEV    with --baseline: exit 2 only for NEW findings at or above SEV
 --fix                add "How to close this": securityContext patch, Pod Security labels, NetworkPolicies, kubelet config, RBAC binding lookup (templates, never applied)

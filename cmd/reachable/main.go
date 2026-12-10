@@ -491,14 +491,15 @@ func scan(args []string, stdout, stderr io.Writer) int {
 	if *fix {
 		rep.Fixes = report.BuildFixes(rep)
 	}
+	// A failed notification is reported but does not change the exit code:
+	// the scan itself succeeded and its report is written below. The
+	// warning is printed after the report, so a stream that mixes stderr
+	// into stdout (`kubectl logs`) still starts with the JSON.
+	var notifyErr error
 	if *notifyURL != "" {
-		// A failed notification is reported but does not change the exit
-		// code: the scan itself succeeded and its report is written below.
 		if p := notify.Build(rep, notifyThreshold); p != nil {
 			nctx, cancel := context.WithTimeout(context.Background(), notifyBudget)
-			if err := notify.Send(nctx, notify.Client(notifyAttemptTimeout), *notifyURL, p); err != nil {
-				fmt.Fprintln(stderr, "warning:", err)
-			}
+			notifyErr = notify.Send(nctx, notify.Client(notifyAttemptTimeout), *notifyURL, p)
 			cancel()
 		}
 	}
@@ -534,6 +535,16 @@ func scan(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
+	if notifyErr != nil {
+		fmt.Fprintln(stderr, "warning:", notifyErr)
+	}
+	// A failed check produces no findings, so a gate on --fail-on would pass
+	// on a scan that never looked. Say so where CI logs show it. Not for
+	// JSON on stdout: `kubectl logs` mixes stderr into that stream and the
+	// JSON already carries each check's status.
+	if failed := failedChecks(rep); len(failed) > 0 && (*format != "json" || *out != "") {
+		fmt.Fprintf(stderr, "warning: %d check(s) did not finish, results are incomplete: %s\n", len(failed), strings.Join(failed, ", "))
+	}
 	if *failOn != "" && rep.Summary.Total > 0 && rep.Summary.Worst >= threshold {
 		return 2
 	}
@@ -675,4 +686,15 @@ func isTerminal(w io.Writer) bool {
 // colorAllowed honours NO_COLOR (https://no-color.org) and TERM=dumb.
 func colorAllowed() bool {
 	return os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb"
+}
+
+// failedChecks returns the IDs of checks that ended with an error.
+func failedChecks(rep *report.Report) []string {
+	var out []string
+	for _, r := range rep.Results {
+		if r.Status == check.StatusError {
+			out = append(out, r.Check)
+		}
+	}
+	return out
 }

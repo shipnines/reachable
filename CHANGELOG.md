@@ -9,6 +9,8 @@ public interface.
 
 ### Fixed
 
+- `scan --notify-url`: a failed webhook's warning was written to stderr before the report; with `kubectl logs` (which mixes both streams) the saved JSON started with `warning:` and could not be parsed. It is now written after the report.
+- `scan`: checks that ended with an error (budget exceeded, API errors) find nothing, so a `--fail-on` gate passed silently on a scan that never looked. They are now named in a warning on stderr for Markdown/text output and for `--out`; JSON on stdout is left alone because `kubectl logs` mixes the streams and the JSON has each check's status.
 - `k8s.api_anonymous` also asks the pod's own namespace for secrets and pods when the cluster-wide list is refused: a RoleBinding granting `system:anonymous` or `system:unauthenticated` access in one namespace was missed. Same finding IDs; the title names the namespace.
 - `reachable merge`: a pod whose checks failed (budget exceeded, API errors) was listed as "0 findings" like a clean pod. Sources now carry `failed_checks`, the Markdown sources table has a "Failed checks" column and a warning line, and incomplete sources sort before clean ones.
 - `reachable merge` and `--baseline` accepted a merged report (`"kind": "merge"`) as a scan report and read it as an empty, clean scan; it is now refused with an explanation.
