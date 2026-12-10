@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -211,5 +212,45 @@ func TestMetricsMarkersBeyondFirstChunk(t *testing.T) {
 	}
 	if f, _ := probeNodeExporter(context.Background(), env, serve(t, "/metrics", big)); f != nil {
 		t.Errorf("reported without marker: %+v", f)
+	}
+}
+
+// Standalone cAdvisor answers /api/v1.3/machine without authentication;
+// only the core count is kept, and a long machine document (topology on a
+// big node) is read only as far as the identifying fields.
+func TestProbeCAdvisor(t *testing.T) {
+	machine := `{"timestamp":"2026-12-10T04:00:00Z","vendor_id":"GenuineIntel","num_cores":8,"num_physical_cores":4,"num_sockets":1,"cpu_frequency_khz":2400000,"memory_capacity":33554432000,"swap_capacity":0,"machine_id":"secret-machine-id","system_uuid":"secret-uuid","boot_id":"secret-boot","filesystems":[],"topology":[`
+	long := machine + strings.Repeat(`{"node_id":0,"memory":1,"cores":[{"core_id":0,"thread_ids":[0,1]}]},`, 2000) // past the read limit, cut
+	for _, tc := range []struct{ name, body string }{
+		{"whole", machine + `],"cloud_provider":"AWS","instance_type":"m5.large","instance_id":"secret-instance"}`},
+		{"cut", long},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			addr, auth := httpFixture(t, "/api/v1.3/machine", http.StatusOK, tc.body)
+			f, err := probeCAdvisor(context.Background(), testEnv(t), addr)
+			if err != nil || f == nil || f.ID != "network.unauth_services.cadvisor" || f.Severity != check.Low {
+				t.Fatalf("got %+v %v", f, err)
+			}
+			if !strings.Contains(f.Evidence, "(8 cores; machine and instance IDs not recorded") || strings.Contains(f.Evidence, "secret-") {
+				t.Errorf("evidence = %q", f.Evidence)
+			}
+			if atomic.LoadInt32(auth) != 0 {
+				t.Errorf("probe sent credentials")
+			}
+		})
+	}
+	for _, other := range []string{
+		`{"num_cores":8,"memory_capacity":1}`,                    // no machine_id
+		`{"num_cores":8,"machine_id":"a"}`,                       // no memory_capacity
+		`{"num_cores":"8","memory_capacity":1,"machine_id":"a"}`, // not a number
+		`{"num_cores":0,"memory_capacity":1,"machine_id":"a"}`,   // no cores
+		`{"num_cores":8,"memory_capacity":1,"machine_id":null}`,  // null id
+		`[{"num_cores":8}]`,
+		`<html>other app</html>`,
+	} {
+		addr, _ := httpFixture(t, "/api/v1.3/machine", http.StatusOK, other)
+		if f, _ := probeCAdvisor(context.Background(), testEnv(t), addr); f != nil {
+			t.Errorf("look-alike %s reported: %+v", other, f)
+		}
 	}
 }

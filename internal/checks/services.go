@@ -122,6 +122,7 @@ var probes = []probe{
 	// Node-local services, mostly reached via 127.0.0.1 with hostNetwork.
 	{"kubelet-healthz", []int{10248}, probeKubeletHealthz},
 	{"node-exporter", []int{9100}, probeNodeExporter},
+	{"cadvisor", []int{8080, 4194}, probeCAdvisor},
 	{"runtime-metrics", []int{1338, 9537, 9323}, probeRuntimeMetrics},
 }
 

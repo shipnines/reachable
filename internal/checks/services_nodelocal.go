@@ -3,6 +3,8 @@ package checks
 import (
 	"bufio"
 	"context"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -138,5 +140,65 @@ func probeRuntimeMetrics(ctx context.Context, env *check.Env, addr string) (*che
 			"this workload.",
 		Evidence:    "http://" + addr + path + " -> 200 (container runtime metrics)",
 		Remediation: "Keep runtime metrics on loopback and do not run workloads with hostNetwork: true unless they are node agents.",
+	}, nil
+}
+
+// probeCAdvisor asks a cAdvisor API for the node's machine info. Standalone
+// cAdvisor (8080, or 4194 on old kubelets) has no authentication: its API
+// lists every container on the node with names, labels (pod, namespace),
+// images and resource use, and environment variables where
+// --env_metadata_whitelist allows them. Only the core count is kept
+// (machine, system and boot IDs and cloud instance IDs are not); no
+// container is listed. The machine document can be long (topology,
+// filesystems), so it is streamed and decoding stops once the fields that
+// identify it have been seen.
+func probeCAdvisor(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/api/v1.3/machine", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	// {"timestamp":"…","num_cores":8,…,"memory_capacity":33554432000,…,"machine_id":"…",…}
+	dec := json.NewDecoder(strings.NewReader(body))
+	if !expectDelim(dec, '{') {
+		return nil, nil
+	}
+	var cores, memory *int64
+	machineID := false
+	for (cores == nil || memory == nil || !machineID) && dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return nil, nil
+		}
+		var raw json.RawMessage
+		if dec.Decode(&raw) != nil {
+			return nil, nil
+		}
+		switch key {
+		case "num_cores", "memory_capacity":
+			var n int64
+			if json.Unmarshal(raw, &n) != nil {
+				return nil, nil
+			}
+			if key == "num_cores" {
+				cores = &n
+			} else {
+				memory = &n
+			}
+		case "machine_id":
+			var s string
+			machineID = string(raw) != "null" && json.Unmarshal(raw, &s) == nil
+		}
+	}
+	if cores == nil || memory == nil || !machineID || *cores <= 0 {
+		return nil, nil
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.cadvisor",
+		Severity: check.Low,
+		Title:    "cAdvisor API answers without authentication",
+		Impact: "Anyone who reaches it can list every container on the node with its name, pod and namespace labels, image and " +
+			"resource use (and environment variables where whitelisted): a map of the node's workloads for choosing targets.",
+		Evidence:    fmt.Sprintf("%s -> 200 without credentials (%d cores; machine and instance IDs not recorded, no containers listed)", url, *cores),
+		Remediation: "Use the kubelet's built-in cAdvisor metrics instead of a standalone cAdvisor, or bind it to localhost behind kube-rbac-proxy, and restrict its port with NetworkPolicy.",
 	}, nil
 }

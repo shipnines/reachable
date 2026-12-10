@@ -61,6 +61,7 @@ public interface.
 
 ### Added
 
+- `network.unauth_services.cadvisor` (low, ports 8080/4194): standalone cAdvisor API without authentication — every container on the node listed with pod/namespace labels, images and resource use. One `GET /api/v1.3/machine` (streamed; stops once `num_cores`, `memory_capacity` and `machine_id` are seen); only the core count is kept; container, Docker and spec endpoints are never requested (added to the request guard).
 - `network.unauth_services.netdata` (medium, port 19999): Netdata agent answering `/api/v1/info` without authentication — live host and container metrics and, on recent agents, functions listing every process command line and network connection. Only the version and mirrored-host count are kept; functions are never called (added to the request guard).
 - `network.unauth_services.redisinsight` (high, ports 5540/8001): RedisInsight answering `/api/info` (it has no authentication, so every Redis database saved in it can be opened with the stored credentials and any command run). Only the app version is kept; the saved database list is never requested (added to the request guard). Joins the open-data-store attack path.
 - `network.unauth_services.meilisearch` (high, port 7700): Meilisearch without a master key — every document and index readable, writable and deletable. One `GET /indexes?limit=1`; index count from `total`, uids not recorded; documents, keys and dumps never requested (added to the request guard). Joins the open-data-store attack path.
