@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rsk0-app/reachable/internal/check"
 	"github.com/rsk0-app/reachable/internal/report"
@@ -84,7 +85,13 @@ func clean(s string) string {
 		return r
 	}, s)
 	if len(s) > 200 {
-		s = s[:200] + "…"
+		// Cut on a rune boundary: a split multi-byte character would
+		// reach the receiver as U+FFFD.
+		cut := 200
+		for cut > 0 && !utf8.RuneStart(s[cut]) {
+			cut--
+		}
+		s = s[:cut] + "…"
 	}
 	return s
 }

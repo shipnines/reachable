@@ -47,6 +47,8 @@ var webhookEnv = []string{"AWS_ROLE_ARN", "AWS_WEB_IDENTITY_TOKEN_FILE", "AWS_RE
 	"AWS_STS_REGIONAL_ENDPOINTS", "AWS_CONTAINER_CREDENTIALS_FULL_URI", "AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE",
 	"AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_FEDERATED_TOKEN_FILE", "AZURE_AUTHORITY_HOST"}
 
+const appArmorPrefix = "container.apparmor.security.beta.kubernetes.io/"
+
 var webhookVolumes = []string{"aws-iam-token", "eks-pod-identity-token", "azure-identity-token"}
 
 // Pod spec fields copied as they are.
@@ -125,6 +127,16 @@ func Build(r io.Reader, o Options) (obj, error) {
 	}
 	spec["containers"] = []any{c}
 
+	podAnnotations := obj{MirrorAnnotation: kind + "/" + name}
+	// The legacy per-container AppArmor annotation is still honoured; it
+	// names the container, so it is renamed to ours. Without it the mirror
+	// would run under a different profile than the workload.
+	if fn, _ := first["name"].(string); fn != "" {
+		if v, ok := asObj(podMeta["annotations"])[appArmorPrefix+fn]; ok {
+			podAnnotations[appArmorPrefix+"reachable"] = v
+		}
+	}
+
 	labels := obj{}
 	for k, v := range asObj(podMeta["labels"]) {
 		if !contains(controllerLabels, k) {
@@ -152,7 +164,7 @@ func Build(r io.Reader, o Options) (obj, error) {
 			"ttlSecondsAfterFinished": 3600,
 			"activeDeadlineSeconds":   600,
 			"template": obj{
-				"metadata": obj{"labels": labels, "annotations": obj{MirrorAnnotation: kind + "/" + name}},
+				"metadata": obj{"labels": labels, "annotations": podAnnotations},
 				"spec":     spec,
 			},
 		},
@@ -175,11 +187,14 @@ func copyVolumes(first, podSpec obj) (mounts, volumes []any, dropped []string) {
 	for _, m := range asList(first["volumeMounts"]) {
 		mo := asObj(m)
 		n, _ := mo["name"].(string)
-		v, ok := byName[n]
-		if !ok || contains(webhookVolumes, n) {
+		if n == "" || contains(webhookVolumes, n) {
 			continue
 		}
-		if _, pvc := v["persistentVolumeClaim"]; pvc {
+		v, ok := byName[n]
+		// No pod volume of that name: a StatefulSet volumeClaimTemplate
+		// (a PVC per replica). Dropped like any other claim.
+		_, pvc := v["persistentVolumeClaim"]
+		if !ok || pvc {
 			if !contains(dropped, n) {
 				dropped = append(dropped, n)
 			}

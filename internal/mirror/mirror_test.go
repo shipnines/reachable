@@ -139,3 +139,39 @@ func TestMirrorRejects(t *testing.T) {
 		t.Errorf("long name: %v %v", err, job["metadata"])
 	}
 }
+
+// StatefulSet data volumes come from volumeClaimTemplates, not from
+// spec.volumes: their mounts are dropped and noted like other claims. The
+// legacy AppArmor annotation follows the first container under our name.
+func TestMirrorStatefulSetClaimsAndAppArmor(t *testing.T) {
+	in := `{"apiVersion":"apps/v1","kind":"StatefulSet","metadata":{"name":"db","namespace":"data"},
+	 "spec":{"volumeClaimTemplates":[{"metadata":{"name":"pgdata"}}],
+	  "template":{"metadata":{"labels":{"app":"db","controller-revision-hash":"db-6f"},
+	   "annotations":{"container.apparmor.security.beta.kubernetes.io/postgres":"localhost/pg-profile",
+	    "container.apparmor.security.beta.kubernetes.io/exporter":"unconfined","prometheus.io/scrape":"true"}},
+	  "spec":{"volumes":[{"name":"conf","configMap":{"name":"db-conf"}}],
+	   "containers":[{"name":"postgres","volumeMounts":[{"name":"pgdata","mountPath":"/var/lib/postgresql"},{"name":"conf","mountPath":"/etc/pg"}]},
+	    {"name":"exporter"}]}}}}`
+	job, err := Build(strings.NewReader(in), Options{Image: "img"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	_ = Write(&buf, job)
+	raw := buf.String()
+	if path(job, "metadata", "annotations", "reachable.dev/dropped-volumes") != "pgdata" {
+		t.Errorf("claim template mount not noted: %v", path(job, "metadata", "annotations"))
+	}
+	c := asObj(asList(path(job, "spec", "template", "spec", "containers"))[0])
+	if ms := asList(c["volumeMounts"]); len(ms) != 1 || asObj(ms[0])["name"] != "conf" {
+		t.Errorf("mounts %v", ms)
+	}
+	ann := asObj(path(job, "spec", "template", "metadata", "annotations"))
+	if ann[appArmorPrefix+"reachable"] != "localhost/pg-profile" || ann[MirrorAnnotation] != "StatefulSet/db" {
+		t.Errorf("pod annotations %v", ann)
+	}
+	// Other containers' profiles and unrelated annotations are not copied.
+	if strings.Contains(raw, "unconfined") || strings.Contains(raw, "prometheus.io") || strings.Contains(raw, appArmorPrefix+"postgres") {
+		t.Errorf("unexpected annotations copied:\n%s", raw)
+	}
+}

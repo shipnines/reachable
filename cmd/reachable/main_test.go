@@ -298,3 +298,40 @@ func TestVersionString(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// The mirror Job's readiness probe runs the reachable binary with an
+// argument that must always fail: the copied labels can match a Service
+// selector, and a ready mirror pod would receive production traffic.
+func TestMirrorReadinessProbeNeverSucceeds(t *testing.T) {
+	var out, errb bytes.Buffer
+	in := strings.NewReader(`{"kind":"Pod","metadata":{"name":"p"},"spec":{"containers":[{"name":"c"}]}}`)
+	if code := mirrorJob([]string{"--from", "-"}, in, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	var job struct {
+		Spec struct {
+			Template struct {
+				Spec struct {
+					Containers []struct {
+						ReadinessProbe struct {
+							Exec struct {
+								Command []string `json:"command"`
+							} `json:"exec"`
+						} `json:"readinessProbe"`
+					} `json:"containers"`
+				} `json:"spec"`
+			} `json:"template"`
+		} `json:"spec"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &job); err != nil || len(job.Spec.Template.Spec.Containers) != 1 {
+		t.Fatalf("job: %v\n%s", err, out.String())
+	}
+	cmd := job.Spec.Template.Spec.Containers[0].ReadinessProbe.Exec.Command
+	if len(cmd) < 2 || cmd[0] != "/reachable" {
+		t.Fatalf("readiness command %q", cmd)
+	}
+	var o, e bytes.Buffer
+	if code := run(cmd[1:], &o, &e); code == 0 {
+		t.Fatalf("readiness command %q exits 0: the mirror pod would become ready", cmd)
+	}
+}

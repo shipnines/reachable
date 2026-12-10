@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rsk0-app/reachable/internal/check"
 	"github.com/rsk0-app/reachable/internal/report"
@@ -131,5 +132,12 @@ func TestValidateURL(t *testing.T) {
 		if ValidateURL(bad) == nil {
 			t.Errorf("%q accepted", bad)
 		}
+	}
+}
+
+func TestCleanCutsOnRuneBoundary(t *testing.T) {
+	s := clean(strings.Repeat("a", 199) + strings.Repeat("é", 10))
+	if !utf8.ValidString(s) || !strings.HasSuffix(s, "…") || len(s) > 200+len("…") {
+		t.Fatalf("clean = %q (valid UTF-8: %v)", s, utf8.ValidString(s))
 	}
 }

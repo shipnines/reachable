@@ -7,7 +7,10 @@ public interface.
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+- `reachable job --from`: mounts backed by StatefulSet `volumeClaimTemplates` are now listed in `reachable.dev/dropped-volumes` (they were dropped silently), and the legacy AppArmor annotation of the first container is carried over under the mirror container's name, so the mirror runs under the workload's AppArmor profile.
+- `--notify-url`: long titles are cut on a character boundary instead of mid-character.
 
 ## [0.2.0] — not yet tagged
 

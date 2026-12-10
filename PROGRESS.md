@@ -437,3 +437,11 @@ Newest entries at the bottom. One entry per iteration.
 - Helm chart version and appVersion 0.2.0. No tag created. Item 40 `[x]` — all PLAN items under Next are now `[x]`.
 - 2026-12-10T00:24Z loop A: in progress — review: job --from mirror, notify, serve, merge, v0.2 storage/cicd/admin probes
 - 2026-12-10T00:27Z loop B: session wrap-up. CI checked after pushing: on `ddbc26b` the ci jobs (test, govulncheck, helm, image) and integration (kind, lab) pass; release-config passes on earlier commits and was still running. Correction to the item 39 note: `govulncheck` passes on go 1.24.7 (no reachable vulnerable symbols), so the non-blocking job could be made blocking. The lab failed once on `0f081ef` (build output in the report) and passes since `59bd133`. All PLAN items under Next are `[x]`.
+
+## 2026-12-10 — loop A (review: job --from mirror, notify, serve, merge, v0.2 probes)
+
+- Mirror: a first-container mount whose volume is not in `spec.volumes` (StatefulSet `volumeClaimTemplates`) was skipped without a trace; it is now listed in `reachable.dev/dropped-volumes` like other claims. The legacy `container.apparmor.security.beta.kubernetes.io/<first container>` pod annotation is copied as `…/reachable`, so `host.sandbox` in the mirror sees the workload's profile (other containers' profiles and unrelated annotations are not copied). `TestMirrorStatefulSetClaimsAndAppArmor`.
+- CLI: `TestMirrorReadinessProbeNeverSucceeds` runs the mirror Job's readiness command through `run` and requires a non-zero exit, so a future subcommand can never make a mirror pod Ready (and join a Service it matches by labels).
+- Notify: `clean` cut titles at 200 bytes, splitting multi-byte characters (receivers saw U+FFFD); now cuts on a rune boundary. `TestCleanCutsOnRuneBoundary` (fails before the fix).
+- Reviewed without changes: serve (scan loop, metrics, partial-scan handling), merge (fixed findings stay out of the matrix), storage/CI-CD/admin/AI probes (GET-only, bodies reduced to counts, no secret-bearing endpoints requested). Noted, not changed: Argo Workflows lists workflows cluster-wide, so a server-mode SA with only namespaced rights gives 403 and the probe stays silent (false negative); Airflow 3 moved its API to `/api/v2`.
+- 2026-12-10T00:26Z loop A: review pass finished; 3 fixes above, all with tests.
