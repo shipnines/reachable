@@ -475,3 +475,4 @@ Newest entries at the bottom. One entry per iteration.
 - Doc comments: `ParsePorts` and `runtimeMetricMarkers` comments sat above the wrong declarations.
 - Reviewed without changes: `network.expect_deny` (per-port canary dedupe, interception downgrade, budget is an upper bound, DNS errors → unresolved), node-local probes (GET-only, metrics streamed with an 8 MiB cap, kubelet healthz requires body `ok`).
 - 2026-12-10T00:47Z loop B: review pass finished; 4 fixes this session (2 false positives in host.mounts, 1 host-root evidence gap, 1 scan-cidr limit), all with tests.
+- 2026-12-10T00:47Z loop B: in progress — review: local.go host checks, k8s.api_anonymous, context detection
