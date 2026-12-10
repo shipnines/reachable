@@ -1045,3 +1045,4 @@ Newest entries at the bottom. One entry per iteration.
 - Bug: raw TCP probes (Redis/Memcached/NATS line exchange, PostgreSQL/MongoDB/MySQL via `dialDeadline`, Kafka, ZooKeeper, Cassandra) set the connection deadline to now + Timeout after the dial and ignored their context from then on, so neither the new per-target cap, the check budget nor Ctrl-C ended a read from a silent service early. New `armConn`: deadline is the earlier of Timeout and the context deadline, and `context.AfterFunc` expires the connection when the context is cancelled.
 - Tests: `TestRawProbesHonourContext` (5 probes × context deadline and cancel against a silent listener with Timeout 3 s; each returns in < 1 s); mutation-checked (old deadline → all 10 subtests fail).
 - 2026-12-10T04:49Z loop B: done (raw TCP probe deadlines).
+- 2026-12-10T04:50Z loop B: in progress — review: network.unauth_services budget for interception canaries (fixed 4 × Timeout)
