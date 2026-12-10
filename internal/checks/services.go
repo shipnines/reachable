@@ -396,6 +396,9 @@ func httpProbe(ctx context.Context, env *check.Env, url string) (int, string, er
 func probeElasticsearch(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
 	for _, scheme := range []string{"http", "https"} {
 		code, body, err := httpProbe(ctx, env, scheme+"://"+addr+"/")
+		if isTimeout(err) {
+			return nil, err // silent service: no TLS retry (see anonGET)
+		}
 		if err != nil || (scheme == "http" && plainHTTPToTLSPort(code, body)) {
 			continue
 		}

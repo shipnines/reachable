@@ -133,3 +133,18 @@ func TestAnonGETNoSchemeRetryAfterTimeout(t *testing.T) {
 		t.Errorf("%d connections, want 1 (no HTTPS retry)", n)
 	}
 }
+
+// The Elasticsearch probe has its own scheme loop; it follows the same
+// rule and reports the timeout.
+func TestElasticsearchNoSchemeRetryAfterTimeout(t *testing.T) {
+	addr, _, accepted := countingSilentListener(t)
+	env := testEnv(t)
+	env.InsecureHTTP = &http.Client{Timeout: 100 * time.Millisecond}
+	if f, err := probeElasticsearch(context.Background(), env, addr); f != nil || !isTimeout(err) {
+		t.Fatalf("got %+v %v", f, err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if n := atomic.LoadInt32(accepted); n != 1 {
+		t.Errorf("%d connections, want 1", n)
+	}
+}

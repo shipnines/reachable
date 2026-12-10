@@ -872,3 +872,4 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: CI/CD table case, `TestProbeArgoRolloutsRegistered` (port, three look-alikes), fuzz target + seed. Catalog, docs, README, CHANGELOG updated.
 - 2026-12-10T03:48Z loop A: done (Argo Rollouts).
 - 2026-12-10T03:49Z loop A: docs — SECURITY.md threat model now states the per-target timeout cut-off and source-side evidence sanitising (both from this session's fixes).
+- 2026-12-10T03:50Z loop A: review follow-up — `probeElasticsearch` has its own HTTP/HTTPS loop and swallowed errors, so a silent 9200 still cost two client timeouts and `probeTarget` never saw the timeout. It now stops and returns the timeout like `anonGET`. `TestElasticsearchNoSchemeRetryAfterTimeout` (one connection).
