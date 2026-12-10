@@ -1434,3 +1434,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeVictoriaMetrics` (relative and absolute links), `TestProbeVictoriaMetricsLookalikes` (4 bodies + 401/403/302/404); fuzz list and seed (fuzzed 8 s); request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T07:12Z loop C: done (gap: VictoriaMetrics).
 - 2026-12-10T07:13Z loop C: in progress — gap: VictoriaMetrics cluster vmselect without authentication (8481; every tenant's metrics readable)
+
+## 2026-12-10 — loop C (gap: VictoriaMetrics cluster vmselect)
+
+- Gap (false negative): the cluster read path, vmselect (8481), was not probed. It has no authentication of its own (tenants are URL path segments). New probe `vmselect`: one `GET /select/0/prometheus/api/v1/labels` (a path only vmselect serves); a success string list → high under the existing ID `network.unauth_services.victoriametrics` with its own title (label names counted, cut lists handled; no series queried).
+- Test: `TestProbeVMSelect` (label names must not leak; 9 lookalike replies incl. error status, non-string labels, short broken reply, 401/404); covered by the fuzz and request-safety tests. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T07:14Z loop C: done (gap: VictoriaMetrics vmselect).

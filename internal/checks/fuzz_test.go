@@ -143,7 +143,7 @@ func FuzzHTTPProbeBodies(f *testing.F) {
 		for _, p := range probes {
 			switch p.name {
 			case "kubelet-healthz", "kubelet-readonly": // plain HTTP; the kubelet API (10250) needs TLS and stays out
-			case "qdrant", "victoriametrics", "mimir", "kong-admin", "weaviate", "chroma", "kafka-ui", "meilisearch", "redisinsight", "netdata", "cadvisor", "dask", "kafka-rest", "schema-registry", "temporal-ui", "kube-state-metrics", "dagster", "pulsar-admin", "longhorn", "tempo", "flower", "mongo-express", "n8n", "spark-ui", "nifi", "cruise-control", "zookeeper-admin":
+			case "qdrant", "victoriametrics", "vmselect", "mimir", "kong-admin", "weaviate", "chroma", "kafka-ui", "meilisearch", "redisinsight", "netdata", "cadvisor", "dask", "kafka-rest", "schema-registry", "temporal-ui", "kube-state-metrics", "dagster", "pulsar-admin", "longhorn", "tempo", "flower", "mongo-express", "n8n", "spark-ui", "nifi", "cruise-control", "zookeeper-admin":
 			case "ollama", "openai-api", "jupyter", "mlflow", "s3", "clickhouse", "influxdb", "envoy-admin", "istiod-debug",
 				"traefik-api", "haproxy-stats", "spring-actuator", "linkerd-admin", "docker-registry", "harbor", "nexus",
 				"airflow", "tekton-dashboard", "grafana", "jenkins", "kibana", "argocd", "k8s-dashboard", "prometheus",

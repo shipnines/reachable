@@ -108,6 +108,7 @@ var probes = []probe{
 	{"tempo", []int{3200}, probeTempo},
 	{"mimir", []int{8080, 9009}, probeMimir},
 	{"victoriametrics", []int{8428}, probeVictoriaMetrics},
+	{"vmselect", []int{8481}, probeVMSelect},
 	{"jaeger", []int{16686}, probeJaeger},
 	{"zipkin", []int{9411}, probeZipkin},
 	// Registries and CI/CD.
