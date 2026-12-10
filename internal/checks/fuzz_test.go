@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/rsk0-app/reachable/internal/check"
 )
 
 // Fuzz targets for every parser of remote data. reachable runs next to
@@ -44,11 +46,22 @@ func FuzzMountInfoLine(f *testing.F) {
 	f.Add("112 110 0:31 / /sys/fs/cgroup/memory rw,nosuid - cgroup cgroup rw,memory")
 	f.Add(" - ")
 	f.Add(`1 2 3 \040\134 /a\011b rw - x y`)
-	f.Fuzz(func(t *testing.T, line string) {
-		if m, ok := parseMountInfoLine(line); ok {
-			_ = m.ReadOnly()
-			_ = cgroupControllers(m.SuperOptions)
+	f.Add("1 2 9:6 /lib/kubelet/pods/a/etc-hosts /etc/hosts rw - xfs d rw\n2 2 9:6 / /host/var ro - xfs d rw\n3 2 9:6 /pods /etc/hosts rw - xfs d rw")
+	f.Add("1 2 9:1 /pods/ /etc/hosts rw - ext4 d rw\n2 2 9:1 /var /v rw - ext4 d rw")
+	// Whole mount tables also go through root translation and matching
+	// (stat only, inside an empty temp root).
+	env := &check.Env{Root: f.TempDir(), Getenv: func(string) string { return "" }}
+	f.Fuzz(func(t *testing.T, input string) {
+		var mounts []MountInfo
+		for _, line := range strings.Split(input, "\n") {
+			if m, ok := parseMountInfoLine(line); ok {
+				_ = m.ReadOnly()
+				_ = cgroupControllers(m.SuperOptions)
+				mounts = append(mounts, m)
+			}
 		}
+		_ = hostPathFindings(env, mounts)
+		_ = kernelInterfaceFindings(mounts, true)
 	})
 }
 
