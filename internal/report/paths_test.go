@@ -326,6 +326,17 @@ func findingIDsOf(fs []check.Finding) []string {
 	return out
 }
 
+func TestAttackPathAKHQ(t *testing.T) {
+	high := fs("network.egress.http")
+	high = append(high, check.Finding{ID: "network.unauth_services.akhq", Severity: check.High})
+	if got := pathIDs(AttackPaths(high)); strings.Join(got, ",") != "data_store_exfiltration" {
+		t.Errorf("high AKHQ + egress: got %v", got)
+	}
+	if got := AttackPaths(fs("network.unauth_services.akhq", "network.egress.http")); len(got) != 0 {
+		t.Errorf("metadata-only AKHQ + egress: %v", pathIDs(got))
+	}
+}
+
 // Probes added on 2026-12-10 that run code elsewhere or read whole brokers
 // join the existing paths.
 func TestAttackPathNewServiceFindings(t *testing.T) {

@@ -63,6 +63,7 @@ var probes = []probe{
 	{"kafka-rest", []int{8082}, probeKafkaREST},
 	{"schema-registry", []int{8081}, probeSchemaRegistry},
 	{"kafka-ui", []int{8080}, probeKafkaUI},
+	{"akhq", []int{8080}, probeAKHQ},
 	{"kafdrop", []int{9000}, probeKafdrop},
 	{"pulsar-admin", []int{8080, 8443}, probePulsarAdmin},
 	{"cruise-control", []int{9090}, probeCruiseControl},

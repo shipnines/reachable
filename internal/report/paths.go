@@ -155,6 +155,8 @@ var (
 		"network.unauth_services.kafka",
 		"network.unauth_services.kafka_ui",
 		"network.unauth_services.kafdrop",
+		// Anonymous rights may be metadata only.
+		"network.unauth_services.akhq>=high",
 		"network.unauth_services.kafka_rest",
 		"network.unauth_services.pulsar_admin",
 		"network.unauth_services.pgadmin",
