@@ -581,3 +581,42 @@ func TestRBACNamedCreateGrantsNothing(t *testing.T) {
 		})
 	}
 }
+
+// A mutating admission policy needs a binding to take effect: both writes
+// are required, and a named create grants nothing.
+func TestRBACMutatingAdmissionPolicies(t *testing.T) {
+	const policy = `{"verbs":["create"],"apiGroups":["admissionregistration.k8s.io"],"resources":["mutatingadmissionpolicies"]}`
+	const binding = `{"verbs":["create"],"apiGroups":["admissionregistration.k8s.io"],"resources":["mutatingadmissionpolicybindings"]}`
+	cases := []struct {
+		name  string
+		rules []string
+		want  bool
+	}{
+		{"policy and binding", []string{policy, binding}, true},
+		{"one rule", []string{`{"verbs":["create","patch"],"apiGroups":["admissionregistration.k8s.io"],"resources":["mutatingadmissionpolicies","mutatingadmissionpolicybindings"]}`}, true},
+		{"patch both", []string{`{"verbs":["patch"],"apiGroups":["admissionregistration.k8s.io"],"resources":["mutatingadmissionpolicies","mutatingadmissionpolicybindings"]}`}, true},
+		{"policy only", []string{policy}, false},
+		{"binding only", []string{binding}, false},
+		{"read only", []string{`{"verbs":["get","list"],"apiGroups":["admissionregistration.k8s.io"],"resources":["mutatingadmissionpolicies","mutatingadmissionpolicybindings"]}`}, false},
+		{"validating policies", []string{`{"verbs":["create"],"apiGroups":["admissionregistration.k8s.io"],"resources":["validatingadmissionpolicies","validatingadmissionpolicybindings"]}`}, false},
+		{"wrong group", []string{`{"verbs":["create"],"apiGroups":[""],"resources":["mutatingadmissionpolicies","mutatingadmissionpolicybindings"]}`}, false},
+		{"named create", []string{`{"verbs":["create"],"apiGroups":["admissionregistration.k8s.io"],"resources":["mutatingadmissionpolicies"],"resourceNames":["x"]}`, binding}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := analyzeRules(&RulesReview{Namespace: "app", ResourceRules: mustRules(t, tc.rules...)})
+			var got *check.Finding
+			for i := range fs {
+				if fs[i].ID == "k8s.rbac.admission_policies" {
+					got = &fs[i]
+				}
+			}
+			if (got != nil) != tc.want {
+				t.Fatalf("admission_policies = %v, want %v (%v)", got != nil, tc.want, findingIDs(fs))
+			}
+			if got != nil && got.Severity != check.Critical {
+				t.Fatalf("severity %v", got.Severity)
+			}
+		})
+	}
+}

@@ -311,6 +311,21 @@ var dangerousRBAC = []rbacRule{
 		verbs:       []string{"create", "update", "patch"}, group: "admissionregistration.k8s.io", resources: []string{"mutatingwebhookconfigurations", "validatingwebhookconfigurations"},
 	},
 	{
+		// MutatingAdmissionPolicy (beta since Kubernetes 1.34) mutates
+		// objects in the API server with CEL, no webhook server needed. A
+		// policy does nothing until a binding selects it, so both are
+		// required here; update on an already bound policy alone is not
+		// reported.
+		id: "admission_policies", sev: check.Critical,
+		title:       "ServiceAccount can create or modify mutating admission policies and their bindings",
+		impact:      "A MutatingAdmissionPolicy with a binding rewrites every matching object the API server admits, cluster-wide and without a webhook server: e.g. adds a privileged container, a hostPath or a Secret mount, or another ServiceAccount to every new pod.",
+		remediation: "Remove create/update/patch on mutatingadmissionpolicies and mutatingadmissionpolicybindings; only cluster operators should manage admission policies.",
+		verbs:       []string{"create", "update", "patch"}, group: "admissionregistration.k8s.io", resources: []string{"mutatingadmissionpolicies"},
+		also: &rbacRule{
+			verbs: []string{"create", "update", "patch"}, group: "admissionregistration.k8s.io", resources: []string{"mutatingadmissionpolicybindings"},
+		},
+	},
+	{
 		id: "csr_approve", sev: check.Critical,
 		title:       "ServiceAccount can approve certificate signing requests",
 		impact:      "Approving CSRs for the kube-apiserver-client signer issues a client certificate for any user and group the attacker writes into the request, including system:masters (cluster-admin that cannot be revoked short of rotating the cluster CA).",

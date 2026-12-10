@@ -86,6 +86,8 @@ var (
 		"k8s.rbac.bind",
 		"k8s.rbac.rolebindings_create",
 		"k8s.rbac.admission_webhooks",
+		// CEL mutating admission policy plus a binding: same effect.
+		"k8s.rbac.admission_policies",
 		// Mint a token for any ServiceAccount in scope, including the
 		// controllers' and other workloads' more privileged ones.
 		"k8s.rbac.serviceaccount_token",

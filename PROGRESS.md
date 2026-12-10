@@ -820,3 +820,9 @@ Newest entries at the bottom. One entry per iteration.
 - 2026-12-10T03:36Z loop A: done (Zeppelin).
 - 2026-12-10T03:38Z loop A: review — probe scheduling. Bug: probes sharing a port ran one after another regardless of errors; on a target that accepts TCP but never answers, each anonGET-based probe waits 2 × Timeout for HTTP and again for HTTPS, so with 8080 (argocd, jenkins, zeppelin, traefik, actuator, airflow) one silent target cost up to 48 s at the defaults — far beyond the `UnauthServices.Budget` estimate of ~3 × Timeout per round — and sent a dozen requests to a hung service. The per-target loop is now `probeTarget`, which stops after the first probe that times out (`isTimeout`: context deadline, os deadline, `net.Error.Timeout`); other errors and findings do not stop it. Tests: `TestProbeTargetStopsAfterTimeout` (silent listener; fails before), `TestProbeTargetContinuesAfterOtherErrors`, `TestIsTimeout`.
 - 2026-12-10T03:39Z loop A: in progress — gap: k8s.rbac MutatingAdmissionPolicy (policy + binding write = cluster-wide pod mutation)
+
+## 2026-12-10 — loop A (gap: k8s.rbac mutating admission policies)
+
+- Gap: `k8s.rbac` knew admission webhooks but not MutatingAdmissionPolicy (admissionregistration.k8s.io, beta since 1.34), which mutates admitted objects with CEL in the API server, no webhook server needed. New `k8s.rbac.admission_policies` (critical): create/update/patch on `mutatingadmissionpolicies` together with create/update/patch on `mutatingadmissionpolicybindings` (via `also`; a policy does nothing until bound). Named create rules grant nothing as elsewhere. In `token_to_cluster_admin`. Noted, not reported: update on an already bound policy alone (the binding is not visible to a rules review).
+- Tests: `TestRBACMutatingAdmissionPolicies` (9 cases incl. validating policies, wrong group, named create), attack path case. Catalog, docs, README, CHANGELOG updated.
+- 2026-12-10T03:40Z loop A: done (admission policies).
