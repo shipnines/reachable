@@ -1198,3 +1198,4 @@ Newest entries at the bottom. One entry per iteration.
 - Considered, not added: create/patch on services (externalIPs MITM, CVE-2020-8554) — part of the edit role and blocked by DenyServiceExternalIPs, which reachable cannot see; too noisy for its value.
 - Test: `TestRBACEndpointsHijack` (9 rule shapes + wildcard rating); verbsFor mutation-checked (2 failures). Listed as standalone in `TestRBACFindingsInAttackPaths` (interception, not a credential by itself). README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T06:09Z loop C: done (gap: k8s.rbac Service traffic redirect).
+- 2026-12-10T06:09Z loop C: in progress — gap: k8s.rbac update/patch on namespaces (Pod Security labels, NetworkPolicy namespaceSelectors)
