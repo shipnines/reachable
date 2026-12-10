@@ -1317,3 +1317,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeKubeStateMetrics` (base page, allowlisted labels, last-applied with data — values must not reach evidence, empty last-applied stays medium, secrets collector off → low), `TestProbeKubeStateMetricsLookalikes` (5), `TestScanKSMCut`; fuzz list and seed; request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T06:41Z loop A: done (gap: kube-state-metrics).
 - 2026-12-10T06:42Z loop A: in progress — gap: Dagster webserver (OSS has no authentication: launch runs, terminate, wipe assets)
+
+## 2026-12-10 — loop A (gap: Dagster webserver)
+
+- Gap (false negative): Dagster was not probed. Open-source Dagster has no authentication; its webserver's GraphQL API launches any job with chosen run config, terminates/deletes runs, wipes assets, toggles schedules and serves run logs. New probe `dagster` (3000): `GET /server_info` (webserver, Dagster and GraphQL versions all required; versions validated), and only after a 404 `GET /dagit_info` for dagit before 1.3 → high. `--read-only` webservers cannot be told apart without a mutation, so the impact says so instead.
+- Test: `TestProbeDagster` (webserver, dev build, old dagit with request count), `TestProbeDagsterLookalikes` (10 bodies, a 401 not followed by the fallback, Grafana on the same port); fuzz list and seed; request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T06:44Z loop A: done (gap: Dagster).

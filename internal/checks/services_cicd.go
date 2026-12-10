@@ -230,3 +230,59 @@ func probePortainer(ctx context.Context, env *check.Env, addr string) (*check.Fi
 		Remediation: "Create the administrator now (or deploy with --admin-password-file), restart Portainer to confirm it is initialised, and restrict ports 9000/9443 with NetworkPolicy to operators.",
 	}, nil
 }
+
+// probeDagster asks a Dagster webserver (formerly dagit) for its version.
+// Open-source Dagster has no authentication: whoever reaches the webserver
+// uses its GraphQL API to launch runs of any job with run config of their
+// choosing, re-execute, terminate and delete runs, wipe asset
+// materializations, switch schedules and sensors, and read every run's
+// logs. Only a webserver started with --read-only refuses the mutations,
+// and its info endpoint does not say which; nothing is launched to find
+// out. Dagit before 1.3 answers /dagit_info instead (the second request is
+// made only when the first is a 404).
+func probeDagster(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/server_info", "http", "https")
+	if err != nil {
+		return nil, err
+	}
+	key := "dagster_webserver_version"
+	if code == http.StatusNotFound {
+		key = "dagit_version"
+		url, code, body, err = anonGET(ctx, env, addr, "/dagit_info", "http", "https")
+		if err != nil {
+			return nil, err
+		}
+	}
+	if code != http.StatusOK {
+		return nil, nil
+	}
+	var info map[string]json.RawMessage
+	if json.Unmarshal([]byte(body), &info) != nil {
+		return nil, nil
+	}
+	var web, core string
+	if json.Unmarshal(info[key], &web) != nil || json.Unmarshal(info["dagster_version"], &core) != nil ||
+		!dagsterVersion(web) || !dagsterVersion(core) {
+		return nil, nil
+	}
+	if _, ok := info["dagster_graphql_version"]; !ok {
+		return nil, nil
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.dagster",
+		Severity: check.High,
+		Title:    "Dagster webserver answers without authentication",
+		Impact: "Open-source Dagster has no authentication: anyone who reaches it can launch any job with run config of their choosing " +
+			"(often shell commands, SQL or paths), terminate and delete runs, wipe asset materializations, toggle schedules and sensors, " +
+			"and read every run's logs. Only a webserver started with --read-only refuses the changes.",
+		Evidence:    url + " -> 200 without credentials (Dagster " + truncate(core, 20) + "; nothing launched)",
+		Remediation: "Put the webserver behind an authenticating proxy (OAuth2 Proxy, an ingress with SSO), run instances that only need viewing with --read-only, and restrict port 3000 with NetworkPolicy.",
+	}, nil
+}
+
+// dagsterVersion accepts Dagster's version strings ("1.9.3", "0.15.8",
+// "1!0+dev" on development installs).
+func dagsterVersion(v string) bool {
+	return len(v) >= 3 && len(v) <= 30 && v[0] >= '0' && v[0] <= '9' && strings.IndexAny(v, ".!") > 0 &&
+		!strings.ContainsAny(v, "\r\n\t ")
+}
