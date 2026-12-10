@@ -689,3 +689,4 @@ Newest entries at the bottom. One entry per iteration.
 - Budget: Azure and OCI share 169.254.169.254; when both AWS requests failed to connect there, they are skipped instead of each waiting out the timeout again. `imdsRequests` raised to 10 for the worst case.
 - Tests: `TestCloudMetadataOCI`, `TestCloudMetadataAlibaba` (plain/hardened, with/without role, odd role; never asks for the role's credentials), `TestCloudMetadataNewCloudsIgnoreBlockPages`, `TestCloudMetadataSkipsDeadHost`. Catalog, docs/checks.md, README, CHANGELOG updated.
 - 2026-12-10T02:42Z loop A: done (OCI/Alibaba metadata).
+- 2026-12-10T02:43Z loop A: in progress — gap: cloud.workload_identity for Alibaba RRSA and OCI workload identity
