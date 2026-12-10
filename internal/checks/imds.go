@@ -46,11 +46,16 @@ func (CloudMetadata) Run(ctx context.Context, env *check.Env) ([]check.Finding, 
 	if ok {
 		answered = true
 		out = append(out, f...)
-	} else if f, ok, _ := probeAWSAt(ctx, env, env.IMDS.AWSv6); ok {
-		// A NetworkPolicy or iptables rule for 169.254.169.254/32 does not
-		// cover the IPv6 endpoint.
-		answered = true
-		out = append(out, viaIPv6(f, env.IMDS.AWSv6, awsHostDown != "")...)
+	} else if awsHostDown != "" {
+		// 169.254.169.254 could not be reached at all (blocked, or an
+		// IPv6-only pod). A NetworkPolicy or iptables rule for
+		// 169.254.169.254/32 does not cover the IPv6 endpoint. When the
+		// IPv4 address answers as another cloud (Azure, OCI), AWS's IPv6
+		// endpoint is not asked.
+		if f, ok, _ := probeAWSAt(ctx, env, env.IMDS.AWSv6); ok {
+			answered = true
+			out = append(out, viaIPv6(f, env.IMDS.AWSv6, true)...)
+		}
 	}
 	if f, ok := probeGCP(ctx, env); ok {
 		answered = true

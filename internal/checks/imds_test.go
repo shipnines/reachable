@@ -342,15 +342,31 @@ func TestCloudMetadataAWSIPv6Bypass(t *testing.T) {
 		}
 	}
 
-	// IPv4 answering: IPv6 is not asked at all.
-	env = testEnv(t)
-	env.IMDS.AWS = fakeAWS(t, true, "").URL
+	// IPv4 answering as AWS, or as something else (Azure, OCI, a proxy
+	// page): IPv6 is not asked at all.
+	var mu sync.Mutex
 	asked := false
-	v6 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { asked = true }))
+	v6 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		asked = true
+		mu.Unlock()
+	}))
 	defer v6.Close()
-	env.IMDS.AWSv6 = v6.URL
-	fs, _ = CloudMetadata{}.Run(context.Background(), env)
-	if asked || len(fs) != 1 || strings.Contains(fs[0].Remediation, "fd00") {
-		t.Fatalf("asked=%v findings=%+v", asked, fs)
+	other := httptest.NewServer(http.NotFoundHandler())
+	defer other.Close()
+	for _, v4 := range []string{fakeAWS(t, true, "").URL, other.URL} {
+		env = testEnv(t)
+		env.IMDS.AWS, env.IMDS.AWSv6 = v4, v6.URL
+		fs, _ = CloudMetadata{}.Run(context.Background(), env)
+		for _, f := range fs {
+			if strings.Contains(f.Remediation, "fd00") {
+				t.Errorf("%s: IPv6 remediation without IPv6: %+v", v4, f)
+			}
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if asked {
+		t.Fatal("IPv6 endpoint asked although 169.254.169.254 answered")
 	}
 }
