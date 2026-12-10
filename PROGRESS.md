@@ -679,3 +679,4 @@ Newest entries at the bottom. One entry per iteration.
 - Gap: `--fix` had no entry for any `k8s.rbac.*` finding, the findings that most often lead to cluster admin. New fix `rbac_review` (language `sh`): `kubectl auth can-i --list --as=system:serviceaccount:NS:<serviceaccount>` and rolebinding/clusterrolebinding lookups filtered by `NS/<serviceaccount>`, with guidance to narrow the bound role and not edit built-in `system:*` roles. Read-only commands. `fixRule` gained a `lang` field (default yaml). Flag help, README, CHANGELOG updated.
 - Test: `TestFixRBACReview` (snippet with namespace, why list, other fixes stay yaml).
 - 2026-12-10T02:40Z loop A: done (--fix rbac_review).
+- 2026-12-10T02:40Z loop A: in progress — gap: cloud.metadata for Oracle Cloud (OCI) and Alibaba Cloud
