@@ -1382,3 +1382,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeN8n` (instanceId must not leak), `TestProbeN8nLookalikes` (13 bodies: owner set, string/null flag, missing or hostile version, wrapper missing; 401/404), `TestN8nVersion`; fuzz list and seed (fuzzed 8 s); request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T06:57Z loop B: done (gap: n8n before owner setup).
 - 2026-12-10T06:59Z loop B: in progress — gap: Spark application UI / History Server without authentication (4040/18080; config, SQL text, executor logs; kill jobs)
+
+## 2026-12-10 — loop B (gap: Spark UI / History Server)
+
+- Gap (false negative): only Spark's standalone REST submission port was probed. The application UI (4040, every driver) and History Server (18080) have no authentication without `spark.ui.filters`: each application's configuration (only `spark.redaction.regex` matches are hidden — JDBC URLs and custom keys are not), SQL text and executor logs are readable, and a live driver's jobs can be killed (`spark.ui.killEnabled` default true). New probe `spark-ui`: `GET /api/v1/applications`; a non-empty list whose every element has `id`, `name` and a non-empty `attempts` array → medium; cut History Server lists counted up to the cut. Names/IDs not recorded. `/kill/`, `/environment`, `/logpage`, `/logs`, `/sql` added to the request guard.
+- Test: `TestProbeSparkUI` (1 and 3 apps, names/IDs must not leak, cut list), `TestProbeSparkUILookalikes` (14 bodies incl. empty/object attempts, short broken reply, wrapped list; 401/403/302/404); fuzz list and seed (fuzzed 8 s); request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T07:01Z loop B: done (gap: Spark UI / History Server).

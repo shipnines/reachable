@@ -123,6 +123,7 @@ var probes = []probe{
 	// stores with open-by-default histories.
 	{"yarn", []int{8088}, probeYARN},
 	{"spark-rest", []int{6066}, probeSparkREST},
+	{"spark-ui", []int{4040, 18080}, probeSparkUI},
 	{"nomad", []int{4646}, probeNomad},
 	{"couchdb", []int{5984}, probeCouchDB},
 	{"solr", []int{8983}, probeSolr},

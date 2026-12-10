@@ -74,6 +74,7 @@ public interface.
 
 ### Added
 
+- `network.unauth_services.spark_ui` (medium, ports 4040/18080): Spark application UI or History Server REST API (`/api/v1/applications`, applications counted) answering without authentication — every listed application's configuration (only `spark.redaction.regex` matches hidden), SQL text and executor logs are readable, and a live driver's jobs can be killed (`spark.ui.killEnabled`, default on). Environment, SQL and log pages are never fetched.
 - `network.unauth_services.mongo_express` (critical, port 8081): mongo-express home page (title "Mongo Express" plus database links) served without credentials, i.e. basic auth turned off or a pre-1.0 instance — every database its connection reaches can be read, edited and dropped. A 401 is not reported and no password is tried; database names are not recorded.
 - `network.unauth_services.n8n_uninitialized` (critical, port 5678): n8n whose owner account has not been created (`/rest/settings`, the public front-end settings, reports `userManagement.showSetupOnFirstLoad: true`). The first visitor becomes owner and runs Code/Execute Command nodes and uses every stored credential. Instances with an owner are not reported; nothing is sent.
 - `network.unauth_services.tempo` (port 3200): Grafana Tempo `/api/search/tags` (span attribute names counted, not recorded; no trace searched) — 200 without a tenant header is high (every trace and span attribute readable), a 401 "no org id" is medium (multi-tenant, reachable directly past the gateway; no header is sent).
