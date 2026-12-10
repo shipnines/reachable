@@ -1360,3 +1360,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeTempo` (open, open-empty, multi-tenant; attribute names must not leak), `TestProbeTempoLookalikes` (10 replies incl. Loki's label list, a v2 scopes reply, 403 "no org id"); fuzz list and seed; request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T06:54Z loop A: done (gap: Grafana Tempo).
 - 2026-12-10T06:54Z loop A: in progress — gap: mongo-express without basic auth (every MongoDB database readable and writable)
+
+## 2026-12-10 — loop B (gap: Celery Flower)
+
+- Gap (false negative): Celery Flower (5555) was not probed; it has no authentication unless `--basic_auth`/`--auth` is set. New probe `flower`: `GET /api/task/types`; a `task-types` string list → high (API open: `async-apply` runs any registered task with chosen arguments, revoke/terminate, worker shutdown; task names counted, not recorded). Flower 2.x refuses the API without authentication (401) but still serves the UI with every task's arguments, results and tracebacks: only after that 401, `GET /` recognised by title plus tasks and broker/workers navigation → medium. Task/worker endpoints (`/api/tasks`, `/tasks/datatable`, `/api/worker/`, `async-apply`, revoke, result) added to the request guard's forbidden list.
+- Test: `TestProbeFlower` (API open, empty type list, 2.x UI-only, 1.x navigation under a URL prefix; request counts), `TestProbeFlowerLookalikes` (9 API bodies; basic auth, OAuth redirect, another 401 service, title-only page, 403/404 not followed); fuzz list and seed (fuzzed 10 s); request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T06:54Z loop B: done (gap: Celery Flower).
