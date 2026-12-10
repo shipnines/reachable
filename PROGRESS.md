@@ -633,3 +633,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestRuntimeSocketOtherDistributions` (6 cases).
 - Reviewed without changes: `network.egress` HTTP (2xx or same-host redirect only) and DNS, Helm serve Deployment (`--listen :port` so the ServiceMonitor can scrape), `host.privileges` capability table.
 - 2026-12-10T02:32Z loop A: review pass finished (runtime sockets, egress, chart serve mode).
+
+## 2026-12-10 — loop A (review: secrets.env value patterns)
+
+- Gap (false negative): AI provider keys and package registry tokens were found only when the variable name looked secret (`*_API_KEY`, `*_TOKEN`); under a neutral name (`MODEL_CONF`, `HF_HUB`, config blobs) they were missed. New value patterns, High: Anthropic (`sk-ant-…`), OpenAI (`sk-proj-`/`sk-svcacct-`/`sk-admin-` and legacy `T3BlbkFJ` keys), Hugging Face (`hf_…`), npm (`npm_…`), PyPI (`pypi-AgEIcHlwaS5vcmc…`), Docker Hub (`dckr_pat_…`). IDs `secrets.env.{anthropic_api_key,openai_api_key,hugging_face_token,npm_token,pypi_token,docker_hub_token}`; catalog, docs/checks.md, README, CHANGELOG updated; all join `local_credentials_lateral` via the `secrets.env.` prefix.
+- Test: `TestEnvSecretsAIAndRegistryKeys` (7 key shapes, 3 look-alikes; test values are assembled at run time so no literal in the repo looks like a key to secret scanners; values never in evidence).
+- 2026-12-10T02:33Z loop A: review pass finished (secrets.env).

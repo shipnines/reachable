@@ -165,7 +165,7 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **What it does.** Matches environment variable values against credential formats (AWS keys, GitHub/GitLab/Slack/Stripe tokens, private keys, JWTs, connection strings with passwords) and names such as *_PASSWORD or *_TOKEN. Reports variable names only.
 
-**Findings:** `secrets.env.aws_access_key`, `secrets.env.github_token`, `secrets.env.gitlab_token`, `secrets.env.slack_token`, `secrets.env.stripe_secret_key`, `secrets.env.google_api_key`, `secrets.env.jwt`, `secrets.env.private_key`, `secrets.env.connection_string_with_password`, `secrets.env.named`
+**Findings:** `secrets.env.aws_access_key`, `secrets.env.github_token`, `secrets.env.gitlab_token`, `secrets.env.slack_token`, `secrets.env.stripe_secret_key`, `secrets.env.anthropic_api_key`, `secrets.env.openai_api_key`, `secrets.env.hugging_face_token`, `secrets.env.npm_token`, `secrets.env.pypi_token`, `secrets.env.docker_hub_token`, `secrets.env.google_api_key`, `secrets.env.jwt`, `secrets.env.private_key`, `secrets.env.connection_string_with_password`, `secrets.env.named`
 
 **Why it matters.** Environment variables are inherited by every child process, appear in /proc/<pid>/environ, crash dumps and debug endpoints, and are easy to leak.
 

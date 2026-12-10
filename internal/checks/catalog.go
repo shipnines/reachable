@@ -112,7 +112,7 @@ var docs = map[string]Doc{
 		Min: check.Medium, Max: check.High,
 		Does: "Matches environment variable values against credential formats (AWS keys, GitHub/GitLab/Slack/Stripe tokens, " +
 			"private keys, JWTs, connection strings with passwords) and names such as *_PASSWORD or *_TOKEN. Reports variable names only.",
-		Findings: []string{"secrets.env.aws_access_key", "secrets.env.github_token", "secrets.env.gitlab_token", "secrets.env.slack_token", "secrets.env.stripe_secret_key", "secrets.env.google_api_key", "secrets.env.jwt", "secrets.env.private_key", "secrets.env.connection_string_with_password", "secrets.env.named"},
+		Findings: []string{"secrets.env.aws_access_key", "secrets.env.github_token", "secrets.env.gitlab_token", "secrets.env.slack_token", "secrets.env.stripe_secret_key", "secrets.env.anthropic_api_key", "secrets.env.openai_api_key", "secrets.env.hugging_face_token", "secrets.env.npm_token", "secrets.env.pypi_token", "secrets.env.docker_hub_token", "secrets.env.google_api_key", "secrets.env.jwt", "secrets.env.private_key", "secrets.env.connection_string_with_password", "secrets.env.named"},
 		Fix:      "Mount secrets as files from a Secret or a secret manager CSI driver instead of environment variables, and scope each secret to the container that needs it.",
 	},
 	"secrets.files": {

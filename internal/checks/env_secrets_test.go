@@ -89,3 +89,47 @@ func TestEnvSecretsNamesAndPasswordOnlyURL(t *testing.T) {
 		}
 	}
 }
+
+// AI provider and package registry keys. The values are assembled at run
+// time so that no literal in the repository looks like a real key to
+// secret scanners.
+func TestEnvSecretsAIAndRegistryKeys(t *testing.T) {
+	rep := strings.Repeat
+	cases := []struct {
+		name, value, want string
+	}{
+		{"anthropic", "sk-" + "ant-api03-" + rep("Ab3_-", 18), "secrets.env.anthropic_api_key"},
+		{"openai project", "sk-" + "proj-" + rep("xY9_", 20), "secrets.env.openai_api_key"},
+		{"openai legacy", "sk-" + rep("a1", 10) + "T3Blbk" + "FJ" + rep("b2", 10), "secrets.env.openai_api_key"},
+		{"hugging face", "hf" + "_" + rep("Qz", 17), "secrets.env.hugging_face_token"},
+		{"npm", "npm" + "_" + rep("k7", 18), "secrets.env.npm_token"},
+		{"pypi", "pypi-" + "AgEIcHlwaS5vcmc" + rep("Zm9v", 15), "secrets.env.pypi_token"},
+		{"docker hub", "dckr" + "_pat_" + rep("Hq-", 10), "secrets.env.docker_hub_token"},
+		// Look-alikes that must not match a key pattern.
+		{"short sk", "sk-test", ""},
+		{"hf word", "hf_enabled", ""},
+		{"npm config", "npm_config_cache", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// A neutral name, so only the value pattern can match.
+			env := testEnv(t, "MODEL_CONF="+tc.value)
+			fs, err := EnvSecrets{}.Run(context.Background(), env)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.want == "" {
+				if len(fs) != 0 {
+					t.Fatalf("got %v", findingIDs(fs))
+				}
+				return
+			}
+			if len(fs) != 1 || fs[0].ID != tc.want {
+				t.Fatalf("got %v, want %s", findingIDs(fs), tc.want)
+			}
+			if strings.Contains(fs[0].Evidence, tc.value) || !strings.Contains(fs[0].Evidence, "MODEL_CONF") {
+				t.Fatalf("evidence %q", fs[0].Evidence)
+			}
+		})
+	}
+}
