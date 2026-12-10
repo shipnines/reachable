@@ -504,3 +504,8 @@ Newest entries at the bottom. One entry per iteration.
 - Reviewed without changes: Markdown, text and merge output pass evidence and notes through `oneLine` (C0/C1 control characters and newlines dropped, backticks and pipes neutralised); titles, impacts and remediations come from code; notify sends IDs, titles and severities only.
 - Fix (false negative, noted in the previous entry): API target discovery read only core `endpoints`. Endpoints is deprecated since Kubernetes 1.33, and roles written for newer clusters may grant only `discovery.k8s.io/endpointslices`; such an SA got Service ports only (a Service on :80 in front of Redis on :6379 was never probed as Redis). When Endpoints may not be listed but EndpointSlices may, the slices are listed instead (cluster-wide, namespace on 403, same cap), skipping FQDN slices, null ports, non-TCP ports and the `kubernetes` Service. README updated. `TestAPITargetsEndpointSlices`, `TestAPITargetsPrefersEndpoints`.
 - 2026-12-10T01:09Z loop C: review pass finished.
+
+## 2026-12-10 — loop C (review: host.kernel CVE table)
+
+- Fix (false positive, noted earlier by loop A): CVE-2023-0386 had no stable fix versions, so every 5.15.y and 6.1.y kernel — including current Ubuntu 22.04 (5.15) and Debian 12 (6.1) — got a "verify" finding. Stable fixes added from two agreeing sources (nluedtke/linux_kernel_cves: 6.1.9 `42fea1c35254`, 5.15.91 `e91308e63710`; NVD configuration: before 5.15.91 and 6.1.9). Branches 5.16–6.0 stay reported (end of life unfixed). `TestKernelCVEs` cases updated and extended (5.15.90/5.15.91, 6.1.8, 6.0.19).
+- 2026-12-10T01:12Z loop C: review pass finished.

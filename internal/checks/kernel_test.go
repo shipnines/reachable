@@ -28,18 +28,22 @@ func TestKernelCVEs(t *testing.T) {
 		{"vanilla 5.10.50", "5.10.50", nil, []string{"cve_2022_0847", "cve_2022_0185", "cve_2024_1086"}},
 		{"5.10 past stable fixes", "5.10.102", nil, []string{"cve_2024_1086"}}, // 5.10 backport not in table: over-report
 		{"5.15.30", "5.15.30-custom", nil, []string{"cve_2023_0386", "cve_2024_1086"}},
-		{"5.15.149 fixed", "5.15.149", nil, []string{"cve_2023_0386"}},
-		{"6.1.76 fixed", "6.1.76-cloud", nil, []string{"cve_2023_0386"}},
+		{"5.15.149 fixed", "5.15.149", nil, nil},
+		{"5.15.90 before overlayfs fix", "5.15.90", nil, []string{"cve_2023_0386", "cve_2024_1086"}},
+		{"5.15.91 overlayfs fixed", "5.15.91", nil, []string{"cve_2024_1086"}},
+		{"6.1.76 fixed", "6.1.76-cloud", nil, nil},
+		{"6.1.8 before overlayfs fix", "6.1.8", nil, []string{"cve_2023_0386", "cve_2024_1086"}},
+		{"6.0 eol", "6.0.19", nil, []string{"cve_2023_0386", "cve_2024_1086"}},
 		{"6.8 clean", "6.8.0", nil, nil},
 		{"current", "6.18.44-fc-v1422", nil, nil},
 		{"old 4.4", "4.4.0", nil, []string{"cve_2024_1086"}},
 		{"before all", "3.10.0", nil, nil},
 		// Ubuntu: sublevel from /proc/version_signature.
-		{"ubuntu signature", "5.15.0-91-generic", []string{"/proc/version_signature", "Ubuntu 5.15.0-91.101-generic 5.15.131\n"}, []string{"cve_2023_0386", "cve_2024_1086"}},
+		{"ubuntu signature", "5.15.0-91-generic", []string{"/proc/version_signature", "Ubuntu 5.15.0-91.101-generic 5.15.131\n"}, []string{"cve_2024_1086"}},
 		// Debian: sublevel from /proc/version.
-		{"debian version", "6.1.0-18-amd64", []string{"/proc/version", "Linux version 6.1.0-18-amd64 (debian-kernel@lists.debian.org) #1 SMP PREEMPT_DYNAMIC Debian 6.1.76-1 (2024-02-01)\n"}, []string{"cve_2023_0386"}},
+		{"debian version", "6.1.0-18-amd64", []string{"/proc/version", "Linux version 6.1.0-18-amd64 (debian-kernel@lists.debian.org) #1 SMP PREEMPT_DYNAMIC Debian 6.1.76-1 (2024-02-01)\n"}, nil},
 		// Unknown sublevel: branches with a stable fix are assumed fixed.
-		{"ubuntu no signature", "5.15.0-91-generic", nil, []string{"cve_2023_0386"}},
+		{"ubuntu no signature", "5.15.0-91-generic", nil, nil},
 		{"unknown sublevel no stable fix", "5.11.0-49-generic", nil, []string{"cve_2022_0847", "cve_2022_0185", "cve_2023_0386", "cve_2024_1086"}},
 	}
 	for _, tc := range cases {

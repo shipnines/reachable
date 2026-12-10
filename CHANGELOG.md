@@ -14,6 +14,7 @@ public interface.
 - Prometheus probe asks `/api/v1/status/buildinfo` instead of fetching `/api/v1/status/config`, requires Prometheus's reply shape (any JSON with a `status` field used to match) and tries https on TLS-only ports.
 - Kibana probe requires Kibana's `/api/status` shape; ordinary web apps on port 80 with a `{"status":…,"version":…}` health endpoint were reported as Kibana.
 - API target discovery lists EndpointSlices when the ServiceAccount may list them but not Endpoints (deprecated since Kubernetes 1.33).
+- `host.kernel`: CVE-2023-0386 knows its stable fixes (6.1.9, 5.15.91); patched 6.1.y and 5.15.y kernels, including Ubuntu 5.15 and Debian 6.1 kernels with a known upstream sublevel, are no longer reported.
 
 ### Fixed (found by running against real services and containers)
 

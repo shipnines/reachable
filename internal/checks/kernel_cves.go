@@ -43,9 +43,13 @@ var kernelCVEs = []kernelCVE{
 	{
 		// Sources: https://security-tracker.debian.org/tracker/CVE-2023-0386
 		// (fix 4f11ada10d0a in 6.2-rc6); unprivileged overlayfs mounts came
-		// in 5.11. Stable backports exist but are not verified here.
+		// in 5.11. Stable: nluedtke/linux_kernel_cves data/6.1 (6.1.9,
+		// 42fea1c35254) and data/5.15 (5.15.91, e91308e63710); NVD
+		// configuration via https://cvemon.intruder.io/cves/CVE-2023-0386
+		// agrees. Other branches (5.16-6.0) were end of life unfixed.
 		id: "CVE-2023-0386", name: "OverlayFS setuid copy-up",
 		introduced: "5.11", fixed: "6.2",
+		stable: []string{"6.1.9", "5.15.91"},
 		impact: "A setuid file from a FUSE mount is copied up into an overlay with its setuid bit, giving root to any local user; container runtimes use overlayfs for every container.",
 	},
 	{
