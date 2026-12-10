@@ -1411,3 +1411,4 @@ Newest entries at the bottom. One entry per iteration.
 - Gap: today's new code-execution and broker findings formed no attack path. `nifi` and `n8n_uninitialized` (both run shell commands by design) now join `exec_into_other_pods` (step text updated); `kafka_rest` (reads every topic with the proxy's principal) and `pulsar_admin` (reads/resets any subscription) join `data_store_exfiltration` with egress. Flower (registered tasks only), Spark UI, Cruise Control and Sentinel stay standalone: none gives code execution or bulk data by itself.
 - Test: `TestAttackPathNewServiceFindings` (each ID alone / with egress). CHANGELOG updated.
 - 2026-12-10T07:06Z loop B: done (review: attack paths for today's new findings).
+- 2026-12-10T07:07Z loop B: in progress — gap: ZooKeeper AdminServer (8080 /commands, on by default since 3.5 even when four-letter words are disabled)
