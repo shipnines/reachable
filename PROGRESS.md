@@ -538,3 +538,9 @@ Newest entries at the bottom. One entry per iteration.
 - Fix (false negative, noted by loop A earlier): Airflow 3 removed `/api/v1`; the probe got 404 and stayed silent on an Airflow 3 server open to everyone (SimpleAuthManager with `simple_auth_manager_all_admins`). On a 404 from `/api/v1/dags?limit=1` the probe now asks `/api/v2/dags?limit=1` on the same scheme (same `dags` + `total_entries` shape). Any other v1 reply (401/403/200) ends the probe, so Airflow 2 still gets one request. Remediation names both versions. `TestProbeAirflow3` (open v2, v2 with auth, Airflow 2 locked → one request).
 - 2026-12-10T01:32Z loop A: done.
 - 2026-12-10T01:32Z loop A: in progress — review: other HTTP probes that parse whole bodies cut at the 64 KiB read limit
+
+## 2026-12-10 — loop A (review: HTTP probes parsing whole bodies)
+
+- Fix (false negative): the Nexus probe parsed `/service/rest/v1/repositories` (no page size in that API) as one JSON array; an instance with a few hundred repositories exceeds the 64 KiB read limit, the cut body failed to parse and nothing was reported. It now uses `jsonList` (elements need `name` and `format`), evidence "at least N repositories" when cut. `TestProbeNexusLongList`.
+- Reviewed without changes: other probes that unmarshal whole bodies ask for bounded replies (registry `n=1`, Harbor `page_size=1`, MLflow `max_results=1`, Airflow `limit=1`) or small fixed documents (Prometheus buildinfo, Traefik overview, Actuator index, Vault health, Kibana status, Influx `SHOW DATABASES`, NATS INFO); Grafana's data-source count is optional (the finding needs only a JSON array).
+- 2026-12-10T01:33Z loop A: done.

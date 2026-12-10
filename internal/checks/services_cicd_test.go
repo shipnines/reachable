@@ -2,6 +2,7 @@ package checks
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -140,5 +141,27 @@ func TestProbeAirflow3(t *testing.T) {
 	})
 	if f, _ := probeAirflow(context.Background(), testEnv(t), addr); f != nil || len(paths) != 1 {
 		t.Errorf("airflow 2 locked: finding %+v, requests %v", f, paths)
+	}
+}
+
+// A Nexus with hundreds of repositories answers with more than the read
+// limit; the cut list must still be recognised.
+func TestProbeNexusLongList(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("[")
+	for i := 0; b.Len() < 2*probeBodyLimit; i++ {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		fmt.Fprintf(&b, `{"name":"secret-repo-%d","format":"maven2","type":"hosted","url":"http://nexus/repository/r%d","attributes":{}}`, i, i)
+	}
+	b.WriteString("]")
+	addr, _ := httpFixture(t, "/service/rest/v1/repositories", http.StatusOK, b.String())
+	f, err := probeNexus(context.Background(), testEnv(t), addr)
+	if err != nil || f == nil {
+		t.Fatalf("long list not recognised: %+v %v", f, err)
+	}
+	if !strings.Contains(f.Evidence, "at least") || strings.Contains(f.Evidence, "secret-repo") {
+		t.Errorf("evidence = %q", f.Evidence)
 	}
 }

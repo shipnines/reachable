@@ -3,7 +3,6 @@ package checks
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"strings"
 
@@ -63,11 +62,10 @@ func probeNexus(ctx context.Context, env *check.Env, addr string) (*check.Findin
 	if err != nil || code != http.StatusOK {
 		return nil, err
 	}
-	var repos []struct {
-		Name   string `json:"name"`
-		Format string `json:"format"`
-	}
-	if json.Unmarshal([]byte(body), &repos) != nil || len(repos) == 0 || repos[0].Format == "" {
+	// [{"name":…,"format":"maven2","type":"hosted",…},…]; a large instance
+	// lists hundreds of repositories and the reply is cut at the read limit.
+	repos, complete, ok := jsonList(body, "")
+	if !ok || len(repos) == 0 || !jsonElemsHave(repos, map[string]string{"name": "", "format": ""}) {
 		return nil, nil
 	}
 	return &check.Finding{
@@ -75,7 +73,7 @@ func probeNexus(ctx context.Context, env *check.Env, addr string) (*check.Findin
 		Severity:    check.Medium,
 		Title:       "Nexus Repository is readable anonymously",
 		Impact:      "Anonymous users can browse and download artifacts from every repository the anonymous role can read: internal libraries, builds and their embedded configuration.",
-		Evidence:    fmt.Sprintf("%s -> 200 without credentials (%d repositories)", url, len(repos)),
+		Evidence:    url + " -> 200 without credentials " + countNote(len(repos), complete, "repositories"),
 		Remediation: "Disable anonymous access (Security → Anonymous Access) or limit the anonymous role, and restrict access with NetworkPolicy.",
 	}, nil
 }
