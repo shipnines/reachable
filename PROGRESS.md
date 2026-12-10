@@ -1440,3 +1440,10 @@ Newest entries at the bottom. One entry per iteration.
 - Gap (false negative): the cluster read path, vmselect (8481), was not probed. It has no authentication of its own (tenants are URL path segments). New probe `vmselect`: one `GET /select/0/prometheus/api/v1/labels` (a path only vmselect serves); a success string list → high under the existing ID `network.unauth_services.victoriametrics` with its own title (label names counted, cut lists handled; no series queried).
 - Test: `TestProbeVMSelect` (label names must not leak; 9 lookalike replies incl. error status, non-string labels, short broken reply, 401/404); covered by the fuzz and request-safety tests. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T07:14Z loop C: done (gap: VictoriaMetrics vmselect).
+
+
+## 2026-12-10 — loop B (gap: NVIDIA Triton)
+
+- Gap (false negative): NVIDIA Triton Inference Server (8000) was not matched — the OpenAI-compatible probe asks `/v1/models`, which Triton does not serve. Triton has no authentication. New probe `triton`: `GET /v2` (KServe v2 server metadata); `name` exactly `triton`, a plain version and an `extensions` list → medium (inference on every model), high with `model_repository` (unload/load models); `*_shared_memory` extensions noted (entry point of the 2025 Python-backend RCE chain, fixed in 25.07). Models are never listed. `/v2/repository`, shared-memory, `/infer`, trace and logging endpoints added to the request guard.
+- Test: `TestProbeTriton` (full and restricted extension lists), `TestProbeTritonLookalikes` (10 bodies incl. KServe, capitalised name, hostile version; 401/403/404); fuzz list and seed (fuzzed 8 s); request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T07:13Z loop B: done (gap: NVIDIA Triton).

@@ -79,6 +79,7 @@ var probes = []probe{
 	{"comfyui", []int{8188}, probeComfyUI},
 	{"langflow", []int{7860}, probeLangflow},
 	{"torchserve", []int{8081}, probeTorchServe},
+	{"triton", []int{8000}, probeTriton},
 	{"ray", []int{8265}, probeRay},
 	{"mlflow", []int{5000}, probeMLflow},
 	// Storage, analytics and messaging.
