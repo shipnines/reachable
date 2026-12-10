@@ -78,6 +78,7 @@ var probes = []probe{
 	{"influxdb", []int{8086}, probeInfluxDB},
 	{"cassandra", []int{9042}, probeCassandra},
 	{"nats", []int{4222}, probeNATS},
+	{"qdrant", []int{6333}, probeQdrant},
 	// Proxy, service-mesh and application admin endpoints.
 	{"envoy-admin", []int{15000, 9901}, probeEnvoyAdmin},
 	{"istiod-debug", []int{15014}, probeIstiodDebug},

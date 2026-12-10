@@ -211,3 +211,47 @@ func TestProbeDruidLookAlikes(t *testing.T) {
 		t.Errorf("druid missing ports %v", want)
 	}
 }
+
+// Qdrant without an API key answers /collections; names are counted, not
+// recorded. With a key it answers 401; look-alikes with another shape are
+// not Qdrant.
+func TestProbeQdrant(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, want string
+	}{
+		{"two", `{"result":{"collections":[{"name":"secret-contracts"},{"name":"b"}]},"status":"ok","time":1.2e-05}`, "(2 collection(s); names not recorded"},
+		{"empty", `{"result":{"collections":[]},"status":"ok","time":0.000004}`, "(0 collection(s);"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			addr, auth := httpFixture(t, "/collections", http.StatusOK, tc.body)
+			f, err := probeQdrant(context.Background(), testEnv(t), addr)
+			if err != nil || f == nil || f.ID != "network.unauth_services.qdrant" || f.Severity != check.High {
+				t.Fatalf("got %+v %v", f, err)
+			}
+			if !strings.Contains(f.Evidence, tc.want) || strings.Contains(f.Evidence, "secret-") {
+				t.Errorf("evidence = %q", f.Evidence)
+			}
+			if atomic.LoadInt32(auth) != 0 {
+				t.Errorf("probe sent credentials")
+			}
+		})
+	}
+	for _, other := range []string{
+		`{"result":{"collections":null},"status":"ok","time":0.1}`,
+		`{"result":{"collections":[{"id":"a"}]},"status":"ok","time":0.1}`,
+		`{"result":{"collections":[]},"status":"ok"}`,
+		`{"result":{"collections":[]},"status":{"error":"x"},"time":0.1}`,
+		`{"collections":[{"name":"a"}]}`,
+		`{"status":"ok"}`,
+		`<html>other app</html>`,
+	} {
+		addr, _ := httpFixture(t, "/collections", http.StatusOK, other)
+		if f, _ := probeQdrant(context.Background(), testEnv(t), addr); f != nil {
+			t.Errorf("look-alike %s reported: %+v", other, f)
+		}
+	}
+	addr, _ := httpFixture(t, "/collections", http.StatusUnauthorized, "Must provide an API key or an Authorization bearer token")
+	if f, _ := probeQdrant(context.Background(), testEnv(t), addr); f != nil {
+		t.Errorf("API key required but reported: %+v", f)
+	}
+}

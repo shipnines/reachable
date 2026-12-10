@@ -108,6 +108,43 @@ func probeInfluxDB(ctx context.Context, env *check.Env, addr string) (*check.Fin
 	}, nil
 }
 
+// probeQdrant lists the collections of a Qdrant vector database (names
+// counted, not recorded). Qdrant has no authentication unless an API key is
+// configured; with one, every request without it is refused (401). Without
+// one, anyone who reaches the REST port can read every point with its
+// payload (often the original document text behind a RAG system), overwrite
+// or delete collections, and snapshot whole collections for download. No
+// points, snapshots or cluster details are requested.
+func probeQdrant(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/collections", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	// {"result":{"collections":[{"name":"docs"}]},"status":"ok","time":1.2e-05}
+	var resp struct {
+		Result *struct {
+			Collections []json.RawMessage `json:"collections"`
+		} `json:"result"`
+		Status string   `json:"status"`
+		Time   *float64 `json:"time"`
+	}
+	if json.Unmarshal([]byte(body), &resp) != nil || resp.Status != "ok" || resp.Time == nil ||
+		resp.Result == nil || resp.Result.Collections == nil ||
+		!jsonElemsHave(resp.Result.Collections, map[string]string{"name": ""}) {
+		return nil, nil
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.qdrant",
+		Severity: check.High,
+		Title:    "Qdrant vector database answers without an API key",
+		Impact: "Anyone who reaches it can read every stored point and its payload (often the original text of the documents " +
+			"behind a RAG or search system), poison or delete collections, and download whole collections as snapshots.",
+		Evidence: fmt.Sprintf("%s -> 200 without an API key (%d collection(s); names not recorded, no points read)",
+			url, len(resp.Result.Collections)),
+		Remediation: "Set service.api_key (and read_only_api_key for readers) or QDRANT__SERVICE__API_KEY, enable TLS so the key is not sent in clear, and restrict ports 6333/6334 with NetworkPolicy to the applications that use it.",
+	}, nil
+}
+
 // Cassandra native protocol v4 opcodes.
 const (
 	cqlOpStartup      = 0x01

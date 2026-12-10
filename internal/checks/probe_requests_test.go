@@ -32,6 +32,7 @@ var forbiddenProbePaths = []string{
 	"/loki/api/v1/query", "/loki/api/v1/tail", "/status/properties", "/druid/v2", "/connectors", "/jars",
 	"/api/notebook", "/run", "/validate/code", "/auto_login", "/prompt", "/manager/", "/upload", "/admin/init",
 	"/exec", "/create_deployment_flow_run", "/promote", "/terminal", "/api/traces",
+	"/points", "/snapshots",
 }
 
 // Every HTTP probe, against a server that answers whatever it is asked,

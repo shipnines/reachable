@@ -59,6 +59,7 @@ public interface.
 
 ### Added
 
+- `network.unauth_services.qdrant` (high, port 6333): Qdrant vector database without an API key — every point and payload (often the source documents of a RAG system) readable, collections writable and deletable, snapshots downloadable. One `GET /collections`; collection names counted, not recorded; no points, snapshots or cluster details requested (`/points` and `/snapshots` added to the request guard). Joins the open-data-store attack path.
 - `network.unauth_services.zipkin` (medium, port 9411): Zipkin answering `/health` (Zipkin has no authentication, so every trace is readable and spans can be forged). Storage details in the reply, which can name backend endpoints, are not recorded.
 - `network.unauth_services.jaeger` (medium, port 16686): Jaeger query API `/api/services` answering without authentication (every trace readable; span tags often carry tokens, SQL and user IDs). Service names counted, not recorded; no trace fetched.
 - `network.unauth_services.ttyd` (critical, port 7681): ttyd web terminal whose `/token` returns an empty token (no `-c` credential): every visitor gets its terminal, writable with `-W` or before 1.7.0, otherwise a live read-only view. The terminal is never opened; a non-empty token is never recorded. Joins `exec_into_other_pods`.
