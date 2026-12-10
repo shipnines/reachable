@@ -1206,3 +1206,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestRBACNamespacesModify` (6 shapes: all, own by name, read-only, create-only, status subresource, wrong group); namedStillFull mutation-checked (2 failures). Standalone in `TestRBACFindingsInAttackPaths` with reason. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T06:10Z loop C: done (gap: k8s.rbac namespace relabelling).
 - 2026-12-10T06:11Z loop C: in progress — gap: k8s.rbac write access to NetworkPolicies (namespaced, Cilium/Calico, cluster-wide AdminNetworkPolicy)
+
+## 2026-12-10 — loop C (gap: k8s.rbac NetworkPolicy writes)
+
+- Gap (false negative): a pod whose ServiceAccount can write NetworkPolicies can switch off the very segmentation `network.expect_deny` verifies (policies are additive: one allow-all policy, or deleting the default-deny, is enough), and nothing was reported. New `k8s.rbac.networkpolicies_modify` (medium; Kubernetes, Cilium `ciliumnetworkpolicies`, Calico `networkpolicies` in both API groups) and `k8s.rbac.cluster_networkpolicies_modify` (high; `adminnetworkpolicies`, `baselineadminnetworkpolicies`, `ciliumclusterwidenetworkpolicies`, Calico `globalnetworkpolicies` — override every namespace). Verbs create/update/patch/delete.
+- Test: `TestRBACNetworkPolicies` (10 shapes incl. named delete, named create, wrong group); group entries mutation-checked. Both standalone in `TestRBACFindingsInAttackPaths`. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T06:12Z loop C: done (gap: k8s.rbac NetworkPolicy writes).

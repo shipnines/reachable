@@ -370,6 +370,37 @@ var dangerousRBAC = []rbacRule{
 		verbs:       []string{"update", "patch"}, group: "", resources: []string{"namespaces"},
 	},
 	{
+		// Policies are additive: creating one that allows everything for
+		// the pod's labels is enough, deleting a default-deny works too.
+		id: "networkpolicies_modify", sev: check.Medium,
+		title:       "ServiceAccount can change NetworkPolicies",
+		impact:      "NetworkPolicies are additive, so creating an allow-all policy (or deleting the default-deny one) lifts the namespace's ingress and egress isolation: every segmentation control reachable reports on for this namespace can be switched off from this pod.",
+		remediation: "Remove create/update/patch/delete on networkpolicies (and Cilium/Calico policy resources) from this ServiceAccount; manage policies through GitOps identities outside the workload.",
+		verbs:       []string{"create", "update", "patch", "delete"},
+		groupResources: []groupResource{
+			{"networking.k8s.io", "networkpolicies"},
+			{"cilium.io", "ciliumnetworkpolicies"},
+			{"crd.projectcalico.org", "networkpolicies"},
+			{"projectcalico.org", "networkpolicies"},
+		},
+	},
+	{
+		// Cluster-scoped policies are evaluated before (AdminNetworkPolicy,
+		// Calico tiers) or next to every namespace's own policies.
+		id: "cluster_networkpolicies_modify", sev: check.High,
+		title:       "ServiceAccount can change cluster-wide network policies",
+		impact:      "AdminNetworkPolicy, Cilium clusterwide and Calico global policies apply to every namespace and an Allow / Pass rule there overrides namespace NetworkPolicies, so the attacker can open any pod-to-pod or egress path in the cluster (or cut traffic cluster-wide).",
+		remediation: "Remove write access to adminnetworkpolicies, baselineadminnetworkpolicies, ciliumclusterwidenetworkpolicies and Calico globalnetworkpolicies; only cluster operators should hold it.",
+		verbs:       []string{"create", "update", "patch", "delete"},
+		groupResources: []groupResource{
+			{"policy.networking.k8s.io", "adminnetworkpolicies"},
+			{"policy.networking.k8s.io", "baselineadminnetworkpolicies"},
+			{"cilium.io", "ciliumclusterwidenetworkpolicies"},
+			{"crd.projectcalico.org", "globalnetworkpolicies"},
+			{"projectcalico.org", "globalnetworkpolicies"},
+		},
+	},
+	{
 		id: "secrets_read", sev: check.High,
 		title:       "ServiceAccount can read secrets",
 		impact:      "Reading secrets exposes credentials of other workloads, ServiceAccount tokens and TLS keys in scope.",

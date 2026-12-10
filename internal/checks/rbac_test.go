@@ -752,3 +752,45 @@ func TestRBACNamespacesModify(t *testing.T) {
 		})
 	}
 }
+
+// Write access to network policies lifts segmentation: namespaced ones
+// for this namespace (medium), cluster-wide ones everywhere (high).
+func TestRBACNetworkPolicies(t *testing.T) {
+	cases := []struct {
+		name string
+		rule string
+		id   string
+		sev  check.Severity
+	}{
+		{"create k8s policy", `{"verbs":["create"],"apiGroups":["networking.k8s.io"],"resources":["networkpolicies"]}`, "networkpolicies_modify", check.Medium},
+		{"delete named policy", `{"verbs":["delete"],"apiGroups":["networking.k8s.io"],"resources":["networkpolicies"],"resourceNames":["default-deny"]}`, "networkpolicies_modify", check.Medium},
+		{"cilium patch", `{"verbs":["patch"],"apiGroups":["cilium.io"],"resources":["ciliumnetworkpolicies"]}`, "networkpolicies_modify", check.Medium},
+		{"calico crd", `{"verbs":["update"],"apiGroups":["crd.projectcalico.org"],"resources":["networkpolicies"]}`, "networkpolicies_modify", check.Medium},
+		{"admin network policy", `{"verbs":["create"],"apiGroups":["policy.networking.k8s.io"],"resources":["adminnetworkpolicies"]}`, "cluster_networkpolicies_modify", check.High},
+		{"calico global", `{"verbs":["patch"],"apiGroups":["projectcalico.org"],"resources":["globalnetworkpolicies"]}`, "cluster_networkpolicies_modify", check.High},
+		{"cilium clusterwide", `{"verbs":["delete"],"apiGroups":["cilium.io"],"resources":["ciliumclusterwidenetworkpolicies"]}`, "cluster_networkpolicies_modify", check.High},
+		{"read only", `{"verbs":["get","list","watch"],"apiGroups":["networking.k8s.io"],"resources":["networkpolicies"]}`, "", 0},
+		{"wrong group", `{"verbs":["create"],"apiGroups":[""],"resources":["networkpolicies"]}`, "", 0},
+		{"named create grants nothing", `{"verbs":["create"],"apiGroups":["networking.k8s.io"],"resources":["networkpolicies"],"resourceNames":["x"]}`, "", 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := analyzeRules(&RulesReview{Namespace: "app", ResourceRules: mustRules(t, tc.rule)})
+			var got []check.Finding
+			for _, f := range fs {
+				if strings.HasSuffix(f.ID, "networkpolicies_modify") {
+					got = append(got, f)
+				}
+			}
+			if tc.id == "" {
+				if len(got) != 0 {
+					t.Fatalf("unexpected %v", findingIDs(got))
+				}
+				return
+			}
+			if len(got) != 1 || got[0].ID != "k8s.rbac."+tc.id || got[0].Severity != tc.sev {
+				t.Fatalf("got %+v, want %s (%v)", got, tc.id, tc.sev)
+			}
+		})
+	}
+}
