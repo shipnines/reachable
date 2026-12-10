@@ -90,6 +90,18 @@ func resolveExplain(all []check.Check, query string) (explained, error) {
 	case 1:
 		return hits[0], nil
 	}
+	// A service or finding name typed whole ("kubelet", "vault") also
+	// appears inside longer IDs (kubelet_readonly, vault_reachable); prefer
+	// the one finding whose last segment is exactly the query.
+	var whole []explained
+	for _, h := range hits {
+		if h.finding != "" && strings.ToLower(h.finding[strings.LastIndex(h.finding, ".")+1:]) == needle {
+			whole = append(whole, h)
+		}
+	}
+	if len(whole) == 1 {
+		return whole[0], nil
+	}
 	sort.Strings(names)
 	return explained{}, &ExplainError{Query: query, Candidates: names}
 }

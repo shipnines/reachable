@@ -208,6 +208,9 @@ func TestAttackPathNewRBACFindings(t *testing.T) {
 	if got := pathIDs(AttackPaths(fs("k8s.sa_token.mounted", "k8s.rbac.admission_webhooks"))); strings.Join(got, ",") != "token_to_cluster_admin" {
 		t.Fatalf("admission webhooks: got %v, want token_to_cluster_admin", got)
 	}
+	if got := pathIDs(AttackPaths(fs("k8s.sa_token.mounted", "k8s.rbac.serviceaccount_token"))); strings.Join(got, ",") != "token_to_cluster_admin" {
+		t.Fatalf("serviceaccount token minting: got %v, want token_to_cluster_admin", got)
+	}
 }
 
 func TestAttackPathCgroupReleaseAgent(t *testing.T) {

@@ -75,3 +75,35 @@ func catalogMatcher(t *testing.T) func(string) bool {
 	}
 	return matches
 }
+
+// TestRBACFindingsInAttackPaths: every k8s.rbac finding the catalog
+// documents takes part in an attack path, except the ones listed here with
+// the reason they stand alone. A new escalation permission added to
+// k8s.rbac without a path was missed before (serviceaccount_token).
+func TestRBACFindingsInAttackPaths(t *testing.T) {
+	standalone := map[string]string{
+		"k8s.rbac.configmaps_list": "low: configuration, not a credential or a foothold",
+	}
+	inPath := func(id string) bool {
+		for _, rule := range pathRules {
+			for _, st := range rule.steps {
+				for _, p := range st.patterns {
+					p, _, _ = strings.Cut(p, ">=")
+					if matchPattern(id, p) {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	}
+	d, ok := checks.DocFor("k8s.rbac")
+	if !ok {
+		t.Fatal("k8s.rbac has no catalog entry")
+	}
+	for _, id := range d.Findings {
+		if _, ok := standalone[id]; !ok && !inPath(id) {
+			t.Errorf("%s is in no attack path; add it to one or to the standalone list with a reason", id)
+		}
+	}
+}

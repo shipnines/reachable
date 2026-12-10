@@ -17,6 +17,9 @@ func TestExplainResolves(t *testing.T) {
 		{"host.kernel.cve_2022_0847", "host.kernel", "host.kernel.cve_2022_0847"},
 		{"redis", "network.unauth_services", "network.unauth_services.redis"},
 		{"JUPYTER", "network.unauth_services", "network.unauth_services.jupyter"},
+		// Whole last segment wins over longer IDs that contain it.
+		{"kubelet", "network.unauth_services", "network.unauth_services.kubelet"},
+		{"vault", "network.unauth_services", "network.unauth_services.vault"},
 	} {
 		e, err := resolveExplain(All(), c.query)
 		if err != nil {

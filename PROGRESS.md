@@ -524,3 +524,10 @@ Newest entries at the bottom. One entry per iteration.
 - Reviewed without changes: IRSA, Pod Identity host-only evidence, ECS relative URI, Azure client ID (a GUID, not a secret). Noted, not changed: `GOOGLE_APPLICATION_CREDENTIALS` may point to an `external_account` (federation) config rather than a long-lived key; telling them apart needs reading the file's `type`, which `secrets.files`-style rules avoid, so it stays High with "contents not read".
 - 2026-12-10T01:29Z loop A: review pass finished (AI/ML probes, workload identity).
 - 2026-12-10T01:29Z loop A: in progress — review: attack paths (report/paths.go), explain resolver
+
+## 2026-12-10 — loop A (review: attack paths, explain)
+
+- Gap (attack paths): `k8s.rbac.serviceaccount_token` (critical: create `serviceaccounts/token`, mint a token for any ServiceAccount in scope) was added to `k8s.rbac` without joining a path. It now completes `token_to_cluster_admin` (step text names token minting). New `TestRBACFindingsInAttackPaths` requires every documented `k8s.rbac` finding to be in a path or on a standalone list with a reason (only `configmaps_list`, low); it fails before the fix. `TestAttackPathNewRBACFindings` extended.
+- `reachable explain`: a whole name such as `kubelet` or `vault` listed candidates (`kubelet`, `kubelet_healthz`, `kubelet_readonly`…) instead of resolving; among several substring hits, the one finding whose last segment equals the query now wins. `egress` (no such finding) stays ambiguous. Tests extended.
+- Reviewed without changes: path matching (prefix and `>=severity` patterns, de-duplicated sorted finding lists, worst-first order), family resolution in explain, wrap. Noted, not changed: the critical `network.unauth_services.airflow` (connections hold credentials) and `vault` (anonymous `sys/mounts`) findings are in no attack path; neither fits an existing path's wording, a "third-party credential store readable" path would cover both.
+- 2026-12-10T01:31Z loop A: review pass finished (attack paths, explain).
