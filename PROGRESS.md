@@ -1324,3 +1324,4 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeDagster` (webserver, dev build, old dagit with request count), `TestProbeDagsterLookalikes` (10 bodies, a 401 not followed by the fallback, Grafana on the same port); fuzz list and seed; request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T06:44Z loop A: done (gap: Dagster).
 - 2026-12-10T06:44Z loop A: in progress — gap: Longhorn UI / manager API without authentication (every volume: delete, snapshot, back up to any target)
+- 2026-12-10T06:46Z loop B: in progress — gap: Apache Pulsar admin REST API without authentication (tenants, topics, functions)
