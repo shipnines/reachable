@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -111,6 +112,19 @@ func probeRequestsAreSafe(t *testing.T, newServer func(http.Handler) *httptest.S
 		}
 	}
 	// Guard against the harness silently testing nothing.
+	if srv.TLS == nil {
+		// FuzzHTTPProbeBodies lists the probes it fuzzes by name; every
+		// plain-HTTP probe found here must be in that list.
+		src, err := os.ReadFile("fuzz_test.go")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name := range seen {
+			if !strings.Contains(string(src), `"`+name+`"`) {
+				t.Errorf("HTTP probe %s is missing from FuzzHTTPProbeBodies", name)
+			}
+		}
+	}
 	for _, name := range mustSee {
 		if !seen[name] {
 			t.Errorf("probe %s made no request; harness broken?", name)
