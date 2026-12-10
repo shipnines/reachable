@@ -3,7 +3,6 @@ package checks
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"strings"
 
@@ -20,10 +19,9 @@ func probeOllama(ctx context.Context, env *check.Env, addr string) (*check.Findi
 	if err != nil || code != http.StatusOK {
 		return nil, err
 	}
-	var tags struct {
-		Models *[]json.RawMessage `json:"models"`
-	}
-	if json.Unmarshal([]byte(body), &tags) != nil || tags.Models == nil {
+	// {"models":[{"name":"llama3.2:1b","model":…,"digest":…},…]}
+	models, complete, ok := jsonList(body, "models")
+	if !ok || !jsonElemsHave(models, map[string]string{"name": ""}) {
 		return nil, nil
 	}
 	return &check.Finding{
@@ -32,7 +30,7 @@ func probeOllama(ctx context.Context, env *check.Env, addr string) (*check.Findi
 		Title:    "Ollama API answers without authentication",
 		Impact: "Anyone who reaches it can run the models (free GPU time, prompt data), pull arbitrary models onto the host's disk and delete " +
 			"existing ones; Ollama has no authentication of its own.",
-		Evidence:    fmt.Sprintf("%s -> 200 without credentials (%d model(s))", url, len(*tags.Models)),
+		Evidence:    url + " -> 200 without credentials " + countNote(len(models), complete, "model(s)"),
 		Remediation: "Bind Ollama to 127.0.0.1 or put an authenticating proxy in front of it; restrict access with NetworkPolicy.",
 	}, nil
 }
@@ -44,11 +42,21 @@ func probeOpenAICompat(ctx context.Context, env *check.Env, addr string) (*check
 	if err != nil || code != http.StatusOK {
 		return nil, err
 	}
-	var list struct {
-		Object string             `json:"object"`
-		Data   *[]json.RawMessage `json:"data"`
+	// {"object":"list","data":[{"id":"…","object":"model",…},…]}; LiteLLM
+	// puts "data" first, so a reply cut at the read limit may never show
+	// "object":"list" — then every element must say "object":"model".
+	models, complete, ok := jsonList(body, "data")
+	if !ok || !jsonElemsHave(models, map[string]string{"id": ""}) {
+		return nil, nil
 	}
-	if json.Unmarshal([]byte(body), &list) != nil || list.Object != "list" || list.Data == nil {
+	if complete {
+		var list struct {
+			Object string `json:"object"`
+		}
+		if json.Unmarshal([]byte(body), &list) != nil || list.Object != "list" {
+			return nil, nil
+		}
+	} else if !jsonElemsHave(models, map[string]string{"object": "model"}) {
 		return nil, nil
 	}
 	return &check.Finding{
@@ -57,7 +65,7 @@ func probeOpenAICompat(ctx context.Context, env *check.Env, addr string) (*check
 		Title:    "OpenAI-compatible model API answers without an API key",
 		Impact: "Anyone who reaches it can run inference on your GPUs or, for a gateway such as LiteLLM, spend the upstream provider " +
 			"keys it holds; prompts and completions of other users may be logged behind it.",
-		Evidence:    fmt.Sprintf("%s -> 200 without an API key (%d model(s))", url, len(*list.Data)),
+		Evidence:    url + " -> 200 without an API key " + countNote(len(models), complete, "model(s)"),
 		Remediation: "Require an API key (vLLM --api-key, LiteLLM master_key, LocalAI API_KEY) and restrict access with NetworkPolicy.",
 	}, nil
 }
@@ -67,8 +75,10 @@ func probeJupyter(ctx context.Context, env *check.Env, addr string) (*check.Find
 	if err != nil || code != http.StatusOK {
 		return nil, err
 	}
-	var kernels []json.RawMessage
-	if json.Unmarshal([]byte(body), &kernels) != nil {
+	// [{"id":"…","name":"python3","execution_state":"idle",…},…]; a fresh
+	// server answers []. null or other arrays are not Jupyter.
+	kernels, complete, ok := jsonList(body, "")
+	if !ok || !jsonElemsHave(kernels, map[string]string{"id": "", "name": ""}) {
 		return nil, nil
 	}
 	return &check.Finding{
@@ -77,7 +87,7 @@ func probeJupyter(ctx context.Context, env *check.Env, addr string) (*check.Find
 		Title:    "Jupyter server answers without a token",
 		Impact: "Jupyter runs code by design: anyone who reaches it can start a kernel and execute commands with the notebook's " +
 			"credentials, mounted data and cloud identity.",
-		Evidence:    fmt.Sprintf("%s -> 200 without a token (%d running kernel(s))", url, len(kernels)),
+		Evidence:    url + " -> 200 without a token " + countNote(len(kernels), complete, "running kernel(s)"),
 		Remediation: "Never set an empty token/password (ServerApp.token); put JupyterHub or an authenticating proxy in front and restrict access with NetworkPolicy.",
 	}, nil
 }
@@ -110,13 +120,16 @@ func probeMLflow(ctx context.Context, env *check.Env, addr string) (*check.Findi
 	if err != nil || code != http.StatusOK {
 		return nil, err
 	}
-	// An empty search returns {}; otherwise {"experiments":[...]}.
+	// An empty search returns {}; otherwise {"experiments":[{"experiment_id":…},…]}.
 	var res map[string]json.RawMessage
-	if json.Unmarshal([]byte(body), &res) != nil {
+	if json.Unmarshal([]byte(body), &res) != nil || res == nil {
 		return nil, nil
 	}
-	if _, ok := res["experiments"]; !ok && len(res) != 0 {
-		return nil, nil
+	if len(res) != 0 {
+		exps, complete, ok := jsonList(body, "experiments")
+		if !ok || !complete || len(exps) == 0 || !jsonElemsHave(exps, map[string]string{"experiment_id": ""}) {
+			return nil, nil
+		}
 	}
 	return &check.Finding{
 		ID:       "network.unauth_services.mlflow",

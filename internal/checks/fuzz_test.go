@@ -106,3 +106,16 @@ func FuzzHTTPProbeBodies(f *testing.F) {
 		}
 	})
 }
+
+func FuzzJSONList(f *testing.F) {
+	f.Add(`{"object":"list","data":[{"id":"a","object":"model"}]}`, "data")
+	f.Add(`[{"id":"k","name":"python3"}]`, "")
+	f.Add(`{"models":[{"name":"a"},{"na`, "models")
+	f.Fuzz(func(t *testing.T, body, key string) {
+		elems, complete, ok := jsonList(body, key)
+		if !ok && (len(elems) != 0 || complete) {
+			t.Fatalf("not ok but returned %d elements, complete=%v", len(elems), complete)
+		}
+		_ = jsonElemsHave(elems, map[string]string{"id": "", "object": "model"})
+	})
+}

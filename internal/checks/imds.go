@@ -81,6 +81,9 @@ func getStatus(ctx context.Context, c *http.Client, url string) (int, error) {
 	return resp.StatusCode, nil
 }
 
+// probeBodyLimit caps how much of a reply get reads.
+const probeBodyLimit = 64 << 10
+
 // getWithHeader is get that also returns the response headers.
 func getWithHeader(ctx context.Context, c *http.Client, method, url string, hdr map[string]string) (int, http.Header, string, error) {
 	req, err := http.NewRequestWithContext(ctx, method, url, nil)
@@ -95,7 +98,7 @@ func getWithHeader(ctx context.Context, c *http.Client, method, url string, hdr 
 		return 0, nil, "", err
 	}
 	defer resp.Body.Close()
-	b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, probeBodyLimit))
 	return resp.StatusCode, resp.Header, string(b), nil
 }
 

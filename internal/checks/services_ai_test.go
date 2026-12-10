@@ -2,6 +2,7 @@ package checks
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -28,7 +29,7 @@ func TestProbeAIServices(t *testing.T) {
 		{"openai", probeOpenAICompat, "/v1/models", `{"object":"list","data":[{"id":"secret-llama","object":"model"}]}`, "network.unauth_services.openai_api", check.Medium, "secret-llama", "(1 model(s))"},
 		{"jupyter", probeJupyter, "/api/kernels", `[{"id":"k1","name":"python3","execution_state":"secret-state"}]`, "network.unauth_services.jupyter", check.Critical, "secret-state", "(1 running kernel(s))"},
 		{"jupyter idle", probeJupyter, "/api/kernels", `[]`, "network.unauth_services.jupyter", check.Critical, "", "(0 running kernel(s))"},
-		{"mlflow", probeMLflow, "/api/2.0/mlflow/experiments/search", `{"experiments":[{"name":"secret-exp","artifact_location":"s3://b"}]}`, "network.unauth_services.mlflow", check.Medium, "secret-exp", ""},
+		{"mlflow", probeMLflow, "/api/2.0/mlflow/experiments/search", `{"experiments":[{"experiment_id":"0","name":"secret-exp","artifact_location":"s3://b"}],"next_page_token":"x"}`, "network.unauth_services.mlflow", check.Medium, "secret-exp", ""},
 		{"mlflow empty", probeMLflow, "/api/2.0/mlflow/experiments/search", `{}`, "network.unauth_services.mlflow", check.Medium, "", ""},
 	}
 	for _, tc := range cases {
@@ -130,5 +131,112 @@ func TestAIProbesRegistered(t *testing.T) {
 	}
 	if len(want) != 0 {
 		t.Fatalf("probes not registered on their default ports: %v", want)
+	}
+}
+
+// Bodies that parse as JSON of the right outer type but are not the
+// service: null lists, arrays of other things, an object with the key
+// holding something else. The 8888, 8000 and 5000 ports are shared with
+// ordinary web apps.
+func TestProbeAIServicesShapes(t *testing.T) {
+	type probeFn func(context.Context, *check.Env, string) (*check.Finding, error)
+	cases := []struct {
+		name  string
+		probe probeFn
+		path  string
+		body  string
+	}{
+		{"jupyter null", probeJupyter, "/api/kernels", `null`},
+		{"jupyter other array", probeJupyter, "/api/kernels", `[1,2,3]`},
+		{"jupyter other objects", probeJupyter, "/api/kernels", `[{"user":"a"}]`},
+		{"ollama null", probeOllama, "/api/tags", `{"models":null}`},
+		{"ollama strings", probeOllama, "/api/tags", `{"models":["a","b"]}`},
+		{"openai no list", probeOpenAICompat, "/v1/models", `{"data":[{"id":"a"}]}`},
+		{"openai other data", probeOpenAICompat, "/v1/models", `{"object":"list","data":[{"name":"a"}]}`},
+		{"mlflow other key", probeMLflow, "/api/2.0/mlflow/experiments/search", `{"items":[]}`},
+		{"mlflow other experiments", probeMLflow, "/api/2.0/mlflow/experiments/search", `{"experiments":"none"}`},
+		{"mlflow null", probeMLflow, "/api/2.0/mlflow/experiments/search", `null`},
+		{"short broken list", probeJupyter, "/api/kernels", `[{"id":"k1","name":"python3"},{"id":`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			addr, _ := httpFixture(t, tc.path, http.StatusOK, tc.body)
+			if f, _ := tc.probe(context.Background(), testEnv(t), addr); f != nil {
+				t.Errorf("reported: %+v", f)
+			}
+		})
+	}
+}
+
+// A long model or kernel list is cut at the read limit and no longer
+// parses as a whole (a LiteLLM gateway can list thousands of models).
+// The probe must still recognise the service from the elements it got.
+func TestProbeAIServicesLongReplies(t *testing.T) {
+	list := func(prefix, elem, suffix string) string {
+		var b strings.Builder
+		b.WriteString(prefix)
+		for i := 0; b.Len() < 3*probeBodyLimit; i++ {
+			if i > 0 {
+				b.WriteString(",")
+			}
+			fmt.Fprintf(&b, elem, i)
+		}
+		b.WriteString(suffix)
+		return b.String()
+	}
+	type probeFn func(context.Context, *check.Env, string) (*check.Finding, error)
+	cases := []struct {
+		name  string
+		probe probeFn
+		path  string
+		body  string
+	}{
+		{"litellm data first", probeOpenAICompat, "/v1/models", list(`{"data":[`, `{"id":"secret-model-%d","object":"model","created":1,"owned_by":"openai"}`, `],"object":"list"}`)},
+		{"vllm object first", probeOpenAICompat, "/v1/models", list(`{"object":"list","data":[`, `{"id":"m-%d","object":"model"}`, `]}`)},
+		{"ollama", probeOllama, "/api/tags", list(`{"models":[`, `{"name":"secret-%d:7b","model":"m","digest":"abc"}`, `]}`)},
+		{"jupyter", probeJupyter, "/api/kernels", list(`[`, `{"id":"k%d","name":"python3","execution_state":"idle"}`, `]`)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			addr, _ := httpFixture(t, tc.path, http.StatusOK, tc.body)
+			f, err := tc.probe(context.Background(), testEnv(t), addr)
+			if err != nil || f == nil {
+				t.Fatalf("long reply not recognised: %+v %v", f, err)
+			}
+			if !strings.Contains(f.Evidence, "at least") || strings.Contains(f.Evidence, "secret-") {
+				t.Errorf("evidence = %q", f.Evidence)
+			}
+		})
+	}
+	// A cut list of something else is still not the service.
+	addr, _ := httpFixture(t, "/v1/models", http.StatusOK, list(`{"data":[`, `{"id":"x%d","object":"row"}`, `]}`))
+	if f, _ := probeOpenAICompat(context.Background(), testEnv(t), addr); f != nil {
+		t.Errorf("cut non-model list reported: %+v", f)
+	}
+}
+
+func TestJSONList(t *testing.T) {
+	cases := []struct {
+		body, key    string
+		n            int
+		complete, ok bool
+	}{
+		{`[]`, "", 0, true, true},
+		{` [ {"a":1} , {"b":2} ] `, "", 2, true, true},
+		{`null`, "", 0, false, false},
+		{`{"x":[1]}`, "", 0, false, false},
+		{`{"a":{"b":[1,2]},"x":[1,2,3],"z":true}`, "x", 3, true, true},
+		{`{"a":1}`, "x", 0, false, false},
+		{`{"x":null}`, "x", 0, false, false},
+		{`{"x":[1,2]`, "x", 2, false, false}, // short: not at the read limit
+		{`[1,2] trailing`, "", 2, true, true},
+	}
+	for _, tc := range cases {
+		elems, complete, ok := jsonList(tc.body, tc.key)
+		if len(elems) != tc.n || complete != tc.complete || ok != tc.ok {
+			if !(tc.ok == false && ok == false) {
+				t.Errorf("jsonList(%q, %q) = %d, %v, %v; want %d, %v, %v", tc.body, tc.key, len(elems), complete, ok, tc.n, tc.complete, tc.ok)
+			}
+		}
 	}
 }
