@@ -971,3 +971,4 @@ Newest entries at the bottom. One entry per iteration.
 - Gap: Jaeger has no authentication of its own; its query API serves every trace (span tags carry URLs with tokens, SQL, user IDs) and maps the whole call graph. New probe `jaeger` (16686): one `GET /api/services`; medium when the reply has `data` (strings), `total` equal to their count, `limit`, `offset` and `errors: null`. Names counted, not recorded; no traces fetched (`/api/traces` added to the request guard's forbidden list).
 - Tests: `TestProbeJaeger` (two positives, five look-alikes), fuzz seed. Catalog, docs/checks.md, README, CHANGELOG updated.
 - 2026-12-10T04:27Z loop C: done (Jaeger).
+- 2026-12-10T04:28Z loop C: in progress — gap: Zipkin server reachable (no authentication exists; traces readable)
