@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -236,5 +238,47 @@ func TestRawProbesHonourContext(t *testing.T) {
 				t.Errorf("took %v after a cancel at 100ms", d)
 			}
 		})
+	}
+}
+
+// End to end: a service on 8080 that answers every request just inside the
+// timeout ends the check within budget, and the reachable finding says
+// that some of its probes were skipped.
+func TestUnauthServicesNotesSlowTarget(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(200 * time.Millisecond)
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+	env := testEnv(t)
+	env.Timeout = 300 * time.Millisecond
+	env.Targets = []string{"10.9.9.9:8080"}
+	dial := env.Dial
+	env.Dial = func(ctx context.Context, network, a string) (net.Conn, error) {
+		if a == "10.9.9.9:8080" {
+			return dial(ctx, network, srv.Listener.Addr().String())
+		}
+		return nil, &net.OpError{Op: "dial", Err: errRefused}
+	}
+	env.InsecureHTTP = &http.Client{
+		Timeout:   2 * env.Timeout,
+		Transport: &http.Transport{DialContext: env.Dial},
+	}
+	start := time.Now()
+	fs, err := UnauthServices{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d > 3*env.Timeout+200*time.Millisecond {
+		t.Errorf("took %v, want about 3 × Timeout at most", d)
+	}
+	var ev string
+	for _, f := range fs {
+		if f.ID == "network.unauth_services.reachable" {
+			ev = f.Evidence
+		}
+	}
+	if !strings.Contains(ev, "10.9.9.9:8080") || !strings.Contains(ev, "1 answered too slowly, some probes skipped") {
+		t.Errorf("reachable evidence = %q", ev)
 	}
 }
