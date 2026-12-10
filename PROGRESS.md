@@ -532,3 +532,8 @@ Newest entries at the bottom. One entry per iteration.
 - Reviewed without changes: path matching (prefix and `>=severity` patterns, de-duplicated sorted finding lists, worst-first order), family resolution in explain, wrap. Noted, not changed: the critical `network.unauth_services.airflow` (connections hold credentials) and `vault` (anonymous `sys/mounts`) findings are in no attack path; neither fits an existing path's wording, a "third-party credential store readable" path would cover both.
 - 2026-12-10T01:31Z loop A: review pass finished (attack paths, explain).
 - 2026-12-10T01:31Z loop A: in progress — review: Airflow 3 API (/api/v2), noted earlier as a false negative
+
+## 2026-12-10 — loop A (Airflow 3 API)
+
+- Fix (false negative, noted by loop A earlier): Airflow 3 removed `/api/v1`; the probe got 404 and stayed silent on an Airflow 3 server open to everyone (SimpleAuthManager with `simple_auth_manager_all_admins`). On a 404 from `/api/v1/dags?limit=1` the probe now asks `/api/v2/dags?limit=1` on the same scheme (same `dags` + `total_entries` shape). Any other v1 reply (401/403/200) ends the probe, so Airflow 2 still gets one request. Remediation names both versions. `TestProbeAirflow3` (open v2, v2 with auth, Airflow 2 locked → one request).
+- 2026-12-10T01:32Z loop A: done.

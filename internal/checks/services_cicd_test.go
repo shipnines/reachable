@@ -102,3 +102,43 @@ func TestProbeHarborNoPublicProjects(t *testing.T) {
 		t.Errorf("empty project list reported: %+v", f)
 	}
 }
+
+// Airflow 3 removed /api/v1 (404) and serves the DAG list under /api/v2.
+func TestProbeAirflow3(t *testing.T) {
+	airflow3 := func(v2Status int, requested *[]string) string {
+		return httpFixtureFunc(t, func(w http.ResponseWriter, r *http.Request) {
+			*requested = append(*requested, r.URL.Path)
+			if r.Method != http.MethodGet || r.Header.Get("Authorization") != "" {
+				t.Errorf("unexpected request %s auth=%q", r.Method, r.Header.Get("Authorization"))
+			}
+			switch r.URL.Path {
+			case "/api/v2/dags":
+				w.WriteHeader(v2Status)
+				_, _ = w.Write([]byte(`{"dags":[{"dag_id":"secret-dag"}],"total_entries":1}`))
+			default:
+				http.NotFound(w, r)
+			}
+		})
+	}
+	var paths []string
+	f, err := probeAirflow(context.Background(), testEnv(t), airflow3(http.StatusOK, &paths))
+	if err != nil || f == nil || f.ID != "network.unauth_services.airflow" {
+		t.Fatalf("airflow 3 open: %+v %v (requested %v)", f, err, paths)
+	}
+	if !strings.Contains(f.Evidence, "/api/v2/dags") || strings.Contains(f.Evidence, "secret-dag") {
+		t.Errorf("evidence = %q", f.Evidence)
+	}
+	paths = nil
+	if f, _ := probeAirflow(context.Background(), testEnv(t), airflow3(http.StatusUnauthorized, &paths)); f != nil {
+		t.Errorf("airflow 3 with auth reported: %+v", f)
+	}
+	// Airflow 2 with auth: 401 on v1, v2 is not asked.
+	paths = nil
+	addr := httpFixtureFunc(t, func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		w.WriteHeader(http.StatusUnauthorized)
+	})
+	if f, _ := probeAirflow(context.Background(), testEnv(t), addr); f != nil || len(paths) != 1 {
+		t.Errorf("airflow 2 locked: finding %+v, requests %v", f, paths)
+	}
+}

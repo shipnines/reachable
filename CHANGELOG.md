@@ -19,6 +19,7 @@ public interface.
 - `cloud.workload_identity`: GKE pods using Workload Identity Federation without an IAM service account (the metadata server answers with a `….svc.id.goog` or `principal://iam.googleapis.com/…` identifier, no `@`) are reported as `gcp_service_account`; they were missed.
 - Attack paths: `k8s.rbac.serviceaccount_token` (mint tokens for other ServiceAccounts) completes `token_to_cluster_admin`; it was in no path.
 - `reachable explain kubelet` / `explain vault` resolve to the finding named exactly that instead of listing it with `kubelet_readonly`, `vault_reachable` and others.
+- Airflow probe also asks `/api/v2/dags` when `/api/v1` answers 404: Airflow 3 removed the v1 API, so an Airflow 3 server open to everyone (SimpleAuthManager with all-admins) was missed.
 
 ### Fixed (found by running against real services and containers)
 

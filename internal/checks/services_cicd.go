@@ -105,6 +105,13 @@ func probeArgoWorkflows(ctx context.Context, env *check.Env, addr string) (*chec
 
 func probeAirflow(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
 	url, code, body, err := anonGET(ctx, env, addr, "/api/v1/dags?limit=1", "http", "https")
+	if err == nil && code == http.StatusNotFound {
+		// Airflow 3 removed /api/v1; the same DAG list lives under /api/v2
+		// (same scheme as the reply just received).
+		v2 := strings.Replace(url, "/api/v1/", "/api/v2/", 1)
+		url = v2
+		code, body, err = httpProbe(ctx, env, v2)
+	}
 	if err != nil || code != http.StatusOK || !strings.Contains(body, `"dags"`) || !strings.Contains(body, `"total_entries"`) {
 		return nil, err
 	}
@@ -115,7 +122,7 @@ func probeAirflow(ctx context.Context, env *check.Env, addr string) (*check.Find
 		Impact: "Anyone who reaches it can trigger and change DAG runs, read variables and connections (database and cloud " +
 			"credentials) and task logs.",
 		Evidence:    url + " -> 200 without credentials",
-		Remediation: "Set auth_backends to a real backend (never airflow.api.auth.backend.default), and restrict access with NetworkPolicy.",
+		Remediation: "Airflow 2: set auth_backends to a real backend (never airflow.api.auth.backend.default). Airflow 3: use a real auth manager (never SimpleAuthManager with simple_auth_manager_all_admins). Restrict access with NetworkPolicy.",
 	}, nil
 }
 
