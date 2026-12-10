@@ -104,3 +104,39 @@ func TestWorkloadIdentityAzureAndNone(t *testing.T) {
 		t.Fatalf("expected nothing, got %v %v", fs, err)
 	}
 }
+
+// Workload Identity Federation for GKE without an IAM service account:
+// the metadata server answers with a .svc.id.goog identifier or, with
+// iam.gke.io/return-principal-id-as-email, an IAM principal identifier.
+func TestWorkloadIdentityGCPFederated(t *testing.T) {
+	cases := []struct {
+		reply string
+		want  bool
+	}{
+		{"proj-123.svc.id.goog", true},
+		{"principal://iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/proj-123.svc.id.goog/subject/ns/shop/sa/api", true},
+		{"shop-api@proj.iam.gserviceaccount.com", true},
+		{"<html>blocked</html>", false},
+		{"svc.id.goog evil text", false},
+		{"principal://example.com/x", false},
+	}
+	for _, tc := range cases {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Metadata-Flavor", "Google")
+			_, _ = w.Write([]byte(tc.reply + "\n"))
+		}))
+		env := testEnv(t)
+		env.IMDS.GCP = srv.URL
+		fs, _ := WorkloadIdentity{}.Run(context.Background(), env)
+		srv.Close()
+		if got := hasFinding(fs, "cloud.workload_identity.gcp_service_account"); got != tc.want {
+			t.Errorf("reply %q: finding=%v, want %v", tc.reply, got, tc.want)
+			continue
+		}
+		if tc.want && strings.HasSuffix(tc.reply, ".goog") || strings.HasPrefix(tc.reply, "principal://iam") {
+			if !strings.Contains(fs[0].Evidence, "federated") {
+				t.Errorf("evidence %q does not say federated", fs[0].Evidence)
+			}
+		}
+	}
+}

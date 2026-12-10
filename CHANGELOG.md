@@ -16,6 +16,7 @@ public interface.
 - API target discovery lists EndpointSlices when the ServiceAccount may list them but not Endpoints (deprecated since Kubernetes 1.33).
 - `host.kernel`: CVE-2023-0386 knows its stable fixes (6.1.9, 5.15.91); patched 6.1.y and 5.15.y kernels, including Ubuntu 5.15 and Debian 6.1 kernels with a known upstream sublevel, are no longer reported.
 - AI/ML probes (Ollama, OpenAI-compatible APIs, Jupyter, MLflow) recognise long replies cut at the 64 KiB read limit (a LiteLLM gateway listing thousands of models was missed) and require each listed element to look like a model, kernel or experiment; `null`, arrays of other things and other JSON on the shared ports 8888, 8000 and 5000 no longer match.
+- `cloud.workload_identity`: GKE pods using Workload Identity Federation without an IAM service account (the metadata server answers with a `….svc.id.goog` or `principal://iam.googleapis.com/…` identifier, no `@`) are reported as `gcp_service_account`; they were missed.
 
 ### Fixed (found by running against real services and containers)
 

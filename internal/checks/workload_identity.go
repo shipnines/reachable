@@ -120,6 +120,17 @@ func (WorkloadIdentity) Run(ctx context.Context, env *check.Env) ([]check.Findin
 // gcpEmailRe matches a service-account email without spaces or markup.
 var gcpEmailRe = regexp.MustCompile(`^[A-Za-z0-9._%+-]{1,128}@[A-Za-z0-9.-]{1,125}$`)
 
+// Workload Identity Federation for GKE without an IAM service account
+// (direct resource access): the metadata server answers the email request
+// with an identifier ending in .svc.id.goog, or, with the ServiceAccount
+// annotation iam.gke.io/return-principal-id-as-email, an IAM principal
+// identifier. Either way the pod has a federated Google identity that IAM
+// policies can grant roles to.
+var (
+	gcpWIFPoolRe      = regexp.MustCompile(`^[A-Za-z0-9._-]{1,200}\.svc\.id\.goog$`)
+	gcpWIFPrincipalRe = regexp.MustCompile(`^principal://iam\.googleapis\.com/[A-Za-z0-9._/:-]{1,400}$`)
+)
+
 func gcpDefaultEmail(ctx context.Context, env *check.Env) (string, bool) {
 	base := strings.TrimRight(env.IMDS.GCP, "/")
 	if base == "" {
@@ -128,8 +139,14 @@ func gcpDefaultEmail(ctx context.Context, env *check.Env) (string, bool) {
 	code, h, body, err := getWithHeader(ctx, env.InsecureHTTP, http.MethodGet,
 		base+"/computeMetadata/v1/instance/service-accounts/default/email", map[string]string{"Metadata-Flavor": "Google"})
 	email := strings.TrimSpace(body)
-	if err != nil || code != http.StatusOK || !gcpFlavor(h) || !gcpEmailRe.MatchString(email) {
+	if err != nil || code != http.StatusOK || !gcpFlavor(h) {
 		return "", false
 	}
-	return email, true
+	switch {
+	case gcpEmailRe.MatchString(email):
+		return email, true
+	case gcpWIFPoolRe.MatchString(email), gcpWIFPrincipalRe.MatchString(email):
+		return email + " (federated Workload Identity, no IAM service account)", true
+	}
+	return "", false
 }
