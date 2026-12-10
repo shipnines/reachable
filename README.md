@@ -112,7 +112,8 @@ as a long-running `reachable serve` Deployment with metrics
 ### Scan as a real workload (`reachable job --from`)
 
 What a pod can reach depends on its namespace, ServiceAccount, labels
-(NetworkPolicy selection), node pool, host namespaces and mounts.
+(NetworkPolicy selection), node pool, host and user namespaces, host
+aliases and mounts.
 `reachable job --from` prints a Job that copies exactly those from a
 Deployment, StatefulSet, DaemonSet, ReplicaSet or Pod, and runs reachable
 in place of the app:

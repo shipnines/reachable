@@ -60,6 +60,11 @@ func TestMirrorDeployment(t *testing.T) {
 		asObj(spec["nodeSelector"])["pool"] != "apps" || spec["tolerations"] == nil || spec["securityContext"] == nil {
 		t.Errorf("pod spec %v", spec)
 	}
+	// User namespaces decide what root in the container means on the node;
+	// hostAliases decide where names resolve.
+	if spec["hostUsers"] != false || len(asList(spec["hostAliases"])) != 1 {
+		t.Errorf("hostUsers/hostAliases not copied: %v", spec)
+	}
 	cs := asList(spec["containers"])
 	if len(cs) != 1 {
 		t.Fatalf("containers %v", cs)

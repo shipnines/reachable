@@ -1,6 +1,6 @@
 {"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"api","namespace":"shop"},
  "spec":{"selector":{"matchLabels":{"app":"api"}},"template":{"metadata":{"labels":{"app":"api","tier":"backend","pod-template-hash":"5d9f"}},
-  "spec":{"serviceAccountName":"api","automountServiceAccountToken":true,"nodeSelector":{"pool":"apps"},
+  "spec":{"serviceAccountName":"api","hostUsers":false,"hostAliases":[{"ip":"10.0.0.5","hostnames":["db.internal"]}],"automountServiceAccountToken":true,"nodeSelector":{"pool":"apps"},
    "tolerations":[{"key":"dedicated","operator":"Equal","value":"apps","effect":"NoSchedule"}],
    "securityContext":{"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}},
    "volumes":[{"name":"config","configMap":{"name":"api-config"}},{"name":"data","persistentVolumeClaim":{"claimName":"api-data"}},{"name":"unused","emptyDir":{}}],

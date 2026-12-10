@@ -747,3 +747,9 @@ Newest entries at the bottom. One entry per iteration.
 - Reviewed without changes: hook Job re-run policy, per-namespace ServiceAccount without RBAC, restricted securityContext, serve probes on `/healthz`, `deploy/job.yaml`, `deploy/cronjob.yaml`, Dockerfile (static, nonroot, no shell). Noted, not changed: in `mode=job` the post-install hook makes `helm install` fail when the scan exits non-zero (e.g. `--fail-on` in `extraArgs`), which may be intended as a gate.
 - 2026-12-10T03:09Z loop C: blocker (external) — GitHub Actions refuses every job since ~03:04Z ("recent account payments have failed or your spending limit needs to be increased"); ci/integration runs on dev fail in 1–2 s with no step run. Local gofmt/vet/test/build still gate commits; Helm, kind, lab and e2e-docker results are unavailable until billing is fixed. User notified.
 - 2026-12-10T03:09Z loop C: in progress — review: lab/ (docker-compose, check, expected.json) and test/e2e, test/integration scripts
+
+## 2026-12-10 — loop C (review: lab, integration scripts, job --from)
+
+- Reviewed without changes: `lab/docker-compose.yml`, `lab/check`, `lab/expected.json`, `test/integration/assert.sh` and its expect/forbid lists (no Docker daemon or kind here; static review only).
+- Bug: `reachable job --from` did not copy `hostUsers` or `hostAliases`. A workload running in a user namespace (`hostUsers: false`, where root in the container is unprivileged on the node) was mirrored as a host-user pod, so host.* findings described a weaker pod than the real one; `hostAliases` (names pinned in /etc/hosts) changed which addresses the mirror reached. Both are now copied. `TestMirrorDeployment` extended (fails before). README, CHANGELOG updated.
+- Noted, not changed: native sidecars (`initContainers` with `restartPolicy: Always`, e.g. a Cloud SQL proxy on localhost) are not mirrored; mesh sidecars are re-injected by their webhook.

@@ -53,7 +53,8 @@ var webhookVolumes = []string{"aws-iam-token", "eks-pod-identity-token", "azure-
 
 // Pod spec fields copied as they are.
 var podFields = []string{"serviceAccountName", "automountServiceAccountToken", "nodeSelector", "affinity", "tolerations",
-	"hostNetwork", "hostPID", "hostIPC", "securityContext", "runtimeClassName", "dnsPolicy", "dnsConfig", "priorityClassName"}
+	"hostNetwork", "hostPID", "hostIPC", "hostUsers", "hostAliases", "securityContext", "runtimeClassName", "dnsPolicy", "dnsConfig",
+	"priorityClassName"}
 
 // Build reads a Deployment, StatefulSet, DaemonSet, ReplicaSet or Pod as
 // JSON and returns the mirror Job.
