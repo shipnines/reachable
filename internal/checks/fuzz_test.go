@@ -307,14 +307,18 @@ func FuzzEurekaRegistry(f *testing.F) {
 }
 
 // FuzzLocustStats: the streaming decoder must never panic, and a state is
-// only returned when it is one of Locust's runner states.
+// only returned when it is one of Locust's runner states ("" only for a
+// reply cut before state).
 func FuzzLocustStats(f *testing.F) {
 	f.Add(`{"errors":[],"fail_ratio":0,"state":"ready","stats":[],"total_rps":0,"user_count":0}`)
 	f.Add(`{"errors":[{}],"fail_ratio":0.5,"state":"running","stats":[{"name":"a"},`)
 	f.Add(`{"stats":[],"errors":[],"total_rps":0,"fail_ratio":0,"state":"stopped","user_count":1}`)
 	f.Fuzz(func(t *testing.T, body string) {
-		state, _, ok := parseLocustStats(body)
-		if ok && !isLocustState(state) {
+		state, complete, ok := parseLocustStats(body)
+		if ok && state == "" && complete {
+			t.Fatal("complete reply accepted without a state")
+		}
+		if ok && state != "" && !isLocustState(state) {
 			t.Fatalf("accepted state %q", state)
 		}
 	})

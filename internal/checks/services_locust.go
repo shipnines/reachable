@@ -30,6 +30,10 @@ func probeLocust(ctx context.Context, env *check.Env, addr string) (*check.Findi
 	if !complete {
 		cut = ", reply cut at the read limit"
 	}
+	stateNote := "runner state " + state
+	if state == "" {
+		stateNote = "runner state after the cut"
+	}
 	return &check.Finding{
 		ID:       "network.unauth_services.locust",
 		Severity: check.Medium,
@@ -37,7 +41,7 @@ func probeLocust(ctx context.Context, env *check.Env, addr string) (*check.Findi
 		Impact: "Anyone who reaches it starts load tests with any number of users against any host it names — request forgery and " +
 			"denial of service from the Locust workers' network position, past the NetworkPolicy that restricts this pod — " +
 			"and stops or resets running tests.",
-		Evidence:    url + " -> 200 (runner state " + state + cut + "; request names and errors not recorded)",
+		Evidence:    url + " -> 200 (" + stateNote + cut + "; request names and errors not recorded)",
 		Remediation: "Run Locust with --web-login (or behind an authenticating proxy), fix the target with --host and restrict the workers' egress to it, remove the web UI when it is not used (--headless), and restrict port 8089 with NetworkPolicy.",
 	}, nil
 }
@@ -58,16 +62,25 @@ func isLocustState(s string) bool {
 // accepted when those were seen, stats had begun and the body is as long
 // as the read limit; complete is then false. A complete reply also needs
 // the numeric user_count and total_rps.
+//
+// A long errors array can be cut before state is reached; that cut is
+// accepted (state "") when the keys sorted before errors were seen:
+// numeric current_fail_per_sec and current_rps and a
+// current_response_time_percentile* member, which together are Locust's.
 func parseLocustStats(body string) (state string, complete, ok bool) {
 	dec := json.NewDecoder(strings.NewReader(body))
 	if !expectDelim(dec, '{') {
 		return "", false, false
 	}
-	var stats, errs, failRatio, userCount, totalRPS bool
+	var stats, errs, errsBegun, failRatio, userCount, totalRPS bool
+	var curFail, curRPS, curPct bool
 	atLimit := len(body) >= probeBodyLimit
 	cut := func(err error) (string, bool, bool) {
 		if atLimit && truncatedJSON(err) && stats && errs && failRatio && isLocustState(state) {
 			return state, false, true
+		}
+		if atLimit && truncatedJSON(err) && errsBegun && !errs && curFail && curRPS && curPct && state == "" {
+			return "", false, true
 		}
 		return "", false, false
 	}
@@ -91,6 +104,8 @@ func parseLocustStats(body string) (state string, complete, ok bool) {
 			}
 			if key == "stats" {
 				stats = true // begun; may be cut below
+			} else {
+				errsBegun = true
 			}
 			for dec.More() {
 				var e json.RawMessage
@@ -121,6 +136,13 @@ func parseLocustStats(body string) (state string, complete, ok bool) {
 			userCount = number(raw)
 		case "total_rps":
 			totalRPS = number(raw)
+		case "current_fail_per_sec":
+			curFail = number(raw)
+		case "current_rps":
+			curRPS = number(raw)
+		}
+		if strings.HasPrefix(key, "current_response_time_percentile") {
+			curPct = true
 		}
 	}
 	if _, err := dec.Token(); err != nil { // closing '}'

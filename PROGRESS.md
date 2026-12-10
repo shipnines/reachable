@@ -1771,3 +1771,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeNacos20`; `TestProbeNacos1xProtected` gains 2.0.x with auth on (403) and 2.2 without auth_enabled (no second request). Catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T08:51Z loop A: done (gap: Nacos 2.0.x).
 - 2026-12-10T08:51Z loop A: in progress — review: Locust reply cut inside a long errors array (before state)
+
+## 2026-12-10 — loop A (review: Locust reply cut inside errors)
+
+- Follow-up to 431473b: a test with many distinct failures fills `errors` (up to 500 entries), which Flask sorts before `state`, so the cut came before the runner state and the probe stayed silent. Such a cut is now accepted at the read limit when the keys sorted ahead of `errors` were seen — numeric `current_fail_per_sec` and `current_rps` and a `current_response_time_percentile*` member — and the errors array had begun; evidence says "runner state after the cut". A cut after a complete `errors` still needs `fail_ratio` and a runner state as before.
+- Test: `TestProbeLocustCutInsideErrors` (error texts with URLs/tokens must not leak; rejected without current_rps, without the percentiles, with a string current_fail_per_sec, or short); `FuzzLocustStats` updated (state "" only for a cut reply), fuzzed 15 s. CHANGELOG updated.
+- 2026-12-10T08:53Z loop A: done (review: Locust reply cut inside errors).

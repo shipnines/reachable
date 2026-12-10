@@ -118,3 +118,34 @@ func TestParseLocustStatsCuts(t *testing.T) {
 		t.Errorf("cut at the limit: complete=%v ok=%v", complete, ok)
 	}
 }
+
+// A test with many distinct failures fills the errors array, which Flask
+// sorts before state: the cut then comes before the runner state, and the
+// current_* keys sorted ahead of errors identify Locust.
+func TestProbeLocustCutInsideErrors(t *testing.T) {
+	var b strings.Builder
+	b.WriteString(`{"current_fail_per_sec":3.0,"current_response_time_percentiles":{"response_time_percentile_0.5":12},"current_rps":31.5,"errors":[`)
+	for i := 0; b.Len() < probeBodyLimit+1000; i++ {
+		fmt.Fprintf(&b, `{"error":"HTTPError('500 Server Error: Internal Server Error for url: /internal/item/%d?token=secret')","method":"GET","name":"/internal/item/%d","occurrences":3},`, i, i)
+	}
+	body := b.String()
+	addr, _ := vscodeServer(t, map[string]vscodeReply{"/stats/requests": {200, "", body}})
+	f, err := probeLocust(context.Background(), testEnv(t), addr)
+	if err != nil || f == nil || f.ID != "network.unauth_services.locust" {
+		t.Fatalf("got %+v, %v", f, err)
+	}
+	if !strings.Contains(f.Evidence, "runner state after the cut, reply cut at the read limit") || strings.Contains(f.Evidence, "internal") || strings.Contains(f.Evidence, "secret") {
+		t.Errorf("evidence %q", f.Evidence)
+	}
+	cut := body[:probeBodyLimit]
+	for _, c := range []struct{ name, body string }{
+		{"no current_rps", strings.Replace(cut, `"current_rps":31.5,`, `"x":1,`, 1)},
+		{"no percentiles", strings.Replace(cut, `"current_response_time_percentiles"`, `"x"`, 1)},
+		{"current_fail_per_sec not a number", strings.Replace(cut, `"current_fail_per_sec":3.0`, `"current_fail_per_sec":"3"`, 1)},
+		{"short cut", cut[:5000]},
+	} {
+		if _, _, ok := parseLocustStats(c.body); ok {
+			t.Errorf("%s: accepted", c.name)
+		}
+	}
+}
