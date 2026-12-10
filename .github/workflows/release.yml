@@ -90,7 +90,11 @@ jobs:
       packages: write # push the chart to ghcr.io as an OCI artifact
     steps:
       - uses: actions/checkout@v4
+      # Helm 4.3.3 fails to push to ghcr.io ('failed to perform "Tag" on
+      # destination ... not found'); 3.18 pushes the same chart.
       - uses: azure/setup-helm@v4
+        with:
+          version: v3.18.3
       - name: chart version matches the tag
         run: |
           v=${GITHUB_REF_NAME#v}
