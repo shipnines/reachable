@@ -1168,3 +1168,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestHostMountsParentsAndDistros` (9 cases incl. CRI-O userdata, Podman named volume, `/srv` without node state); ancestor branch mutation-checked (3 failures). README row, catalog, docs/checks.md, CHANGELOG updated. Existing IDs unchanged; new IDs follow `hostpath_<path>`.
 - 2026-12-10T05:56Z loop B: done (review: host.mounts hostPath coverage).
 - 2026-12-10T05:56Z loop B: in progress — review: host.mounts on nodes with /var or the kubelet dir on its own partition (mountinfo roots are filesystem-relative)
+
+## 2026-12-10 — loop B (review: partition-relative mount roots)
+
+- Bug (false negative, critical): mountinfo's root field is relative to its filesystem. With `/var` on its own partition (Talos EPHEMERAL) a hostPath of `/var/lib/kubelet` shows as root `/lib/kubelet` and matched nothing; with a data disk at `/var/lib/kubelet` it shows as `/` on a device that does not look like an OS root, so it was skipped as a PersistentVolume. New `hostRoots`: the container's own `/etc/hosts` / `/dev/termination-log` (kubelet `…/pods/<uid>/…`) or Docker `hosts`/`hostname`/`resolv.conf` (`…/containers/<id>/…`) reveal which host directory the device's root is; roots on that device get the offset. Trusted only when the prefix is a suffix of the default `/var/lib/kubelet` / `/var/lib/docker`; custom kubelet dirs, other devices and conflicting answers keep raw roots.
+- Test: `TestHostMountsPartitionRelativeRoots` (Talos /var partition, whole /var partition mounted, kubelet data disk incl. its emptyDir, custom kubelet dir, other device); translation mutation-checked (3 failures). CHANGELOG updated. IDs unchanged.
+- 2026-12-10T05:58Z loop B: done (review: partition-relative mount roots).

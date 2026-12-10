@@ -259,7 +259,68 @@ func looksLikeOSRoot(env *check.Env, mountPoint string) bool {
 	return true
 }
 
+// Files every container gets bind-mounted from a runtime directory on the
+// node, and where that directory is on the host by default.
+var runtimeFileSources = []struct{ mountPoint, marker, hostBase string }{
+	{"/etc/hosts", "/pods/", "/var/lib/kubelet"},
+	{"/dev/termination-log", "/pods/", "/var/lib/kubelet"},
+	{"/etc/hosts", "/containers/", "/var/lib/docker"},
+	{"/etc/hostname", "/containers/", "/var/lib/docker"},
+	{"/etc/resolv.conf", "/containers/", "/var/lib/docker"},
+}
+
+// hostRoots rewrites mount roots to host paths. mountinfo's root is relative
+// to the filesystem, so when /var (Talos) or the kubelet directory (a data
+// disk) is its own partition, hostPath /var/lib/kubelet shows as /lib/kubelet
+// or /. The container's own /etc/hosts, bind-mounted from
+// <kubelet dir>/pods/<uid>/etc-hosts, shows where that filesystem sits; it is
+// trusted only when it matches the default directory. Devices without such a
+// mount, or with conflicting answers, keep their roots.
+func hostRoots(mounts []MountInfo) []MountInfo {
+	offsets := map[string]string{}
+	conflict := map[string]bool{}
+	for _, m := range mounts {
+		if !diskFSTypes[m.FSType] || m.Device == "" {
+			continue
+		}
+		for _, src := range runtimeFileSources {
+			if m.MountPoint != src.mountPoint {
+				continue
+			}
+			i := strings.Index(m.Root, src.marker)
+			if i < 0 {
+				continue
+			}
+			prefix := m.Root[:i] // the runtime directory, as seen on its filesystem
+			if !strings.HasSuffix(src.hostBase, prefix) {
+				continue
+			}
+			off := strings.TrimSuffix(src.hostBase, prefix)
+			if prev, ok := offsets[m.Device]; ok && prev != off {
+				conflict[m.Device] = true
+			}
+			offsets[m.Device] = off
+			break
+		}
+	}
+	out := make([]MountInfo, len(mounts))
+	copy(out, mounts)
+	for i, m := range out {
+		off := offsets[m.Device]
+		if off == "" || conflict[m.Device] || !diskFSTypes[m.FSType] {
+			continue
+		}
+		if m.Root == "/" {
+			out[i].Root = off
+		} else {
+			out[i].Root = off + m.Root
+		}
+	}
+	return out
+}
+
 func hostPathFindings(env *check.Env, mounts []MountInfo) []check.Finding {
+	mounts = hostRoots(mounts)
 	nodeDevs := nodeDevices(env, mounts)
 	type hit struct {
 		m    MountInfo

@@ -594,3 +594,78 @@ func TestHostMountsParentsAndDistros(t *testing.T) {
 		})
 	}
 }
+
+// mountinfo roots are relative to their filesystem: with /var on its own
+// partition (Talos) or a data disk at /var/lib/kubelet, the pod's own
+// /etc/hosts shows where that filesystem sits on the host.
+func TestHostMountsPartitionRelativeRoots(t *testing.T) {
+	const head = "2301 2200 0:310 / / rw,relatime - overlay overlay rw,lowerdir=/l,upperdir=/u,workdir=/w\n"
+	cases := []struct {
+		name     string
+		mounts   string
+		want     map[string]string // finding ID -> evidence substring
+		wantNone bool
+		dirs     []string
+	}{
+		{"talos: /var is a partition",
+			"2310 2301 259:6 /lib/kubelet/pods/abc/etc-hosts /etc/hosts rw - xfs /dev/nvme0n1p6 rw\n" +
+				"2311 2301 259:6 /lib/kubelet /host/kubelet rw - xfs /dev/nvme0n1p6 rw\n" +
+				"2312 2301 259:6 /log /host/log ro - xfs /dev/nvme0n1p6 rw\n",
+			map[string]string{
+				"host.mounts.hostpath_var_lib_kubelet": "host /var/lib/kubelet -> /host/kubelet",
+				"host.mounts.hostpath_var_log":         "host /var/log -> /host/log",
+			}, false, nil},
+		{"whole /var partition mounted",
+			"2310 2301 259:6 /lib/kubelet/pods/abc/etc-hosts /etc/hosts rw - xfs /dev/nvme0n1p6 rw\n" +
+				"2311 2301 259:6 / /host/var ro - xfs /dev/nvme0n1p6 rw\n",
+			map[string]string{"host.mounts.hostpath_var_lib_kubelet": "host /var -> /host/var"}, false, []string{"/host/var/lib/kubelet"}},
+		{"data disk at /var/lib/kubelet",
+			"2310 2301 259:2 /pods/abc/etc-hosts /etc/hosts rw - ext4 /dev/nvme1n1 rw\n" +
+				"2311 2301 259:2 / /kubelet rw - ext4 /dev/nvme1n1 rw\n" +
+				"2312 2301 259:2 /pods/abc/volumes/kubernetes.io~empty-dir/cache /cache rw - ext4 /dev/nvme1n1 rw\n",
+			map[string]string{"host.mounts.hostpath_var_lib_kubelet": "host /var/lib/kubelet -> /kubelet"}, false, nil},
+		{"custom kubelet dir: roots left alone",
+			"2310 2301 259:2 /data/kubelet/pods/abc/etc-hosts /etc/hosts rw - ext4 /dev/nvme1n1 rw\n" +
+				"2311 2301 259:2 /lib/kubelet /x rw - ext4 /dev/nvme1n1 rw\n",
+			nil, true, nil},
+		{"other device not translated",
+			"2310 2301 259:6 /lib/kubelet/pods/abc/etc-hosts /etc/hosts rw - xfs /dev/nvme0n1p6 rw\n" +
+				"2311 2301 259:9 /lib/kubelet /x rw - xfs /dev/sdb rw\n",
+			nil, true, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			env := mountsEnv(t, head+c.mounts)
+			for _, d := range c.dirs {
+				if err := os.MkdirAll(env.Path(d), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			fs, err := HostMounts{}.Run(context.Background(), env)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []check.Finding
+			for _, f := range fs {
+				if strings.HasPrefix(f.ID, "host.mounts.hostpath_") {
+					got = append(got, f)
+				}
+			}
+			if c.wantNone {
+				if len(got) != 0 {
+					t.Fatalf("unexpected: %+v", got)
+				}
+				return
+			}
+			if len(got) != len(c.want) {
+				t.Fatalf("got %v, want %v", findingIDs(got), c.want)
+			}
+			for _, f := range got {
+				ev, ok := c.want[f.ID]
+				if !ok || !strings.Contains(f.Evidence, ev) {
+					t.Errorf("%s: evidence %q, want %q", f.ID, f.Evidence, ev)
+				}
+			}
+		})
+	}
+}
