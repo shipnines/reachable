@@ -1554,3 +1554,4 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeDockerAPITLSWithoutClientCert`, `TestProbeDockerAPITLSVerify` (httptest TLS server with RequireAndVerifyClientCert), `TestProbeDockerAPIPlainTitle`, `TestProbeDockerAPILookalikes` (8 bodies, 401/403/404). README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T07:44Z loop A: done (gap: Docker API over TLS without client-certificate verification).
 - 2026-12-10T07:44Z loop B: in progress — gap: Apache Livy REST without authentication (8998; interactive Spark sessions = code execution on the cluster)
+- 2026-12-10T07:44Z loop A: in progress — gap: phpMyAdmin logged in without a login (config auth / AllowNoPassword; every database the configured MySQL user reaches)
