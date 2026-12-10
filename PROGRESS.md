@@ -736,3 +736,4 @@ Newest entries at the bottom. One entry per iteration.
 - 2026-12-10T02:56Z loop B: done (compute probe review).
 - 2026-12-10T02:55Z loop B: robustness — `ApplyBaseline` keyed "re-checked" on each baseline finding's `check` field; a baseline from other tooling that names the check only on its result counted every gone finding as not re-checked instead of fixed. Falls back to the result's check. `TestBaselineFindingWithoutCheckField` (fails before).
 - 2026-12-10T02:56Z loop B: session finished — no open PLAN items; review commits fff999b (merge failed checks, merged report refused as input), c2e73ae (FuzzMergeReports), 3e898e0 (failed-check warning, notify warning after report), aa2cde0 (baseline check fallback).
+- 2026-12-10T03:04Z loop C: in progress — review: Helm chart templates (job, cronjob, fleet, serve), Dockerfile, deploy manifests
