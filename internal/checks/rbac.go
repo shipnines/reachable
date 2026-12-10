@@ -227,6 +227,20 @@ var dangerousRBAC = []rbacRule{
 		verbs:       []string{"create", "get"}, group: "", resources: []string{"pods/attach"},
 	},
 	{
+		id: "pods_modify", sev: check.Critical,
+		title:       "ServiceAccount can update or patch pods",
+		impact:      "A running pod's container image is mutable: patching it restarts the container with an attacker-chosen image that runs with that pod's ServiceAccount token, mounted Secrets and network access.",
+		remediation: "Remove update/patch on pods from this ServiceAccount; workloads rarely need to modify pods (labels/annotations can usually move to the owning controller or a narrowly named rule).",
+		verbs:       []string{"update", "patch"}, group: "", resources: []string{"pods"},
+	},
+	{
+		id: "pods_portforward", sev: check.High,
+		title:       "ServiceAccount can port-forward to pods",
+		impact:      "pods/portforward tunnels through the API server to any port of any pod in scope, bypassing NetworkPolicy: databases, admin endpoints and localhost-only listeners of other workloads become reachable.",
+		remediation: "Remove pods/portforward from this ServiceAccount's roles; grant port-forward to people, not workloads.",
+		verbs:       []string{"create", "get"}, group: "", resources: []string{"pods/portforward"},
+	},
+	{
 		id: "nodes_proxy", sev: check.Critical,
 		title:       "ServiceAccount can use nodes/proxy",
 		impact:      "nodes/proxy reaches the kubelet API of every node, which can run commands in any pod on it.",

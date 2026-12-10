@@ -82,7 +82,8 @@ func catalogMatcher(t *testing.T) func(string) bool {
 // k8s.rbac without a path was missed before (serviceaccount_token).
 func TestRBACFindingsInAttackPaths(t *testing.T) {
 	standalone := map[string]string{
-		"k8s.rbac.configmaps_list": "low: configuration, not a credential or a foothold",
+		"k8s.rbac.configmaps_list":  "low: configuration, not a credential or a foothold",
+		"k8s.rbac.pods_portforward": "high: network reach past NetworkPolicy, not code execution or a credential by itself",
 	}
 	inPath := func(id string) bool {
 		for _, rule := range pathRules {

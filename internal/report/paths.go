@@ -91,6 +91,8 @@ var (
 	codeExecElsewhere = []string{
 		"k8s.rbac.pods_exec",
 		"k8s.rbac.pods_attach",
+		// Swap a running pod's container image.
+		"k8s.rbac.pods_modify",
 		"k8s.rbac.ephemeral_containers",
 		"k8s.rbac.nodes_proxy",
 		"network.unauth_services.kubelet",
@@ -158,7 +160,7 @@ var pathRules = []pathRule{
 		id: "exec_into_other_pods", severity: check.Critical,
 		title: "Run commands in other pods",
 		steps: []ruleStep{
-			{"This pod can execute code in other pods (pods/exec, pods/attach, ephemeral containers, nodes/proxy, or an anonymous kubelet, Jupyter, Ray or Argo Workflows)", codeExecElsewhere},
+			{"This pod can execute code in other pods (pods/exec, pods/attach, a patched pod image, ephemeral containers, nodes/proxy, or an anonymous kubelet, Jupyter, Ray or Argo Workflows)", codeExecElsewhere},
 			{"Each of those pods' tokens, secrets and network access become the attacker's", nil},
 		},
 	},

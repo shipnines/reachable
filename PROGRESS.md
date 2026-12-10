@@ -602,3 +602,9 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: `TestProbeEtcd` rewritten (TLS without client cert → count in evidence and exactly one count-only request; empty keyspace (count omitted); auth enabled → quiet with one request; gateway disabled → `/version` fallback; non-etcd bodies, negative count → quiet). `FuzzEtcdRangeCount` (15 s locally).
 - 2026-12-10T02:14Z loop C: done (etcd probe).
 - 2026-12-10T02:23Z loop A: in progress — review: k8s.rbac rule evaluation, k8s.api_anonymous, CI/CD probes (registry, Harbor, Nexus, Argo Workflows, Airflow, Tekton)
+
+## 2026-12-10 — loop A (review: k8s.rbac coverage)
+
+- Gap (false negative): update/patch on `pods` was not reported. A running pod's container image is mutable, so patching it restarts the container with an attacker-chosen image that runs with that pod's token, Secrets and network — the same outcome as pods/exec. New `k8s.rbac.pods_modify` (critical; medium when limited by resourceNames), added to the `exec_into_other_pods` attack path. `pods/status` alone does not match.
+- Gap: `pods/portforward` (create/get, incl. `*/portforward`) was not reported; it tunnels through the API server to any pod port, past NetworkPolicy. New `k8s.rbac.pods_portforward` (high). Standalone in `TestRBACFindingsInAttackPaths` (reach, not code execution or a credential).
+- Catalog, docs/checks.md, README table and CHANGELOG updated. `TestRBACPodModifyAndPortForward` (fails before the change).

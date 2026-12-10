@@ -376,3 +376,39 @@ func TestRBACTokenEphemeralWebhooks(t *testing.T) {
 		})
 	}
 }
+
+func TestRBACPodModifyAndPortForward(t *testing.T) {
+	cases := []struct {
+		name string
+		rule string
+		want string // finding ID, "" for neither
+		sev  check.Severity
+	}{
+		{"patch pods", `{"verbs":["patch"],"apiGroups":[""],"resources":["pods"]}`, "k8s.rbac.pods_modify", check.Critical},
+		{"update pods", `{"verbs":["update"],"apiGroups":[""],"resources":["pods"]}`, "k8s.rbac.pods_modify", check.Critical},
+		{"patch named pod", `{"verbs":["patch"],"apiGroups":[""],"resources":["pods"],"resourceNames":["leader"]}`, "k8s.rbac.pods_modify", check.Medium},
+		{"patch pods/status only", `{"verbs":["patch"],"apiGroups":[""],"resources":["pods/status"]}`, "", 0},
+		{"read pods", `{"verbs":["get","list","watch"],"apiGroups":[""],"resources":["pods"]}`, "", 0},
+		{"patch pods wrong group", `{"verbs":["patch"],"apiGroups":["apps"],"resources":["pods"]}`, "", 0},
+		{"port-forward create", `{"verbs":["create"],"apiGroups":[""],"resources":["pods/portforward"]}`, "k8s.rbac.pods_portforward", check.High},
+		{"port-forward get", `{"verbs":["get"],"apiGroups":[""],"resources":["pods/portforward"]}`, "k8s.rbac.pods_portforward", check.High},
+		{"port-forward via */portforward", `{"verbs":["create"],"apiGroups":[""],"resources":["*/portforward"]}`, "k8s.rbac.pods_portforward", check.High},
+		{"port-forward named", `{"verbs":["create"],"apiGroups":[""],"resources":["pods/portforward"],"resourceNames":["db-0"]}`, "k8s.rbac.pods_portforward", check.Medium},
+	}
+	ids := []string{"k8s.rbac.pods_modify", "k8s.rbac.pods_portforward"}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := analyzeRules(&RulesReview{Namespace: "app", ResourceRules: mustRules(t, tc.rule)})
+			for _, id := range ids {
+				if got := hasFinding(fs, id); got != (id == tc.want) {
+					t.Fatalf("%s = %v, want %v (%v)", id, got, id == tc.want, findingIDs(fs))
+				}
+			}
+			for _, f := range fs {
+				if f.ID == tc.want && f.Severity != tc.sev {
+					t.Fatalf("%s severity %v, want %v", f.ID, f.Severity, tc.sev)
+				}
+			}
+		})
+	}
+}
