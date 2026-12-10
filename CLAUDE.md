@@ -11,7 +11,7 @@ only, Apache-2.0.
 - `internal/checks` — built-in checks, one file per area, registered in `registry.go`
 - `internal/report` — Markdown and JSON output
 - `deploy/` — Kubernetes manifests
-- `PLAN.md` — ordered backlog; `PROGRESS.md` — iteration log
+- `ROADMAP.md` — what is planned; `CHANGELOG.md` — what changed
 
 ## Safety rules (non-negotiable)
 
@@ -33,21 +33,3 @@ only, Apache-2.0.
 - Each finding has Title, Impact (what the attacker gets), Evidence
   (redacted), Remediation.
 - `gofmt`, `go vet ./...` and `go test -race ./...` must pass before every commit.
-
-## Autonomous loop protocol
-
-Scheduled runs work on branch `dev` and follow exactly this:
-
-1. `git fetch origin dev` and check out `dev` (create it from `main` if missing).
-2. Read `PLAN.md` and `PROGRESS.md`. Take the first item under "Next" that is `[ ]`.
-3. Implement it with tests. Keep the change focused on that item.
-4. Run `gofmt -l .` (must print nothing), `go vet ./...`, `go test -race ./...`,
-   and `go build ./cmd/reachable`.
-5. If everything passes: mark the item `[x]` in `PLAN.md`, update README's
-   check table if checks changed, append an entry to `PROGRESS.md`, commit
-   (`feat(<area>): <item>`), push `dev`.
-6. If the item cannot be finished in the run: commit the working, tested part
-   if any, mark it `[~]` with a one-line reason, log it in `PROGRESS.md`, push,
-   and stop. The next run continues it.
-7. Never push to `main`, never force-push, never create tags or releases,
-   never change repository visibility.
