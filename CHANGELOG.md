@@ -11,6 +11,9 @@ public interface.
 
 - `reachable job --from`: mounts backed by StatefulSet `volumeClaimTemplates` are now listed in `reachable.dev/dropped-volumes` (they were dropped silently), and the legacy AppArmor annotation of the first container is carried over under the mirror container's name, so the mirror runs under the workload's AppArmor profile.
 - `--notify-url`: long titles are cut on a character boundary instead of mid-character.
+- Prometheus probe asks `/api/v1/status/buildinfo` instead of fetching `/api/v1/status/config`, requires Prometheus's reply shape (any JSON with a `status` field used to match) and tries https on TLS-only ports.
+- Kibana probe requires Kibana's `/api/status` shape; ordinary web apps on port 80 with a `{"status":…,"version":…}` health endpoint were reported as Kibana.
+- API target discovery lists EndpointSlices when the ServiceAccount may list them but not Endpoints (deprecated since Kubernetes 1.33).
 
 ### Fixed (found by running against real services and containers)
 
