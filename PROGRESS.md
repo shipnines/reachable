@@ -1514,3 +1514,7 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeVSCodeServerCodeServerAuthNone` (6 Location forms × alive/expired; asserts only `/healthz` and `/login` are requested), `…CodeServerProtected` (8 cases), `…Workbench`, `…Lookalikes` (13), `TestRedirectsToRoot`; fuzz list and seeds (fuzzed 8 s); request guard gains a code-server health body and IDE file/proxy/update paths; attack-path test. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T07:29Z loop A: done (gap: code-server / VS Code server).
 - 2026-12-10T07:31Z loop A: in progress — gap: pgAdmin 4 in desktop mode (SERVER_MODE=False; no login, every saved server connection usable)
+## 2026-12-10 — loop C (review: fuzz coverage of HTTP probes)
+
+- Test gap: `FuzzHTTPProbeBodies` picked its probes from a hand-kept switch; a new HTTP probe left off it was silently never fuzzed. The list now lives in `fuzzedHTTPProbe`, and `TestFuzzCoversHTTPProbes` runs every probe against a plain-HTTP server answering `{}` and fails for any probe that sent a request but is not on the list (at least 40 HTTP probes must be seen, so a broken server cannot pass vacuously). Verified it fails when a listed probe is removed; all current HTTP probes are covered.
+- 2026-12-10T07:31Z loop C: done (review: fuzz coverage of HTTP probes).

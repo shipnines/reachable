@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/rsk0-app/reachable/internal/check"
 )
@@ -141,15 +143,7 @@ func FuzzHTTPProbeBodies(f *testing.F) {
 		env := testEnv(t)
 		addr := strings.TrimPrefix(srv.URL, "http://")
 		for _, p := range probes {
-			switch p.name {
-			case "kubelet-healthz", "kubelet-readonly": // plain HTTP; the kubelet API (10250) needs TLS and stays out
-			case "qdrant", "graphite", "metabase", "thanos-query", "victoriametrics", "vmselect", "mimir", "kong-admin", "weaviate", "chroma", "kafka-ui", "meilisearch", "redisinsight", "netdata", "cadvisor", "dask", "kafka-rest", "schema-registry", "temporal-ui", "kube-state-metrics", "dagster", "pulsar-admin", "longhorn", "tempo", "flower", "mongo-express", "n8n", "spark-ui", "nifi", "cruise-control", "zookeeper-admin", "triton", "chartmuseum", "gotenberg":
-			case "ollama", "openai-api", "jupyter", "mlflow", "s3", "clickhouse", "influxdb", "envoy-admin", "istiod-debug",
-				"traefik-api", "haproxy-stats", "spring-actuator", "linkerd-admin", "docker-registry", "harbor", "nexus",
-				"airflow", "tekton-dashboard", "grafana", "jenkins", "kibana", "argocd", "k8s-dashboard", "prometheus",
-				"yarn", "spark-rest", "nomad", "couchdb", "solr", "selenium-grid", "flink", "alertmanager", "webhdfs", "druid", "kubeflow-pipelines",
-				"vault", "consul", "docker-api", "elasticsearch", "etcd", "rabbitmq", "ray", "argo-workflows", "node-exporter", "runtime-metrics", "weave-scope", "zeppelin", "kafka-connect", "pushgateway", "argo-rollouts", "prefect", "loki", "comfyui", "langflow", "torchserve", "portainer", "ttyd", "vscode-server", "jaeger", "zipkin":
-			default:
+			if !fuzzedHTTPProbe(p.name) {
 				continue
 			}
 			fd, _ := p.run(context.Background(), env, addr)
@@ -233,4 +227,63 @@ func FuzzZKVersion(f *testing.F) {
 			t.Fatalf("zkVersion(%q) = %q", s, v)
 		}
 	})
+}
+
+// fuzzedHTTPProbe lists the HTTP probes FuzzHTTPProbeBodies drives with
+// arbitrary bodies. TestFuzzCoversHTTPProbes fails when a probe that sends
+// HTTP requests is missing here, so new probes cannot skip the fuzzer.
+func fuzzedHTTPProbe(name string) bool {
+	switch name {
+	case "kubelet-healthz", "kubelet-readonly": // plain HTTP; the kubelet API (10250) needs TLS and stays out
+		return true
+	case "qdrant", "vscode-server", "graphite", "metabase", "thanos-query", "victoriametrics", "vmselect", "mimir", "kong-admin", "weaviate", "chroma", "kafka-ui", "meilisearch", "redisinsight", "netdata", "cadvisor", "dask", "kafka-rest", "schema-registry", "temporal-ui", "kube-state-metrics", "dagster", "pulsar-admin", "longhorn", "tempo", "flower", "mongo-express", "n8n", "spark-ui", "nifi", "cruise-control", "zookeeper-admin", "triton", "chartmuseum", "gotenberg":
+		return true
+	case "ollama", "openai-api", "jupyter", "mlflow", "s3", "clickhouse", "influxdb", "envoy-admin", "istiod-debug",
+		"traefik-api", "haproxy-stats", "spring-actuator", "linkerd-admin", "docker-registry", "harbor", "nexus",
+		"airflow", "tekton-dashboard", "grafana", "jenkins", "kibana", "argocd", "k8s-dashboard", "prometheus",
+		"yarn", "spark-rest", "nomad", "couchdb", "solr", "selenium-grid", "flink", "alertmanager", "webhdfs", "druid", "kubeflow-pipelines",
+		"vault", "consul", "docker-api", "elasticsearch", "etcd", "rabbitmq", "ray", "argo-workflows", "node-exporter", "runtime-metrics", "weave-scope", "zeppelin", "kafka-connect", "pushgateway", "argo-rollouts", "prefect", "loki", "comfyui", "langflow", "torchserve", "portainer", "ttyd", "jaeger", "zipkin":
+		return true
+	}
+	return false
+}
+
+// TestFuzzCoversHTTPProbes runs every probe against a plain-HTTP server
+// that answers anything with {} and requires each probe that sent a
+// request to be on the fuzz list.
+func TestFuzzCoversHTTPProbes(t *testing.T) {
+	var (
+		mu   sync.Mutex
+		hits int
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		hits++
+		mu.Unlock()
+		_, _ = w.Write([]byte("{}"))
+	}))
+	defer srv.Close()
+	env := testEnv(t)
+	env.Timeout = 300 * time.Millisecond
+	addr := strings.TrimPrefix(srv.URL, "http://")
+	seen := 0
+	for _, p := range probes {
+		mu.Lock()
+		hits = 0
+		mu.Unlock()
+		_, _ = p.run(context.Background(), env, addr)
+		mu.Lock()
+		n := hits
+		mu.Unlock()
+		if n == 0 {
+			continue
+		}
+		seen++
+		if !fuzzedHTTPProbe(p.name) {
+			t.Errorf("%s sends HTTP requests but is not in fuzzedHTTPProbe (FuzzHTTPProbeBodies never feeds it hostile bodies)", p.name)
+		}
+	}
+	if seen < 40 {
+		t.Errorf("only %d probes sent HTTP requests; the test server is not reaching them", seen)
+	}
 }
