@@ -353,3 +353,9 @@ Newest entries at the bottom. One entry per iteration.
 - New stores join the `data_store_exfiltration` attack path. Catalog, docs/checks.md, README, CHANGELOG updated.
 - Tests: `TestProbeStorageHTTP` (open, unrelated 200s, no credentials, no names in evidence), `TestProbeStorageHTTPLocked` (MinIO 403, ClickHouse auth failure, Influx auth error), `TestProbeCassandra` (exactly one frame, AUTHENTICATE, non-CQL), `TestProbeNATS` (nothing sent, auth_required, escape sequences stripped, non-NATS). Item 30 `[x]`.
 - 2026-12-10T00:01Z loop B: in progress — PLAN item 31
+
+## 2026-12-10 — loop B (PLAN item 31: proxy, mesh and app admin endpoints)
+
+- New `network.unauth_services` probes: Envoy admin `:15000`/`:9901` `/server_info` (high; `command_line_options` marker; `/config_dump` never requested), istiod `:15014/debug/registryz` (medium; JSON array with `hostname`), Traefik `:8080/api/overview` (medium; `http` + `features` keys), HAProxy stats `:8404`/`:1936` (`/stats`, then `/haproxy?stats` only after a 404; "Statistics Report" + "HAProxy"; low), Spring Boot Actuator `:8080`/`:8081` `/actuator` (high only when the listing contains `env` or `heapdump`; evidence lists the sensitive endpoint names from the listing; the endpoints themselves are never requested), Linkerd proxy admin `:4191/ready` (info).
+- Catalog, docs/checks.md, README, CHANGELOG updated.
+- Tests: `TestProbeAdminEndpoints` (open, unrelated 200s, no credentials, no body in evidence), `TestProbeSpringActuatorSafe` (health/info only is quiet; only `/actuator` is ever requested), `TestProbeHAProxyStatsFallback`. Item 31 `[x]`.

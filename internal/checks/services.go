@@ -67,6 +67,13 @@ var probes = []probe{
 	{"influxdb", []int{8086}, probeInfluxDB},
 	{"cassandra", []int{9042}, probeCassandra},
 	{"nats", []int{4222}, probeNATS},
+	// Proxy, service-mesh and application admin endpoints.
+	{"envoy-admin", []int{15000, 9901}, probeEnvoyAdmin},
+	{"istiod-debug", []int{15014}, probeIstiodDebug},
+	{"traefik-api", []int{8080}, probeTraefikAPI},
+	{"haproxy-stats", []int{8404, 1936}, probeHAProxyStats},
+	{"spring-actuator", []int{8080, 8081}, probeSpringActuator},
+	{"linkerd-admin", []int{4191}, probeLinkerdAdmin},
 	// Node-local services, mostly reached via 127.0.0.1 with hostNetwork.
 	{"kubelet-healthz", []int{10248}, probeKubeletHealthz},
 	{"node-exporter", []int{9100}, probeNodeExporter},

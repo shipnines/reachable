@@ -1,0 +1,122 @@
+package checks
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+
+	"github.com/rsk0-app/reachable/internal/check"
+)
+
+func TestProbeAdminEndpoints(t *testing.T) {
+	type probeFn func(context.Context, *check.Env, string) (*check.Finding, error)
+	cases := []struct {
+		name   string
+		probe  probeFn
+		path   string
+		body   string
+		id     string
+		sev    check.Severity
+		secret string
+	}{
+		{"envoy", probeEnvoyAdmin, "/server_info", `{"version":"abc/1.29.1","state":"LIVE","command_line_options":{"config_path":"/etc/secret-envoy.yaml"}}`, "network.unauth_services.envoy_admin", check.High, "secret-envoy"},
+		{"istiod", probeIstiodDebug, "/debug/registryz", `[{"Attributes":{"Name":"secret-svc"},"hostname":"secret-svc.prod.svc.cluster.local"}]`, "network.unauth_services.istiod_debug", check.Medium, "secret-svc"},
+		{"traefik", probeTraefikAPI, "/api/overview", `{"http":{"routers":{"total":3}},"tcp":{},"udp":{},"features":{"tracing":""},"providers":["secret-provider"]}`, "network.unauth_services.traefik_api", check.Medium, "secret-provider"},
+		{"haproxy", probeHAProxyStats, "/stats", `<html><head><title>Statistics Report for HAProxy on secret-lb</title></head></html>`, "network.unauth_services.haproxy_stats", check.Low, "secret-lb"},
+		{"actuator", probeSpringActuator, "/actuator", `{"_links":{"self":{"href":"http://secret-app/actuator"},"health":{},"env":{},"heapdump":{},"loggers":{}}}`, "network.unauth_services.spring_actuator", check.High, "secret-app"},
+		{"linkerd", probeLinkerdAdmin, "/ready", "ready\n", "network.unauth_services.linkerd_admin", check.Info, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := testEnv(t)
+			addr, auth := httpFixture(t, tc.path, http.StatusOK, tc.body)
+			f, err := tc.probe(context.Background(), env, addr)
+			if err != nil || f == nil || f.ID != tc.id || f.Severity != tc.sev {
+				t.Fatalf("open: %+v %v", f, err)
+			}
+			if tc.secret != "" && strings.Contains(f.Evidence, tc.secret) {
+				t.Errorf("response body leaked into evidence: %q", f.Evidence)
+			}
+			if f.Title == "" || f.Impact == "" || f.Remediation == "" {
+				t.Errorf("missing text fields: %+v", f)
+			}
+			if atomic.LoadInt32(auth) != 0 {
+				t.Errorf("probe sent credentials")
+			}
+			for _, other := range []string{`<html>other app</html>`, `{"status":"UP"}`, `[]`} {
+				addr, _ := httpFixture(t, tc.path, http.StatusOK, other)
+				if f, _ := tc.probe(context.Background(), env, addr); f != nil {
+					t.Errorf("unrelated 200 %q reported: %+v", other, f)
+				}
+			}
+		})
+	}
+}
+
+// Actuator exposing only health/info is the recommended setup: quiet. The
+// listing must never lead to requests for /env or /heapdump.
+func TestProbeSpringActuatorSafe(t *testing.T) {
+	var mu sync.Mutex
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.URL.Path)
+		mu.Unlock()
+		w.Write([]byte(`{"_links":{"self":{},"health":{},"info":{}}}`))
+	}))
+	defer srv.Close()
+	addr := strings.TrimPrefix(srv.URL, "http://")
+	if f, _ := probeSpringActuator(context.Background(), testEnv(t), addr); f != nil {
+		t.Errorf("health/info only reported: %+v", f)
+	}
+	exposed := httpFixtureFunc(t, func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.URL.Path)
+		mu.Unlock()
+		w.Write([]byte(`{"_links":{"env":{},"heapdump":{}}}`))
+	})
+	f, _ := probeSpringActuator(context.Background(), testEnv(t), exposed)
+	if f == nil || !strings.Contains(f.Evidence, "listing env, heapdump") {
+		t.Fatalf("got %+v", f)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	for _, p := range paths {
+		if p != "/actuator" {
+			t.Errorf("probe requested %s", p)
+		}
+	}
+}
+
+// HAProxy: the second path is tried only after a 404 on the first.
+func TestProbeHAProxyStatsFallback(t *testing.T) {
+	var asked int32
+	addr := httpFixtureFunc(t, func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&asked, 1)
+		if r.URL.Path == "/haproxy" && r.URL.RawQuery == "stats" {
+			w.Write([]byte("<title>Statistics Report for HAProxy</title>"))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	})
+	f, _ := probeHAProxyStats(context.Background(), testEnv(t), addr)
+	if f == nil || !strings.Contains(f.Evidence, "/haproxy?stats") || atomic.LoadInt32(&asked) != 2 {
+		t.Fatalf("fallback: %+v asked=%d", f, asked)
+	}
+	atomic.StoreInt32(&asked, 0)
+	locked, _ := httpFixture(t, "/stats", http.StatusUnauthorized, "")
+	if f, _ := probeHAProxyStats(context.Background(), testEnv(t), locked); f != nil {
+		t.Errorf("401 reported: %+v", f)
+	}
+}
+
+func httpFixtureFunc(t *testing.T, h http.HandlerFunc) string {
+	t.Helper()
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	return strings.TrimPrefix(srv.URL, "http://")
+}

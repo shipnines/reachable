@@ -26,6 +26,11 @@ public interface.
   `SELECT 1` as default (high), InfluxDB 1.x `SHOW DATABASES` (high),
   Cassandra STARTUP → READY (high), NATS INFO without `auth_required`
   (medium).
+- `network.unauth_services`: admin endpoint probes — Envoy admin
+  `/server_info` (high; `/config_dump` never requested), istiod
+  `/debug/registryz` (medium), Traefik `/api/overview` (medium), HAProxy
+  stats (low), Spring Boot Actuator listing `env`/`heapdump` (high; those
+  endpoints never requested), Linkerd admin `/ready` (info).
 
 ## [0.1.0] — not yet tagged
 
