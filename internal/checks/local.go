@@ -143,8 +143,10 @@ func (RuntimeSocket) Run(_ context.Context, env *check.Env) ([]check.Finding, er
 }
 
 // hostBusSockets are the node's D-Bus system bus and systemd's private
-// manager socket. systemd authorizes by the peer's UID, so a process that
-// is UID 0 in the initial user namespace can start a transient unit, i.e.
+// manager socket. systemd accepts only UID 0 on its private socket and
+// trusts it there; on the system bus a caller without CAP_SYS_ADMIN is
+// checked by polkit, which always authorizes UID 0. So a process that is
+// UID 0 in the initial user namespace can start a transient unit, i.e.
 // run any command on the node as root (systemd-run). Monitoring agents
 // (node-exporter's systemd collector) commonly mount them.
 var hostBusSockets = []string{
@@ -195,7 +197,7 @@ func hostBusFindings(env *check.Env, seen map[string]bool) []check.Finding {
 			ID:          "host.runtime_socket." + slug(p),
 			Severity:    check.Critical,
 			Title:       "Host D-Bus / systemd socket is mounted",
-			Impact:      "This process is root, and systemd trusts root peers on this socket: starting a transient unit (systemd-run) runs any command on the node as root.",
+			Impact:      "This process is root, and systemd trusts root peers (directly on its private socket, through polkit, which always authorizes UID 0, on the system bus): starting a transient unit (systemd-run) runs any command on the node as root.",
 			Evidence:    p + " (process UID 0, initial user namespace)",
 			Remediation: "Remove the hostPath mount of the D-Bus or systemd socket, or run the workload as non-root with allowPrivilegeEscalation: false and all capabilities dropped.",
 		}
