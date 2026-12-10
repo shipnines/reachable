@@ -165,6 +165,11 @@ var (
 		"network.unauth_services.druid",
 		// Logs routinely carry tokens and personal data.
 		"network.unauth_services.loki>=high",
+		// Trace spans carry the same (URLs with tokens, SQL, headers);
+		// open time-series stores hand out every metric and take writes.
+		"network.unauth_services.tempo>=high",
+		"network.unauth_services.mimir>=high",
+		"network.unauth_services.victoriametrics",
 	}
 	// Services whose job is to hold other systems' credentials (Vault),
 	// that store them for their tasks (Airflow connections and variables),

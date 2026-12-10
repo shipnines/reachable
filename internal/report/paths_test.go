@@ -343,3 +343,20 @@ func TestAttackPathNewServiceFindings(t *testing.T) {
 		}
 	}
 }
+
+// Open trace and time-series stores join the exfiltration path; their
+// multi-tenant (medium) variants and read-only metric APIs do not.
+func TestAttackPathTraceAndMetricStores(t *testing.T) {
+	high := func(id string) check.Finding { return check.Finding{ID: id, Severity: check.High, Title: id} }
+	egress := check.Finding{ID: "network.egress.http", Severity: check.Medium, Title: "egress"}
+	for _, id := range []string{"network.unauth_services.tempo", "network.unauth_services.mimir", "network.unauth_services.victoriametrics"} {
+		if got := pathIDs(AttackPaths([]check.Finding{high(id), egress})); strings.Join(got, ",") != "data_store_exfiltration" {
+			t.Errorf("%s (high) + egress: got %v, want data_store_exfiltration", id, got)
+		}
+	}
+	for _, id := range []string{"network.unauth_services.tempo", "network.unauth_services.mimir", "network.unauth_services.thanos_query", "network.unauth_services.prometheus"} {
+		if got := AttackPaths(fs(id, "network.egress.http")); len(got) != 0 {
+			t.Errorf("%s (medium) + egress: %v", id, pathIDs(got))
+		}
+	}
+}

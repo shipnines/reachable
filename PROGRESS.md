@@ -1475,3 +1475,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeThanosQuery` (store addresses and labels must not leak), `TestProbeThanosQueryLookalikes` (11 replies incl. empty/null data, label list, error status, partial elements, 401/404); fuzz list and seed (fuzzed 8 s); request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T07:22Z loop C: done (gap: Thanos Query).
 - 2026-12-10T07:23Z loop C: in progress — review: open trace and metric stores (Tempo, Mimir, VictoriaMetrics) missing from the data-exfiltration attack path
+
+## 2026-12-10 — loop C (review: trace and metric stores in attack paths)
+
+- Review gap: `data_store_exfiltration` chained Loki (high) with egress, but not Tempo, whose trace spans carry the same tokens, SQL and headers, nor today's open time-series stores. Added `tempo>=high`, `mimir>=high` (the multi-tenant medium variants stay out: they need a gateway bypass and a tenant name) and `victoriametrics`. Thanos Query and Prometheus (medium, read-only metric APIs) stay out.
+- Test: `TestAttackPathTraceAndMetricStores` (each high store + egress → data_store_exfiltration; medium variants, Thanos and Prometheus + egress → none). CHANGELOG (Changed) updated.
+- 2026-12-10T07:23Z loop C: done (review: trace and metric stores in attack paths).

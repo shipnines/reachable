@@ -72,6 +72,10 @@ public interface.
 - PostgreSQL probe no longer leaves `FATAL: expected SASL response` or `could not receive data from client` in the server log when a password is required: it reads the auth request and closes cleanly.
 - `host.mounts`: a recursive bind of the host's `/` is one `hostpath_root` finding listing the submounts it includes (was five findings); a bind-mounted runtime socket file is left to `host.runtime_socket` (was also reported as a `/run` hostPath).
 
+### Changed
+
+- Attack paths: open Grafana Tempo and Grafana Mimir (high variants, not the multi-tenant ones) and VictoriaMetrics now join "Dump an unauthenticated data store" — trace spans carry tokens like logs do, and open time-series stores hand out every metric and accept writes.
+
 ### Added
 
 - `network.unauth_services.chartmuseum` (high, port 8080): ChartMuseum `/api/charts` answering without authentication — its API uploads (and by default deletes) chart versions, so anyone who reaches it decides what the next `helm upgrade` or GitOps sync from it deploys. Charts counted only; empty repositories are not reported.
