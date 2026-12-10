@@ -1079,3 +1079,9 @@ Newest entries at the bottom. One entry per iteration.
 - 2026-12-10T04:56Z loop A: done (cAdvisor).
 - 2026-12-10T04:57Z loop B: in progress — review (hardening): a probe panic on one hostile target drops every network.unauth_services finding
 - 2026-12-10T04:57Z loop A: session finished — no open PLAN items; review fix 1b4cd1b (TorchServe rated by version: critical only when confirmed before 0.11, merged on loop C's high default), review a160e89 (Jaeger/Zipkin, catalog punctuation); gaps: Qdrant (a3b45c6), Kong Admin API (36233a2), Weaviate (e641807), Chroma (7782948), Kafka UI (2e7662f), Meilisearch (9aa4c02), RedisInsight (d8d3e76), Netdata (61dc4ef), cAdvisor (b00da64). Local gofmt/vet/race tests/build passed for every commit, re-run after each rebase that brought in code; no CI (GitHub Actions billing block reported earlier).
+
+## 2026-12-10 — loop B (review: per-probe panic isolation)
+
+- Hardening: `check.ForEach` re-raises a worker's panic in the check, so a probe that panicked on one hostile reply failed `network.unauth_services` as a whole ("panic: …") and dropped every finding from every other target — one malicious service could hide all others. Probes now run through `runProbe`, which recovers per probe: the other probes for that target still run, other targets keep their findings, and the `reachable` evidence says "probe failed on a malformed reply (a reachable bug, please report): <probe> on <addr>" (probe names are ours; at most 5 listed). Panics elsewhere still reach the runner as before.
+- Test: `TestProbePanicIsolatedToTarget` (unit: next probe on the same target still runs; end to end through `Run` with two targets: both keep their finding, note names `boom on 10.0.0.1:8080`). SECURITY.md threat model and CHANGELOG updated (also the per-target time cap).
+- 2026-12-10T04:59Z loop B: done (per-probe panic isolation).

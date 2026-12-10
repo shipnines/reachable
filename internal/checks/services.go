@@ -256,6 +256,7 @@ func (UnauthServices) Run(ctx context.Context, env *check.Env) ([]check.Finding,
 	type targetResult struct {
 		open, slow bool
 		findings   []check.Finding
+		panicked   []string
 	}
 	results := make([]targetResult, len(targets))
 	check.ForEach(ctx, len(targets), env.Concurrency, func(i int) {
@@ -264,18 +265,22 @@ func (UnauthServices) Run(ctx context.Context, env *check.Env) ([]check.Finding,
 			return
 		}
 		results[i].open = true
-		results[i].findings, results[i].slow = probeTargetSlow(ctx, env, probes, t)
+		results[i].findings, results[i].slow, results[i].panicked = probeTargetSafe(ctx, env, probes, t)
 	})
 
 	var out []check.Finding
 	var connected []string
 	slow := 0
+	var panics []string
 	for i, r := range results {
 		if r.open {
 			connected = append(connected, targets[i].Addr)
 		}
 		if r.slow {
 			slow++
+		}
+		for _, name := range r.panicked {
+			panics = append(panics, name+" on "+targets[i].Addr)
 		}
 		out = append(out, r.findings...)
 	}
@@ -301,6 +306,12 @@ func (UnauthServices) Run(ctx context.Context, env *check.Env) ([]check.Finding,
 			note += "; "
 		}
 		note += fmt.Sprintf("%d answered too slowly, some probes skipped", slow)
+	}
+	if len(panics) > 0 {
+		if note != "" {
+			note += "; "
+		}
+		note += "probe failed on a malformed reply (a reachable bug, please report): " + joinCapped(panics, 5)
 	}
 	if len(open) > 0 || len(intercepted) > 0 {
 		ev := joinCapped(open, maxReachableShown)
@@ -642,6 +653,26 @@ func targetProbeBudget(env *check.Env) time.Duration {
 // probeTargetSlow is probeTarget that also reports whether probing stopped
 // early because the target timed out or used up targetProbeBudget.
 func probeTargetSlow(ctx context.Context, env *check.Env, list []probe, t Target) (out []check.Finding, slow bool) {
+	out, slow, _ = probeTargetSafe(ctx, env, list, t)
+	return out, slow
+}
+
+// runProbe runs one probe and turns a panic (a parser bug hit by a hostile
+// reply) into an error, so that one target cannot make the whole check
+// fail and hide what other targets expose.
+func runProbe(ctx context.Context, env *check.Env, p probe, addr string) (f *check.Finding, panicked bool, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			f, panicked, err = nil, true, fmt.Errorf("probe %s panicked: %v", p.name, r)
+		}
+	}()
+	f, err = p.run(ctx, env, addr)
+	return f, false, err
+}
+
+// probeTargetSafe is probeTargetSlow that also returns the names of probes
+// that panicked on this target; probing continues with the next probe.
+func probeTargetSafe(ctx context.Context, env *check.Env, list []probe, t Target) (out []check.Finding, slow bool, panicked []string) {
 	_, portStr, _ := net.SplitHostPort(t.Addr)
 	port, _ := strconv.Atoi(portStr)
 	parent := ctx
@@ -657,7 +688,11 @@ func probeTargetSlow(ctx context.Context, env *check.Env, list []probe, t Target
 		if !containsInt(p.ports, port) {
 			continue
 		}
-		f, err := p.run(ctx, env, t.Addr)
+		f, bad, err := runProbe(ctx, env, p, t.Addr)
+		if bad {
+			panicked = append(panicked, p.name)
+			continue
+		}
 		if err == nil && f != nil {
 			f.Evidence = strings.TrimSpace(f.Evidence + " (target from " + t.Source + ")")
 			f.Subject = t.Addr
@@ -669,7 +704,7 @@ func probeTargetSlow(ctx context.Context, env *check.Env, list []probe, t Target
 			break
 		}
 	}
-	return out, slow
+	return out, slow, panicked
 }
 
 // isTimeout reports whether err is a network or request timeout.

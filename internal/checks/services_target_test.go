@@ -282,3 +282,54 @@ func TestUnauthServicesNotesSlowTarget(t *testing.T) {
 		t.Errorf("reachable evidence = %q", ev)
 	}
 }
+
+// A probe that panics on one target's reply is recovered there: the other
+// probes for that target still run, other targets keep their findings, and
+// the reachable finding names the probe and target.
+func TestProbePanicIsolatedToTarget(t *testing.T) {
+	boom := probe{"boom", []int{8080}, func(_ context.Context, _ *check.Env, addr string) (*check.Finding, error) {
+		if addr == "10.0.0.1:8080" {
+			var m map[string]int
+			m["x"] = 1 // nil map write: a parser bug hit by a hostile reply
+		}
+		return nil, nil
+	}}
+	found := probe{"found", []int{8080}, func(_ context.Context, _ *check.Env, addr string) (*check.Finding, error) {
+		return &check.Finding{ID: "network.unauth_services.found", Evidence: addr}, nil
+	}}
+	f, _, panicked := probeTargetSafe(context.Background(), testEnv(t), []probe{boom, found}, Target{Addr: "10.0.0.1:8080", Source: "t"})
+	if fmt.Sprint(panicked) != "[boom]" || len(f) != 1 {
+		t.Fatalf("panicked %v findings %+v", panicked, f)
+	}
+
+	saved := probes
+	t.Cleanup(func() { probes = saved })
+	probes = []probe{boom, found}
+	env := testEnv(t)
+	env.Targets = []string{"10.0.0.1:8080", "10.0.0.2:8080"}
+	env.Dial = func(ctx context.Context, network, a string) (net.Conn, error) {
+		if strings.HasPrefix(a, "10.0.0.") {
+			c1, c2 := net.Pipe()
+			c2.Close()
+			return c1, nil
+		}
+		return nil, &net.OpError{Op: "dial", Err: errRefused}
+	}
+	fs, err := UnauthServices{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	var ev string
+	for _, f := range fs {
+		switch f.ID {
+		case "network.unauth_services.found":
+			n++
+		case "network.unauth_services.reachable":
+			ev = f.Evidence
+		}
+	}
+	if n != 2 || !strings.Contains(ev, "boom on 10.0.0.1:8080") {
+		t.Errorf("%d findings, reachable evidence %q", n, ev)
+	}
+}

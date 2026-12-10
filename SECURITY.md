@@ -63,11 +63,16 @@ terminals and dashboards that display it.
   sizes validated before allocation). A target that accepts connections but
   stops answering is not asked again: after one probe times out, the other
   probes for its port are skipped (every probe reports the timeout), and
-  plain HTTP that timed out is not retried over TLS or the reverse.
+  plain HTTP that timed out is not retried over TLS or the reverse. All
+  probes of one target together get at most 2 × `--timeout`, so a service
+  that answers each request just inside the timeout cannot use up the
+  check's budget either.
 - Parsers of remote data are fuzzed (`internal/checks/fuzz_test.go`, and
   reports read by `merge` / `--baseline` in `internal/report/fuzz_test.go`; the
-  seed corpus runs in every `go test`). A probe that panics anyway is
-  recovered by the runner and reported as a check error.
+  seed corpus runs in every `go test`). A protocol probe that panics anyway
+  is recovered for that target only: the other targets keep their findings,
+  and `network.unauth_services.reachable` names the probe and target. A
+  panic elsewhere is recovered by the runner and reported as a check error.
 - Replies are validated against protocol-specific markers before a finding
   is raised; interception is detected with unroutable canary addresses.
 - Remote text reaches reports only through filters that drop control
