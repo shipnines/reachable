@@ -131,17 +131,19 @@ func probeNetdata(ctx context.Context, env *check.Env, addr string) (*check.Find
 	if err != nil || code != http.StatusOK {
 		return nil, err
 	}
-	// {"version":"v1.44.1","uid":"…","mirrored_hosts":["node-1"],…,"alarms":{"normal":42,"warning":0,"critical":0}}
-	var info struct {
-		Version       string            `json:"version"`
-		MirroredHosts []json.RawMessage `json:"mirrored_hosts"`
-		Alarms        *struct {
-			Normal *int `json:"normal"`
-		} `json:"alarms"`
-	}
-	if json.Unmarshal([]byte(body), &info) != nil || info.Version == "" || info.MirroredHosts == nil ||
-		info.Alarms == nil || info.Alarms.Normal == nil {
+	// {"version":"v1.44.1","uid":"…","mirrored_hosts":["node-1"],"mirrored_hosts_status":[{…}],…,"alarms":{"normal":42,…},…}
+	// A parent that children stream to lists every child twice before
+	// "alarms", the second time with a long status object each, so with a
+	// hundred or more children the reply is cut at the read limit inside
+	// mirrored_hosts_status. Members are decoded one at a time to keep what
+	// came before the cut.
+	info, ok := netdataInfo(body)
+	if !ok {
 		return nil, nil
+	}
+	note := ""
+	if info.cut {
+		note = "; reply cut at the read limit"
 	}
 	return &check.Finding{
 		ID:       "network.unauth_services.netdata",
@@ -150,9 +152,87 @@ func probeNetdata(ctx context.Context, env *check.Env, addr string) (*check.Find
 		Impact: "Anyone who reaches it sees live metrics of the host and every container, alert states and, on recent agents, " +
 			"functions that list every process with its full command line (often carrying passwords and tokens) and every " +
 			"network connection: a map of the node and its secrets in transit.",
-		Evidence:    fmt.Sprintf("%s -> 200 without credentials (Netdata %s, %d mirrored host(s); host names not recorded, no functions called)", url, truncate(info.Version, 20), len(info.MirroredHosts)),
+		Evidence:    fmt.Sprintf("%s -> 200 without credentials (Netdata %s, %d mirrored host(s)%s; host names not recorded, no functions called)", url, truncate(info.version, 20), info.mirrored, note),
 		Remediation: "Bind the agent to localhost ([web] bind to = 127.0.0.1) or a management network, enable bearer token protection or put it behind an authenticating proxy, and restrict port 19999 with NetworkPolicy.",
 	}, nil
+}
+
+type netdataAgentInfo struct {
+	version  string
+	mirrored int
+	cut      bool
+}
+
+// netdataInfo recognises Netdata's /api/v1/info: a non-empty version, a
+// mirrored_hosts list and a numeric alarms.normal. A reply cut at the read
+// limit is accepted when version, a string uid and a non-empty
+// mirrored_hosts list came whole before the cut and the cut fell in or
+// after mirrored_hosts_status (and alarms, if it came, has its count).
+func netdataInfo(body string) (info netdataAgentInfo, ok bool) {
+	dec := json.NewDecoder(strings.NewReader(body))
+	if !expectDelim(dec, '{') {
+		return info, false
+	}
+	uid, hostsList, statusSeen, alarmsSeen, normal := false, false, false, false, false
+	cut := false
+	for {
+		if !dec.More() {
+			if _, err := dec.Token(); err != nil { // closing '}'
+				if !truncatedJSON(err) {
+					return info, false
+				}
+				cut = true
+			}
+			break
+		}
+		tok, err := dec.Token()
+		if err != nil {
+			if !truncatedJSON(err) {
+				return info, false
+			}
+			cut = true
+			break
+		}
+		key, _ := tok.(string)
+		var raw json.RawMessage
+		if err := dec.Decode(&raw); err != nil {
+			if !truncatedJSON(err) {
+				return info, false
+			}
+			statusSeen = statusSeen || key == "mirrored_hosts_status"
+			cut = true
+			break
+		}
+		switch key {
+		case "version":
+			if string(raw) == "null" || json.Unmarshal(raw, &info.version) != nil {
+				info.version = ""
+			}
+		case "uid":
+			var s string
+			uid = string(raw) != "null" && json.Unmarshal(raw, &s) == nil
+		case "mirrored_hosts":
+			var hosts []json.RawMessage
+			hostsList = json.Unmarshal(raw, &hosts) == nil && hosts != nil
+			info.mirrored = len(hosts)
+		case "mirrored_hosts_status":
+			statusSeen = true
+		case "alarms":
+			alarmsSeen = true
+			var a struct {
+				Normal *int `json:"normal"`
+			}
+			normal = json.Unmarshal(raw, &a) == nil && a.Normal != nil
+		}
+	}
+	if info.version == "" || !hostsList {
+		return info, false
+	}
+	if !cut {
+		return info, normal
+	}
+	info.cut = true
+	return info, len(body) >= probeBodyLimit && uid && info.mirrored > 0 && statusSeen && (!alarmsSeen || normal)
 }
 
 func probeTraefikAPI(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {

@@ -132,3 +132,76 @@ func countNote(n int, complete bool, noun string) string {
 	}
 	return "(at least " + strconv.Itoa(n) + " " + noun + "; reply cut at the read limit)"
 }
+
+// jsonNestedList is jsonList for an array nested under a chain of object
+// keys (e.g. "result", "collections"). The complete top-level members other
+// than path[0] are passed to member, before or after the array, so callers
+// can check the reply's other markers; members after a cut are never seen.
+// The cut rules are jsonList's.
+func jsonNestedList(body string, path []string, member func(key string, raw json.RawMessage)) (elems []json.RawMessage, complete, ok bool) {
+	if len(path) == 0 {
+		return nil, false, false
+	}
+	dec := json.NewDecoder(strings.NewReader(body))
+	elems, complete, ok = decodeNestedList(dec, path, member)
+	if !ok || (!complete && len(body) < probeBodyLimit) {
+		return nil, false, false
+	}
+	return elems, complete, ok
+}
+
+func decodeNestedList(dec *json.Decoder, path []string, member func(string, json.RawMessage)) (elems []json.RawMessage, complete, ok bool) {
+	if !expectDelim(dec, '{') {
+		return nil, false, false
+	}
+	found := false
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return elems, false, found && truncatedJSON(err)
+		}
+		key, _ := tok.(string)
+		if key == path[0] && !found {
+			found = true
+			if len(path) > 1 {
+				elems, complete, ok = decodeNestedList(dec, path[1:], nil)
+			} else {
+				elems, complete, ok = decodeArray(dec)
+			}
+			if !ok || !complete {
+				return elems, complete, ok
+			}
+			continue
+		}
+		var raw json.RawMessage
+		if err := dec.Decode(&raw); err != nil {
+			return elems, false, found && truncatedJSON(err)
+		}
+		if member != nil {
+			member(key, raw)
+		}
+	}
+	if _, err := dec.Token(); err != nil { // closing '}'
+		return elems, false, found && truncatedJSON(err)
+	}
+	return elems, found, found
+}
+
+// decodeArray reads one JSON array element by element; a cut inside it
+// keeps the elements before the cut (at least one is needed).
+func decodeArray(dec *json.Decoder) (elems []json.RawMessage, complete, ok bool) {
+	if !expectDelim(dec, '[') {
+		return nil, false, false
+	}
+	for dec.More() {
+		var e json.RawMessage
+		if err := dec.Decode(&e); err != nil {
+			return elems, false, len(elems) > 0 && truncatedJSON(err)
+		}
+		elems = append(elems, e)
+	}
+	if _, err := dec.Token(); err != nil { // closing ']'
+		return elems, false, truncatedJSON(err)
+	}
+	return elems, true, true
+}

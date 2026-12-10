@@ -120,17 +120,33 @@ func probeQdrant(ctx context.Context, env *check.Env, addr string) (*check.Findi
 		return nil, err
 	}
 	// {"result":{"collections":[{"name":"docs"}]},"status":"ok","time":1.2e-05}
-	var resp struct {
-		Result *struct {
-			Collections []json.RawMessage `json:"collections"`
-		} `json:"result"`
-		Status string   `json:"status"`
-		Time   *float64 `json:"time"`
-	}
-	if json.Unmarshal([]byte(body), &resp) != nil || resp.Status != "ok" || resp.Time == nil ||
-		resp.Result == nil || resp.Result.Collections == nil ||
-		!jsonElemsHave(resp.Result.Collections, map[string]string{"name": ""}) {
+	// One short element per collection, so a multi-tenant instance with a
+	// few thousand collections arrives cut at the read limit, often before
+	// status and time.
+	status, statusSeen, timeOK := "", false, false
+	cols, complete, ok := jsonNestedList(body, []string{"result", "collections"}, func(key string, raw json.RawMessage) {
+		switch key {
+		case "status":
+			statusSeen = true
+			if json.Unmarshal(raw, &status) != nil {
+				status = ""
+			}
+		case "time":
+			var t float64
+			timeOK = string(raw) != "null" && json.Unmarshal(raw, &t) == nil
+		}
+	})
+	if !ok || (complete && (status != "ok" || !timeOK)) || (!complete && statusSeen && status != "ok") {
 		return nil, nil
+	}
+	for _, c := range cols {
+		// Qdrant's collection description is {"name":"…"} and nothing else.
+		var obj map[string]json.RawMessage
+		var name string
+		if json.Unmarshal(c, &obj) != nil || string(obj["name"]) == "null" || json.Unmarshal(obj["name"], &name) != nil ||
+			(!complete && len(obj) != 1) {
+			return nil, nil
+		}
 	}
 	return &check.Finding{
 		ID:       "network.unauth_services.qdrant",
@@ -138,8 +154,7 @@ func probeQdrant(ctx context.Context, env *check.Env, addr string) (*check.Findi
 		Title:    "Qdrant vector database answers without an API key",
 		Impact: "Anyone who reaches it can read every stored point and its payload (often the original text of the documents " +
 			"behind a RAG or search system), poison or delete collections, and download whole collections as snapshots.",
-		Evidence: fmt.Sprintf("%s -> 200 without an API key (%d collection(s); names not recorded, no points read)",
-			url, len(resp.Result.Collections)),
+		Evidence:    url + " -> 200 without an API key " + countNote(len(cols), complete, "collection(s)") + "; names not recorded, no points read",
 		Remediation: "Set service.api_key (and read_only_api_key for readers) or QDRANT__SERVICE__API_KEY, enable TLS so the key is not sent in clear, and restrict ports 6333/6334 with NetworkPolicy to the applications that use it.",
 	}, nil
 }

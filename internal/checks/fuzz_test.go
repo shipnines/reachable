@@ -3,6 +3,7 @@ package checks
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -147,6 +148,21 @@ func FuzzJSONList(f *testing.F) {
 			t.Fatalf("not ok but returned %d elements, complete=%v", len(elems), complete)
 		}
 		_ = jsonElemsHave(elems, map[string]string{"id": "", "object": "model"})
+	})
+}
+
+func FuzzJSONNestedList(f *testing.F) {
+	f.Add(`{"result":{"collections":[{"name":"a"}]},"status":"ok","time":0.1}`)
+	f.Add(`{"status":"ok","result":{"collections":[{"name":"a"},{"na`)
+	f.Add(`{"version":"v1","uid":"u","mirrored_hosts":["a"],"mirrored_hosts_status":[{"hostname":"a"},{"ho`)
+	f.Fuzz(func(t *testing.T, body string) {
+		elems, complete, ok := jsonNestedList(body, []string{"result", "collections"}, func(string, json.RawMessage) {})
+		if !ok && (len(elems) != 0 || complete) {
+			t.Fatalf("not ok but returned %d elements, complete=%v", len(elems), complete)
+		}
+		if info, ok := netdataInfo(body); ok && (info.version == "" || info.mirrored < 0) {
+			t.Fatalf("accepted without a version: %+v", info)
+		}
 	})
 }
 

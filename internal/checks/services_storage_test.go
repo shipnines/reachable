@@ -220,8 +220,11 @@ func TestProbeQdrant(t *testing.T) {
 	for _, tc := range []struct {
 		name, body, want string
 	}{
-		{"two", `{"result":{"collections":[{"name":"secret-contracts"},{"name":"b"}]},"status":"ok","time":1.2e-05}`, "(2 collection(s); names not recorded"},
-		{"empty", `{"result":{"collections":[]},"status":"ok","time":0.000004}`, "(0 collection(s);"},
+		{"two", `{"result":{"collections":[{"name":"secret-contracts"},{"name":"b"}]},"status":"ok","time":1.2e-05}`, "(2 collection(s)); names not recorded"},
+		{"empty", `{"result":{"collections":[]},"status":"ok","time":0.000004}`, "(0 collection(s));"},
+		{"time first", `{"time":0.1,"status":"ok","result":{"collections":[{"name":"secret-a"}]}}`, "(1 collection(s));"},
+		{"cut", `{"result":{"collections":[` + qdrantCollections(4000) + `]},"status":"ok","time":0.1}`, "(at least "},
+		{"cut, status first", `{"status":"ok","time":0.1,"result":{"collections":[` + qdrantCollections(4000) + `]}}`, "(at least "},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			addr, auth := httpFixture(t, "/collections", http.StatusOK, tc.body)
@@ -239,6 +242,13 @@ func TestProbeQdrant(t *testing.T) {
 	}
 	for _, other := range []string{
 		`{"result":{"collections":null},"status":"ok","time":0.1}`,
+		`{"result":{"collections":[{"name":null}]},"status":"ok","time":0.1}`,
+		`{"result":{"collections":[]},"status":"ok","time":null}`,
+		// Cut replies: status seen and not ok; elements with more than a
+		// name; a short broken reply is not a cut one.
+		`{"status":"error","result":{"collections":[` + qdrantCollections(4000) + `]}}`,
+		`{"result":{"collections":[` + strings.ReplaceAll(qdrantCollections(4000), `"}`, `","id":1}`) + `]}}`,
+		`{"result":{"collections":[{"name":"a"},{"name":"b"}`,
 		`{"result":{"collections":[{"id":"a"}]},"status":"ok","time":0.1}`,
 		`{"result":{"collections":[]},"status":"ok"}`,
 		`{"result":{"collections":[]},"status":{"error":"x"},"time":0.1}`,
@@ -255,6 +265,15 @@ func TestProbeQdrant(t *testing.T) {
 	if f, _ := probeQdrant(context.Background(), testEnv(t), addr); f != nil {
 		t.Errorf("API key required but reported: %+v", f)
 	}
+}
+
+// qdrantCollections is n collection descriptions, comma-separated.
+func qdrantCollections(n int) string {
+	parts := make([]string, n)
+	for i := range parts {
+		parts[i] = fmt.Sprintf(`{"name":"secret-tenant-%d"}`, i)
+	}
+	return strings.Join(parts, ",")
 }
 
 // Weaviate answers /v1/schema to anonymous users unless anonymous access is
