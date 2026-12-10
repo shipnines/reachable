@@ -946,3 +946,4 @@ Newest entries at the bottom. One entry per iteration.
 - Gap: a TorchServe management API without token authorization (before 0.11, or `disable_token_authorization`) lets anyone register a model archive from a URL whose Python handler the server runs (ShellTorch, CVE-2023-43654). New probe `torchserve` (8081): one `GET /models`; critical when every element has `modelName` and `modelUrl` (cut replies accepted via `jsonList`), and an empty list only as exactly `{"models": []}`. Names counted, not recorded; nothing registered. Joins `exec_into_other_pods`.
 - Tests: AI table (two models, empty), four look-alikes incl. the token-refusal body, long cut reply, fuzz seed. Catalog, docs/checks.md, README, CHANGELOG updated.
 - 2026-12-10T04:19Z loop C: done (TorchServe).
+- 2026-12-10T04:19Z loop C: in progress — gap: Portainer without an administrator (first visitor becomes admin)
