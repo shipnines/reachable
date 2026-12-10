@@ -953,3 +953,4 @@ Newest entries at the bottom. One entry per iteration.
 - Gap: a fresh Portainer lets the first visitor create the administrator and then control every Docker/Kubernetes environment it manages. New probe `portainer` (9000, 9443): one `GET /api/users/admin/check`; critical `portainer_uninitialized` only for 404 with message "No administrator account found…" (204 = admin exists, not reported). Nothing created. Joins `exec_into_other_pods`.
 - Tests: `TestProbePortainer` (HTTP and TLS port, five look-alikes incl. 204 and a 200 with the same body). Catalog, docs/checks.md, README, CHANGELOG updated.
 - 2026-12-10T04:21Z loop C: done (Portainer).
+- 2026-12-10T04:21Z loop C: in progress — gap: ttyd web terminal without credentials
