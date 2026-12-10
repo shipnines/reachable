@@ -74,6 +74,13 @@ var probes = []probe{
 	{"haproxy-stats", []int{8404, 1936}, probeHAProxyStats},
 	{"spring-actuator", []int{8080, 8081}, probeSpringActuator},
 	{"linkerd-admin", []int{4191}, probeLinkerdAdmin},
+	// Registries and CI/CD.
+	{"docker-registry", []int{5000}, probeDockerRegistry},
+	{"harbor", []int{443, 80}, probeHarbor},
+	{"nexus", []int{8081}, probeNexus},
+	{"argo-workflows", []int{2746}, probeArgoWorkflows},
+	{"airflow", []int{8080}, probeAirflow},
+	{"tekton-dashboard", []int{9097}, probeTektonDashboard},
 	// Node-local services, mostly reached via 127.0.0.1 with hostNetwork.
 	{"kubelet-healthz", []int{10248}, probeKubeletHealthz},
 	{"node-exporter", []int{9100}, probeNodeExporter},

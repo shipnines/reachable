@@ -93,6 +93,7 @@ var (
 		"network.unauth_services.kubelet",
 		"network.unauth_services.jupyter",
 		"network.unauth_services.ray",
+		"network.unauth_services.argo_workflows",
 	}
 	openDataStores = []string{
 		"network.unauth_services.redis",
@@ -145,7 +146,7 @@ var pathRules = []pathRule{
 		id: "exec_into_other_pods", severity: check.Critical,
 		title: "Run commands in other pods",
 		steps: []ruleStep{
-			{"This pod can execute code in other pods (pods/exec, pods/attach, ephemeral containers, nodes/proxy, or an anonymous kubelet, Jupyter or Ray)", codeExecElsewhere},
+			{"This pod can execute code in other pods (pods/exec, pods/attach, ephemeral containers, nodes/proxy, or an anonymous kubelet, Jupyter, Ray or Argo Workflows)", codeExecElsewhere},
 			{"Each of those pods' tokens, secrets and network access become the attacker's", nil},
 		},
 	},

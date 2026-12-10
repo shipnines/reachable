@@ -1,0 +1,104 @@
+package checks
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/rsk0-app/reachable/internal/check"
+)
+
+func TestProbeCICD(t *testing.T) {
+	type probeFn func(context.Context, *check.Env, string) (*check.Finding, error)
+	cases := []struct {
+		name   string
+		probe  probeFn
+		path   string
+		body   string
+		id     string
+		sev    check.Severity
+		secret string
+	}{
+		{"registry", probeDockerRegistry, "/v2/_catalog", `{"repositories":["secret-repo/api"]}`, "network.unauth_services.docker_registry", check.High, "secret-repo"},
+		{"registry empty", probeDockerRegistry, "/v2/_catalog", `{"repositories":[]}`, "network.unauth_services.docker_registry", check.High, ""},
+		{"harbor", probeHarbor, "/api/v2.0/projects", `[{"project_id":1,"name":"secret-proj","metadata":{"public":"true"}}]`, "network.unauth_services.harbor_public", check.Medium, "secret-proj"},
+		{"nexus", probeNexus, "/service/rest/v1/repositories", `[{"name":"secret-maven","format":"maven2","type":"hosted"}]`, "network.unauth_services.nexus", check.Medium, "secret-maven"},
+		{"airflow", probeAirflow, "/api/v1/dags", `{"dags":[{"dag_id":"secret-dag"}],"total_entries":1}`, "network.unauth_services.airflow", check.Critical, "secret-dag"},
+		{"tekton", probeTektonDashboard, "/apis/tekton.dev", `{"kind":"APIGroup","apiVersion":"v1","name":"tekton.dev","versions":[{"groupVersion":"tekton.dev/v1"}]}`, "network.unauth_services.tekton_dashboard", check.High, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := testEnv(t)
+			addr, auth := httpFixture(t, tc.path, http.StatusOK, tc.body)
+			f, err := tc.probe(context.Background(), env, addr)
+			if err != nil || f == nil || f.ID != tc.id || f.Severity != tc.sev {
+				t.Fatalf("open: %+v %v", f, err)
+			}
+			if tc.secret != "" && strings.Contains(f.Evidence, tc.secret) {
+				t.Errorf("response body leaked into evidence: %q", f.Evidence)
+			}
+			if f.Title == "" || f.Impact == "" || f.Remediation == "" {
+				t.Errorf("missing text fields: %+v", f)
+			}
+			if atomic.LoadInt32(auth) != 0 {
+				t.Errorf("probe sent credentials")
+			}
+			for _, other := range []string{`<html>other app</html>`, `{"status":"ok"}`, `[]`, `[{"id":1}]`} {
+				addr, _ := httpFixture(t, tc.path, http.StatusOK, other)
+				if f, _ := tc.probe(context.Background(), env, addr); f != nil {
+					t.Errorf("unrelated 200 %q reported: %+v", other, f)
+				}
+			}
+			locked, _ := httpFixture(t, "/nothing-open", http.StatusOK, tc.body)
+			if f, _ := tc.probe(context.Background(), env, locked); f != nil {
+				t.Errorf("401 reported: %+v", f)
+			}
+		})
+	}
+}
+
+func TestProbeArgoWorkflows(t *testing.T) {
+	argo := func(workflowsStatus int, paths *[]string) string {
+		return httpFixtureFunc(t, func(w http.ResponseWriter, r *http.Request) {
+			*paths = append(*paths, r.URL.Path)
+			if r.Header.Get("Authorization") != "" || r.Method != http.MethodGet {
+				t.Errorf("unexpected request %s auth=%q", r.Method, r.Header.Get("Authorization"))
+			}
+			switch r.URL.Path {
+			case "/api/v1/version":
+				w.Write([]byte(`{"version":"v3.5.5","buildDate":"2024","gitCommit":"abc","platform":"linux/amd64"}`))
+			case "/api/v1/workflows/":
+				w.WriteHeader(workflowsStatus)
+				w.Write([]byte(`{"items":[{"spec":{"arguments":{"parameters":[{"name":"token","value":"s3cr3t"}]}}}]}`))
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		})
+	}
+	env := testEnv(t)
+	var paths []string
+	f, err := probeArgoWorkflows(context.Background(), env, argo(http.StatusOK, &paths))
+	if err != nil || f == nil || f.ID != "network.unauth_services.argo_workflows" || f.Severity != check.Critical {
+		t.Fatalf("open: %+v %v (paths %v)", f, err, paths)
+	}
+	if strings.Contains(f.Evidence, "s3cr3t") {
+		t.Errorf("evidence = %q", f.Evidence)
+	}
+	if f, _ := probeArgoWorkflows(context.Background(), env, argo(http.StatusUnauthorized, &paths)); f != nil {
+		t.Errorf("client auth mode (401) reported: %+v", f)
+	}
+	other, _ := httpFixture(t, "/api/v1/version", http.StatusOK, `{"version":"1.0"}`)
+	if f, _ := probeArgoWorkflows(context.Background(), env, other); f != nil {
+		t.Errorf("non-Argo reported: %+v", f)
+	}
+}
+
+// Harbor with no public projects returns an empty list: nothing to report.
+func TestProbeHarborNoPublicProjects(t *testing.T) {
+	addr, _ := httpFixture(t, "/api/v2.0/projects", http.StatusOK, `[]`)
+	if f, _ := probeHarbor(context.Background(), testEnv(t), addr); f != nil {
+		t.Errorf("empty project list reported: %+v", f)
+	}
+}

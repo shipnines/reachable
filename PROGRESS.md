@@ -361,3 +361,9 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: `TestProbeAdminEndpoints` (open, unrelated 200s, no credentials, no body in evidence), `TestProbeSpringActuatorSafe` (health/info only is quiet; only `/actuator` is ever requested), `TestProbeHAProxyStatsFallback`. Item 31 `[x]`.
 - 2026-12-10T00:03Z loop B: in progress — PLAN item 32
 - 2026-12-10T00:03Z loop C: in progress — PLAN item 33
+
+## 2026-12-10 — loop B (PLAN item 32: registries and CI/CD probes)
+
+- New `network.unauth_services` probes: Docker Registry v2 `:5000/v2/_catalog?n=1` (high; JSON `repositories`), Harbor `:443`/`:80` `/api/v2.0/projects?page_size=1` (medium only when a public project is listed; empty list is quiet), Nexus `:8081/service/rest/v1/repositories` (medium; repositories with a `format`), Argo Workflows `:2746` (`/api/v1/version` with `gitCommit`, then `/api/v1/workflows/` by status code only — specs carry parameters — critical), Airflow `:8080/api/v1/dags?limit=1` (critical; `dags` + `total_entries`), Tekton Dashboard `:9097/apis/tekton.dev` (high; APIGroup tekton.dev). Evidence never includes repository, project, DAG or workflow names.
+- Argo Workflows joins the `exec_into_other_pods` attack path. Catalog, docs/checks.md, README, CHANGELOG updated.
+- Tests: `TestProbeCICD` (open, unrelated 200s incl. `[]`/`[{"id":1}]`, 401, no credentials, no names in evidence), `TestProbeArgoWorkflows` (secret workflow body never in evidence, client auth mode 401, non-Argo version), `TestProbeHarborNoPublicProjects`. Item 32 `[x]`.

@@ -1,0 +1,136 @@
+package checks
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/rsk0-app/reachable/internal/check"
+)
+
+// Probes for container registries and CI/CD systems. Lists are requested
+// with a page size of one and reduced to a yes/no; where a list could carry
+// secrets (Argo workflow specs) only the status code is used.
+
+func probeDockerRegistry(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/v2/_catalog?n=1", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	var cat struct {
+		Repositories *[]string `json:"repositories"`
+	}
+	if json.Unmarshal([]byte(body), &cat) != nil || cat.Repositories == nil {
+		return nil, nil
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.docker_registry",
+		Severity: check.High,
+		Title:    "Container registry lists repositories without authentication",
+		Impact: "Anyone who reaches it can pull every image (with the credentials and source baked into layers) and, unless pushes are " +
+			"restricted separately, push a backdoored image that the cluster later runs.",
+		Evidence:    url + " -> 200 without credentials",
+		Remediation: "Enable registry authentication (htpasswd/token auth) for pull and push, and restrict access with NetworkPolicy.",
+	}, nil
+}
+
+func probeHarbor(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/api/v2.0/projects?page_size=1", "https", "http")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	var projects []struct {
+		ProjectID *int `json:"project_id"`
+	}
+	// An empty list means no public projects: nothing to report.
+	if json.Unmarshal([]byte(body), &projects) != nil || len(projects) == 0 || projects[0].ProjectID == nil {
+		return nil, nil
+	}
+	return &check.Finding{
+		ID:          "network.unauth_services.harbor_public",
+		Severity:    check.Medium,
+		Title:       "Harbor has public projects readable anonymously",
+		Impact:      "Images in public projects can be pulled by anyone who reaches Harbor, including secrets and internal code baked into their layers.",
+		Evidence:    url + " -> 200 with at least one project, without credentials",
+		Remediation: "Make projects private unless they are meant to be public, and restrict access with NetworkPolicy.",
+	}, nil
+}
+
+func probeNexus(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/service/rest/v1/repositories", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	var repos []struct {
+		Name   string `json:"name"`
+		Format string `json:"format"`
+	}
+	if json.Unmarshal([]byte(body), &repos) != nil || len(repos) == 0 || repos[0].Format == "" {
+		return nil, nil
+	}
+	return &check.Finding{
+		ID:          "network.unauth_services.nexus",
+		Severity:    check.Medium,
+		Title:       "Nexus Repository is readable anonymously",
+		Impact:      "Anonymous users can browse and download artifacts from every repository the anonymous role can read: internal libraries, builds and their embedded configuration.",
+		Evidence:    fmt.Sprintf("%s -> 200 without credentials (%d repositories)", url, len(repos)),
+		Remediation: "Disable anonymous access (Security → Anonymous Access) or limit the anonymous role, and restrict access with NetworkPolicy.",
+	}, nil
+}
+
+func probeArgoWorkflows(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/api/v1/version", "https", "http")
+	if err != nil || code != http.StatusOK || !strings.Contains(body, `"version"`) || !strings.Contains(body, `"gitCommit"`) {
+		return nil, err
+	}
+	base := strings.TrimSuffix(url, "/api/v1/version")
+	// Workflow specs carry parameters and sometimes inline credentials:
+	// only the status code of the list is used.
+	wcode, err := getStatus(ctx, env.InsecureHTTP, base+"/api/v1/workflows/?listOptions.limit=1")
+	if err != nil || wcode != http.StatusOK {
+		return nil, nil
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.argo_workflows",
+		Severity: check.Critical,
+		Title:    "Argo Workflows API accepts requests without a token",
+		Impact: "The server runs in server auth mode for anonymous callers: anyone who reaches it can submit workflows, i.e. run any " +
+			"container with the workflow ServiceAccount, and read every workflow's parameters and logs.",
+		Evidence:    base + "/api/v1/workflows/ -> 200 without a token (response body not read)",
+		Remediation: "Use --auth-mode=client (or sso), never server alone, and restrict port 2746 with NetworkPolicy.",
+	}, nil
+}
+
+func probeAirflow(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/api/v1/dags?limit=1", "http", "https")
+	if err != nil || code != http.StatusOK || !strings.Contains(body, `"dags"`) || !strings.Contains(body, `"total_entries"`) {
+		return nil, err
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.airflow",
+		Severity: check.Critical,
+		Title:    "Airflow REST API answers without authentication",
+		Impact: "Anyone who reaches it can trigger and change DAG runs, read variables and connections (database and cloud " +
+			"credentials) and task logs.",
+		Evidence:    url + " -> 200 without credentials",
+		Remediation: "Set auth_backends to a real backend (never airflow.api.auth.backend.default), and restrict access with NetworkPolicy.",
+	}, nil
+}
+
+func probeTektonDashboard(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/apis/tekton.dev", "http", "https")
+	if err != nil || code != http.StatusOK || !strings.Contains(body, `"APIGroup"`) || !strings.Contains(body, `"tekton.dev"`) {
+		return nil, err
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.tekton_dashboard",
+		Severity: check.High,
+		Title:    "Tekton Dashboard proxies the Kubernetes API without authentication",
+		Impact: "The dashboard forwards requests with its own ServiceAccount: anyone who reaches it can read pipelines, logs and " +
+			"(in read-write mode) create PipelineRuns that run arbitrary steps.",
+		Evidence:    url + " -> 200 without credentials",
+		Remediation: "Install the dashboard read-only, put an authenticating proxy (oauth2-proxy) in front, and restrict access with NetworkPolicy.",
+	}, nil
+}

@@ -31,6 +31,10 @@ public interface.
   `/debug/registryz` (medium), Traefik `/api/overview` (medium), HAProxy
   stats (low), Spring Boot Actuator listing `env`/`heapdump` (high; those
   endpoints never requested), Linkerd admin `/ready` (info).
+- `network.unauth_services`: registry and CI/CD probes — Docker Registry v2
+  `/v2/_catalog?n=1` (high), Harbor public projects (medium), Nexus
+  repositories (medium), Argo Workflows list by status code only
+  (critical), Airflow `/api/v1/dags` (critical), Tekton Dashboard (high).
 
 ## [0.1.0] — not yet tagged
 
