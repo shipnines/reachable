@@ -1724,3 +1724,4 @@ Newest entries at the bottom. One entry per iteration.
 - 2026-12-10T08:31Z loop C: done (gap: Eureka).
 - 2026-12-10T08:31Z loop C: in progress — gap: Nacos with authentication disabled (read every configuration, register services)
 - 2026-12-10T08:31Z loop A: done (review: incomplete rules review in API discovery).
+- 2026-12-10T08:34Z loop A: in progress — review: Eureka registry larger than the read limit not reported (XML cut at 64 KiB fails to parse)
