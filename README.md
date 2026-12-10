@@ -174,7 +174,9 @@ environment variables, the default gateway (kubelet ports), node-local ports
 on 127.0.0.1 when the pod uses hostNetwork (kubelet 10248/10250/10255, etcd
 2379, node-exporter 9100, containerd/CRI-O/Docker metrics 1338/9537/9323) and, when the pod's
 ServiceAccount may list services, endpoints or endpointslices, the Kubernetes API (cluster-wide,
-or the pod's namespace on 403; capped at 256 targets).
+or the pod's namespace on 403; capped at 256 targets; ready and not-ready pods). When the
+rules review is incomplete (a webhook authorizer such as GKE IAM), services and endpoints are
+listed anyway, and a refusal is not reported.
 
 `reachable list` prints the current set; [docs/checks.md](docs/checks.md) is the full
 catalog (severity ranges, finding IDs, why it matters, how attackers use it,

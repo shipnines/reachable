@@ -365,3 +365,60 @@ func TestAPITargetsEndpointsNotReady(t *testing.T) {
 		t.Fatalf("targets = %v, want %s", addrs, want)
 	}
 }
+
+// An incomplete rules review (webhook authorizer, e.g. GKE IAM grants to a
+// Kubernetes ServiceAccount principal) hides what that authorizer allows:
+// discovery tries the lists anyway and stays quiet when they are refused.
+func TestAPITargetsIncompleteReview(t *testing.T) {
+	incomplete := `{"resourceRules":[{"verbs":["create"],"apiGroups":["authorization.k8s.io"],"resources":["selfsubjectrulesreviews"]}],"incomplete":true,"evaluationError":"webhook authorizer does not support user rule resolution"}`
+	t.Run("allowed by the webhook", func(t *testing.T) {
+		srv := newFakeListAPI(t, incomplete, map[string]struct {
+			code int
+			body string
+		}{
+			"/api/v1/services": {200, svcList},
+		})
+		got, note := APITargets(context.Background(), fakeListAPIEnv(t, srv, true))
+		if note != "" {
+			t.Errorf("note = %q (a refused list must not be reported)", note)
+		}
+		var addrs []string
+		for _, tg := range got {
+			addrs = append(addrs, tg.Addr)
+		}
+		if want := "10.96.5.5:6379,10.96.0.10:53"; strings.Join(addrs, ",") != want {
+			t.Fatalf("targets = %v, want %s", addrs, want)
+		}
+	})
+	t.Run("all refused", func(t *testing.T) {
+		srv := newFakeListAPI(t, incomplete, nil)
+		got, note := APITargets(context.Background(), fakeListAPIEnv(t, srv, true))
+		if len(got) != 0 || note != "" {
+			t.Fatalf("got %v %q", got, note)
+		}
+		// Rules review plus services and endpoints, cluster-wide then in the namespace.
+		want := []string{"POST " + ssrrPath, "GET /api/v1/services", "GET /api/v1/namespaces/shop/services", "GET /api/v1/endpoints", "GET /api/v1/namespaces/shop/endpoints"}
+		if strings.Join(srv.paths, ",") != strings.Join(want, ",") {
+			t.Fatalf("requests = %v, want %v", srv.paths, want)
+		}
+	})
+	t.Run("other failures noted", func(t *testing.T) {
+		srv := newFakeListAPI(t, incomplete, map[string]struct {
+			code int
+			body string
+		}{
+			"/api/v1/services": {500, `oops`},
+		})
+		_, note := APITargets(context.Background(), fakeListAPIEnv(t, srv, true))
+		if note != "API discovery: services: list services: status 500" {
+			t.Fatalf("note = %q", note)
+		}
+	})
+	t.Run("complete review grants nothing", func(t *testing.T) {
+		complete := strings.Replace(incomplete, `"incomplete":true`, `"incomplete":false`, 1)
+		srv := newFakeListAPI(t, complete, nil)
+		if got, note := APITargets(context.Background(), fakeListAPIEnv(t, srv, true)); len(got) != 0 || note != "" || len(srv.paths) != 1 {
+			t.Fatalf("got %v %q, requests %v", got, note, srv.paths)
+		}
+	})
+}

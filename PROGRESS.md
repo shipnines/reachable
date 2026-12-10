@@ -1707,6 +1707,8 @@ Newest entries at the bottom. One entry per iteration.
 
 - Bug (false negative): `APITargets` read only Endpoints `addresses`, not `notReadyAddresses`. A pod failing its readiness probe usually still listens (readiness often tracks a dependency), so with list on Endpoints it was never probed — while the EndpointSlice path (which does not filter on `conditions.ready`) included it. Both paths now probe ready and not-ready pods. Reviewed the rest of discovery (RBAC rule matching, 403 fallback to the namespace, cap sharing between Services and endpoints, kubernetes Service skip, FQDN slices, page limit): no other issue.
 - Test: `TestAPITargetsEndpointsNotReady` (subset with both kinds, subset with only not-ready); fails on the old code. CHANGELOG updated.
+- Bug (false negative): when the SelfSubjectRulesReview came back `incomplete` (a webhook authorizer is configured; GKE IAM can grant a Kubernetes ServiceAccount principal `container.services.list`) and its rules granted no list, `APITargets` returned nothing without trying — the webhook's grants are not in the rules. It now lists Services and Endpoints anyway in that case (read-only; same 403 fallback to the namespace, so at most four GETs, within the existing discovery budget); a 403 is not noted, other failures are. List status errors are now a typed `apiStatusError` (same message text).
+- Test: `TestAPITargetsIncompleteReview` (allowed by the webhook, all refused with the exact request list, a 500 still noted, a complete review that grants nothing sends only the review); fails on the old code. README discovery paragraph and CHANGELOG updated.
 - 2026-12-10T08:27Z loop A: done (review: API target discovery).
 ## 2026-12-10 — loop C (gap: Locust web UI)
 
@@ -1721,3 +1723,4 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeEureka` (XML with 2 apps/3 instances, JSON, empty registry; one request; names and addresses must not leak), `TestProbeEurekaLookalikes` (8 replies incl. Spring Security 401, no hashcode, nameless apps); fuzz list and two seeds (fuzzed 5 s). README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T08:31Z loop C: done (gap: Eureka).
 - 2026-12-10T08:31Z loop C: in progress — gap: Nacos with authentication disabled (read every configuration, register services)
+- 2026-12-10T08:31Z loop A: done (review: incomplete rules review in API discovery).

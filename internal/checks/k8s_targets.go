@@ -3,6 +3,7 @@ package checks
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -60,8 +61,24 @@ func APITargets(ctx context.Context, env *check.Env) ([]Target, string) {
 	// newer clusters may grant only EndpointSlices, which carry the same
 	// pod addresses and container ports.
 	canSlices := !canEndpoints && rulesAllow(review, "list", discoveryGroup, "endpointslices")
+	// An incomplete review (a webhook authorizer is configured, as on GKE,
+	// where IAM can grant a Kubernetes ServiceAccount principal
+	// container.services.list) does not show what that authorizer allows.
+	// Lists are read-only, so try them anyway; a refusal is not reported.
+	var notes []string
+	speculative := false
 	if !canServices && !canEndpoints && !canSlices {
-		return nil, ""
+		if !review.Incomplete {
+			return nil, ""
+		}
+		speculative, canServices, canEndpoints = true, true, true
+	}
+	listNote := func(what string, err error) {
+		var se *apiStatusError
+		if speculative && errors.As(err, &se) && se.code == http.StatusForbidden {
+			return
+		}
+		notes = append(notes, what+": "+err.Error())
 	}
 	token, pool, err := saCredentials(env)
 	if err != nil {
@@ -87,12 +104,11 @@ func APITargets(ctx context.Context, env *check.Env) ([]Target, string) {
 		seen[addr] = true
 		*into = append(*into, Target{Addr: addr, Source: src})
 	}
-	var notes []string
 	if canServices {
 		var list serviceList
 		scope, err := apiList(ctx, env, client, token, review.Namespace, coreAPI, "services", &list)
 		if err != nil {
-			notes = append(notes, "services: "+err.Error())
+			listNote("services", err)
 		} else if list.Metadata.Continue != "" {
 			notes = append(notes, fmt.Sprintf("services: only the first %d listed", apiListLimit))
 		}
@@ -112,7 +128,7 @@ func APITargets(ctx context.Context, env *check.Env) ([]Target, string) {
 		var list endpointsList
 		scope, err := apiList(ctx, env, client, token, review.Namespace, coreAPI, "endpoints", &list)
 		if err != nil {
-			notes = append(notes, "endpoints: "+err.Error())
+			listNote("endpoints", err)
 		} else if list.Metadata.Continue != "" {
 			notes = append(notes, fmt.Sprintf("endpoints: only the first %d listed", apiListLimit))
 		}
@@ -140,7 +156,7 @@ func APITargets(ctx context.Context, env *check.Env) ([]Target, string) {
 		var list endpointSliceList
 		scope, err := apiList(ctx, env, client, token, review.Namespace, discoveryAPI, "endpointslices", &list)
 		if err != nil {
-			notes = append(notes, "endpointslices: "+err.Error())
+			listNote("endpointslices", err)
 		} else if list.Metadata.Continue != "" {
 			notes = append(notes, fmt.Sprintf("endpointslices: only the first %d listed", apiListLimit))
 		}
@@ -261,16 +277,29 @@ func apiList(ctx context.Context, env *check.Env, client *http.Client, token, ns
 		return "all namespaces", nil
 	}
 	if code != http.StatusForbidden {
-		return "", fmt.Errorf("list %s: status %d", resource, code)
+		return "", &apiStatusError{resource: resource, code: code}
 	}
 	code, err = apiGetJSON(ctx, env, client, token, prefix+"namespaces/"+url.PathEscape(ns)+"/"+resource+q, into)
 	if err != nil {
 		return "", err
 	}
 	if code != http.StatusOK {
-		return "", fmt.Errorf("list %s in %s: status %d", resource, ns, code)
+		return "", &apiStatusError{resource: resource, ns: ns, code: code}
 	}
 	return ns, nil
+}
+
+// apiStatusError is a list refused or failed with an HTTP status.
+type apiStatusError struct {
+	resource, ns string
+	code         int
+}
+
+func (e *apiStatusError) Error() string {
+	if e.ns != "" {
+		return fmt.Sprintf("list %s in %s: status %d", e.resource, e.ns, e.code)
+	}
+	return fmt.Sprintf("list %s: status %d", e.resource, e.code)
 }
 
 func apiGetJSON(ctx context.Context, env *check.Env, client *http.Client, token, path string, into any) (int, error) {
