@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -253,5 +254,61 @@ func TestProbeQdrant(t *testing.T) {
 	addr, _ := httpFixture(t, "/collections", http.StatusUnauthorized, "Must provide an API key or an Authorization bearer token")
 	if f, _ := probeQdrant(context.Background(), testEnv(t), addr); f != nil {
 		t.Errorf("API key required but reported: %+v", f)
+	}
+}
+
+// Weaviate answers /v1/schema to anonymous users unless anonymous access is
+// off (401) or authorization denies it (403). Class names are counted, not
+// recorded; a schema longer than the read limit is counted up to the cut.
+func TestProbeWeaviate(t *testing.T) {
+	class := func(name string) string {
+		return `{"class":"` + name + `","description":"x","invertedIndexConfig":{"bm25":{"b":0.75,"k1":1.2}},"properties":[{"name":"secret-prop","dataType":["text"]}],"vectorIndexType":"hnsw","vectorizer":"none"}`
+	}
+	var many []string
+	for i := 0; len(strings.Join(many, ",")) < 2*probeBodyLimit; i++ {
+		many = append(many, class(fmt.Sprintf("SecretClass%d", i)))
+	}
+	for _, tc := range []struct {
+		name, body, want string
+	}{
+		{"two", `{"classes":[` + class("SecretArticle") + `,` + class("B") + `]}`, "(2 class(es)); names not recorded"},
+		{"empty", `{"classes":[]}`, "(0 class(es))"},
+		{"empty null", `{"classes":null}`, "(0 class(es))"},
+		{"cut", `{"classes":[` + strings.Join(many, ",") + `]}`, "(at least "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			addr, auth := httpFixture(t, "/v1/schema", http.StatusOK, tc.body)
+			f, err := probeWeaviate(context.Background(), testEnv(t), addr)
+			if err != nil || f == nil || f.ID != "network.unauth_services.weaviate" || f.Severity != check.High {
+				t.Fatalf("got %+v %v", f, err)
+			}
+			if !strings.Contains(f.Evidence, tc.want) || strings.Contains(f.Evidence, "Secret") || strings.Contains(f.Evidence, "secret-") {
+				t.Errorf("evidence = %q", f.Evidence)
+			}
+			if atomic.LoadInt32(auth) != 0 {
+				t.Errorf("probe sent credentials")
+			}
+		})
+	}
+	for _, other := range []string{
+		`{"classes":[{"class":"A"}]}`,                         // no invertedIndexConfig
+		`{"classes":[{"name":"A","invertedIndexConfig":{}}]}`, // no class
+		`{"classes":[],"total":0}`,
+		`{"classes":{}}`,
+		`{}`,
+		`[]`,
+		`{"classes":[` + class("A"), // short broken reply, not a cut one
+		`<html>other app</html>`,
+	} {
+		addr, _ := httpFixture(t, "/v1/schema", http.StatusOK, other)
+		if f, _ := probeWeaviate(context.Background(), testEnv(t), addr); f != nil {
+			t.Errorf("look-alike %.60s reported: %+v", other, f)
+		}
+	}
+	for _, code := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		addr, _ := httpFixture(t, "/v1/schema", code, `{"error":[{"message":"anonymous access not enabled"}]}`)
+		if f, _ := probeWeaviate(context.Background(), testEnv(t), addr); f != nil {
+			t.Errorf("%d reported: %+v", code, f)
+		}
 	}
 }

@@ -145,6 +145,47 @@ func probeQdrant(ctx context.Context, env *check.Env, addr string) (*check.Findi
 	}, nil
 }
 
+// probeWeaviate reads the schema of a Weaviate vector database (class names
+// counted, not recorded). Weaviate serves anonymous requests unless
+// AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED is false (401) or authorization
+// denies the anonymous user (403), so a schema answered without
+// credentials means anyone can query the objects and their properties
+// (often the source documents of a RAG system) and, unless authorization
+// restricts it, write and delete them. Objects, GraphQL and backups are
+// never requested.
+func probeWeaviate(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/v1/schema", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	// {"classes":[{"class":"Article","invertedIndexConfig":{…},"properties":[…],…}]};
+	// class definitions are long, so a big schema arrives cut at the read limit.
+	classes, complete, ok := jsonList(body, "classes")
+	if ok && len(classes) > 0 {
+		if !jsonElemsHave(classes, map[string]string{"class": "", "invertedIndexConfig": ""}) {
+			return nil, nil
+		}
+	} else {
+		// An empty schema: exactly {"classes":[]} or {"classes":null}.
+		var top map[string]json.RawMessage
+		if json.Unmarshal([]byte(body), &top) != nil || len(top) != 1 ||
+			(string(top["classes"]) != "[]" && string(top["classes"]) != "null") {
+			return nil, nil
+		}
+		classes, complete = nil, true
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.weaviate",
+		Severity: check.High,
+		Title:    "Weaviate vector database answers without credentials",
+		Impact: "Anonymous access is on: anyone who reaches it can query every object and its properties (often the original " +
+			"text of the documents behind a RAG or search system) and, unless authorization restricts the anonymous user, " +
+			"insert, change or delete objects and classes.",
+		Evidence:    url + " -> 200 without credentials " + countNote(len(classes), complete, "class(es)") + "; names not recorded, no objects read",
+		Remediation: "Set AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED=false with API-key or OIDC authentication, enable authorization (RBAC) for the remaining users, and restrict port 8080 (and gRPC 50051) with NetworkPolicy to the applications that use it.",
+	}, nil
+}
+
 // Cassandra native protocol v4 opcodes.
 const (
 	cqlOpStartup      = 0x01

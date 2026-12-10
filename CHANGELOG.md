@@ -59,6 +59,7 @@ public interface.
 
 ### Added
 
+- `network.unauth_services.weaviate` (high, port 8080): Weaviate vector database with anonymous access — objects and their properties (often RAG source documents) readable, and writable unless authorization restricts the anonymous user. One `GET /v1/schema`; class names counted (cut schemas handled), not recorded; objects, GraphQL and backups never requested (added to the request guard). Joins the open-data-store attack path.
 - `network.unauth_services.kong_admin` (critical, ports 8001/8444): Kong Admin API without authentication — the gateway's routes and plugins are anyone's (traffic and credentials redirected, auth plugins removed, consumer keys read). One `GET /endpoints` (Kong's own endpoint list); `GET /`, which returns the whole configuration, and consumer/credential endpoints are never requested (added to the request guard).
 - `network.unauth_services.qdrant` (high, port 6333): Qdrant vector database without an API key — every point and payload (often the source documents of a RAG system) readable, collections writable and deletable, snapshots downloadable. One `GET /collections`; collection names counted, not recorded; no points, snapshots or cluster details requested (`/points` and `/snapshots` added to the request guard). Joins the open-data-store attack path.
 - `network.unauth_services.zipkin` (medium, port 9411): Zipkin answering `/health` (Zipkin has no authentication, so every trace is readable and spans can be forged). Storage details in the reply, which can name backend endpoints, are not recorded.

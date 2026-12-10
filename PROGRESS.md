@@ -1004,3 +1004,9 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: `TestProbeKongAdmin` (only `GET /endpoints` sent, no credentials, six look-alikes incl. Jaeger's `data` list, 401), guard reply and fuzz seed; mutation-checked. Catalog, docs/checks.md, README, CHANGELOG updated.
 - 2026-12-10T04:38Z loop A: done (Kong Admin API).
 - 2026-12-10T04:38Z loop A: in progress — gap: Weaviate vector database with anonymous access
+
+## 2026-12-10 — loop A (gap: Weaviate)
+
+- Gap: Weaviate (vector database) serves anonymous requests unless `AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED=false`. New probe `weaviate` (8080): one `GET /v1/schema`; high when every class has `class` and `invertedIndexConfig` (counted with `jsonList`, so a schema cut at the 64 KiB limit still counts), or the schema is exactly `{"classes":[]}`/`null`; 401/403 not reported. Class names not recorded; `/v1/objects`, `/v1/graphql`, `/v1/backups` added to the request guard. Joins the open-data-store attack path.
+- Tests: `TestProbeWeaviate` (four positives incl. a cut schema, eight look-alikes incl. a short broken reply, 401/403), fuzz seed and list entry; mutation-checked. Catalog, docs/checks.md, README, CHANGELOG updated.
+- 2026-12-10T04:40Z loop A: done (Weaviate).
