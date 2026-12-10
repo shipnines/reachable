@@ -122,3 +122,24 @@ func TestFixPodSecurityBaseline(t *testing.T) {
 		t.Fatalf("got %+v", fx)
 	}
 }
+
+func TestFixRBACReview(t *testing.T) {
+	fx := BuildFixes(reportWith("shop", "k8s.rbac.secrets_read", "k8s.rbac.csr_approve"))
+	if len(fx) != 1 || fx[0].ID != "rbac_review" || fx[0].Language != "sh" {
+		t.Fatalf("got %+v", fx)
+	}
+	for _, want := range []string{"kubectl auth can-i --list -n shop --as=system:serviceaccount:shop:<serviceaccount>", "shop/<serviceaccount>", "clusterrolebindings"} {
+		if !strings.Contains(fx[0].Snippet, want) {
+			t.Errorf("snippet lacks %q:\n%s", want, fx[0].Snippet)
+		}
+	}
+	if strings.Join(fx[0].Why, ",") != "k8s.rbac.csr_approve,k8s.rbac.secrets_read" {
+		t.Errorf("why = %v", fx[0].Why)
+	}
+	// Other snippets stay YAML.
+	for _, f := range BuildFixes(reportWith("shop", "host.mounts.hostpath_root", "network.egress.http")) {
+		if f.Language != "yaml" {
+			t.Errorf("%s language %q", f.ID, f.Language)
+		}
+	}
+}

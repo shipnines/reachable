@@ -405,7 +405,7 @@ func scan(args []string, stdout, stderr io.Writer) int {
 	opts := addScanFlags(fs)
 	baseline := fs.String("baseline", "", "previous JSON report: mark findings as new / unchanged / fixed")
 	failOnNew := fs.String("fail-on-new", "", "with --baseline: exit 2 if a NEW finding is at or above this severity")
-	fix := fs.Bool("fix", false, "add a \"How to close this\" section with ready-to-apply snippets (securityContext patch, Pod Security namespace labels, NetworkPolicies, kubelet config); never applied")
+	fix := fs.Bool("fix", false, "add a \"How to close this\" section with ready-to-apply snippets (securityContext patch, Pod Security namespace labels, NetworkPolicies, kubelet config, commands to find the RBAC bindings); never applied")
 	failOn := fs.String("fail-on", "", "exit 2 if any finding is at or above this severity (info|low|medium|high|critical)")
 	notifyURL := fs.String("notify-url", "", "with --baseline: POST a summary of NEW findings (IDs, titles, severities; never evidence) to this webhook (Slack-compatible)")
 	notifyMin := fs.String("notify-min", "low", "with --notify-url: only notify for new findings at or above this severity")

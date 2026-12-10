@@ -15,7 +15,7 @@ type Fix struct {
 	Title    string   `json:"title"`
 	Why      []string `json:"why"` // finding IDs that triggered it
 	Note     string   `json:"note,omitempty"`
-	Language string   `json:"language"` // yaml
+	Language string   `json:"language"` // yaml or sh
 	Snippet  string   `json:"snippet"`
 }
 
@@ -34,6 +34,7 @@ type fixRule struct {
 	id, title, note string
 	triggers        []string // finding ID patterns (prefix when ending in ".")
 	snippet         func(ns string) string
+	lang            string // code block language; "" means yaml
 }
 
 var fixRules = []fixRule{
@@ -143,6 +144,23 @@ spec:
 		},
 	},
 	{
+		id:    "rbac_review",
+		title: "Find and narrow the RBAC bindings behind the ServiceAccount's permissions",
+		note: "Run with your own admin credentials, with <serviceaccount> set to the pod's spec.serviceAccountName. Then remove the " +
+			"verbs and resources named in each k8s.rbac finding's evidence from the bound Role/ClusterRole, or bind a narrower Role " +
+			"instead. Do not edit built-in system:* roles; remove the binding to them. Read-only commands; nothing is changed.",
+		triggers: []string{"k8s.rbac."},
+		lang:     "sh",
+		snippet: func(ns string) string {
+			return `# Everything the pod's ServiceAccount may do in its namespace:
+kubectl auth can-i --list -n ` + ns + ` --as=system:serviceaccount:` + ns + `:<serviceaccount>
+# Bindings that grant it (the SERVICEACCOUNTS column shows namespace/name):
+kubectl get rolebindings -n ` + ns + ` -o wide | grep -E '(^NAME|` + ns + `/<serviceaccount>)'
+kubectl get clusterrolebindings -o wide | grep -E '(^NAME|` + ns + `/<serviceaccount>)'
+`
+		},
+	},
+	{
 		id:    "kubelet_auth",
 		title: "Require authentication on the kubelet",
 		note: "KubeletConfiguration on every node (flags: --anonymous-auth=false --authorization-mode=Webhook --read-only-port=0). " +
@@ -196,7 +214,7 @@ func BuildFixes(r *Report) []Fix {
 			Title:    rule.title,
 			Why:      why,
 			Note:     strings.ReplaceAll(rule.note, "NAMESPACE", ns),
-			Language: "yaml",
+			Language: fixLang(rule.lang),
 			Snippet:  rule.snippet(ns),
 		})
 	}
@@ -210,4 +228,11 @@ func contains(list []string, s string) bool {
 		}
 	}
 	return false
+}
+
+func fixLang(l string) string {
+	if l == "" {
+		return "yaml"
+	}
+	return l
 }

@@ -673,3 +673,9 @@ Newest entries at the bottom. One entry per iteration.
 - Gap: approving certificate signing requests was not reported. update/patch on `certificatesigningrequests/approval` plus `approve` on `signers` (certificates.k8s.io) lets the pod create and approve a CSR for the kube-apiserver-client signer with group `system:masters` — a cluster-admin certificate that RBAC cannot revoke. New `k8s.rbac.csr_approve` (critical; medium when the signer is limited by resourceNames); rbacRule gained an `also` permission that some rule must grant too, so either permission alone stays quiet. The wildcard rating ignores csr_approve unless the same rule covers both. Joins `token_to_cluster_admin` (step text no longer says "wildcards").
 - Test: `TestRBACCSRApprove` (both, either alone, named signer, group wildcard, wrong group, wildcard on approval alone stays low). Catalog, docs, README, CHANGELOG updated.
 - 2026-12-10T02:39Z loop A: done (csr_approve).
+
+## 2026-12-10 — loop A (gap: --fix for k8s.rbac)
+
+- Gap: `--fix` had no entry for any `k8s.rbac.*` finding, the findings that most often lead to cluster admin. New fix `rbac_review` (language `sh`): `kubectl auth can-i --list --as=system:serviceaccount:NS:<serviceaccount>` and rolebinding/clusterrolebinding lookups filtered by `NS/<serviceaccount>`, with guidance to narrow the bound role and not edit built-in `system:*` roles. Read-only commands. `fixRule` gained a `lang` field (default yaml). Flag help, README, CHANGELOG updated.
+- Test: `TestFixRBACReview` (snippet with namespace, why list, other fixes stay yaml).
+- 2026-12-10T02:40Z loop A: done (--fix rbac_review).

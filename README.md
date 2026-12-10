@@ -195,7 +195,7 @@ or a search term that matches one ID (`reachable explain jupyter`). What is comi
 --fail-on SEVERITY   exit 2 if a finding is at or above SEVERITY
 --baseline FILE      compare with a previous JSON report (new / unchanged / fixed)
 --fail-on-new SEV    with --baseline: exit 2 only for NEW findings at or above SEV
---fix                add "How to close this": securityContext patch, Pod Security labels, NetworkPolicies, kubelet config (templates, never applied)
+--fix                add "How to close this": securityContext patch, Pod Security labels, NetworkPolicies, kubelet config, RBAC binding lookup (templates, never applied)
 --notify-url URL     with --baseline: POST NEW findings (IDs, titles, severities, namespace/pod; never evidence) to a webhook; Slack-compatible
 --notify-min SEV     with --notify-url: lowest severity that notifies (default low)
 ```
