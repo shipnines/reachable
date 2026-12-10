@@ -1243,3 +1243,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestFileSecretsCLICredentialStores` extended (10 new files; Gradle caches, non-JSON and nested cache files stay quiet); JSON filter mutation-checked. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T06:20Z loop C: done (gap: secrets.files build-tool and CLI caches).
 - 2026-12-10T06:20Z loop C: in progress — gap: attack path hostPID + root (host filesystem through /proc/<pid>/root)
+
+## 2026-12-10 — loop C (gap: hostPID + root attack path)
+
+- Gap: `host.mounts.host_pid` and `host.privileges.root` were never chained, although together they read other containers' files and secrets: `/proc/<pid>/root` and `/environ` pass the ptrace read check for a root caller without CAP_SYS_PTRACE when the target is UID 0 and its permitted capabilities are a subset of the caller's (other default containers; not the node's own full-capability daemons, so this is not a host-filesystem escape — first draft said so and was corrected before commit). New attack path `host_pid_proc_root` (high) with a caveat for SELinux MCS; Docker/containerd default AppArmor profiles allow ptrace read between peers of the same profile. User-namespaced root (low) does not match; privileged is already in `container_escape_node_secrets`.
+- Test: `TestAttackPathHostPIDRoot` (both, userns root, each alone). CHANGELOG updated.
+- 2026-12-10T06:22Z loop C: done (gap: hostPID + root attack path).

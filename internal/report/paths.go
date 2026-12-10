@@ -206,6 +206,23 @@ var pathRules = []pathRule{
 		},
 	},
 	{
+		// /proc/<pid>/root and /environ pass the ptrace read check for a
+		// root caller without CAP_SYS_PTRACE when the target is also UID 0
+		// and its permitted capabilities are a subset of the caller's:
+		// other containers running as root with default capabilities, not
+		// the node's own daemons (full capability set). Root inside a user
+		// namespace is low and does not match; privileged containers are
+		// covered by container_escape_node_secrets.
+		id: "host_pid_proc_root", severity: check.High,
+		title:  "Read other containers' files and secrets through /proc",
+		caveat: "Only for other containers' processes that run as root with no more capabilities than this one; blocked by SELinux MCS separation (OpenShift, RHEL). Docker's and containerd's default AppArmor profiles allow it between containers that share the profile.",
+		steps: []ruleStep{
+			{"The container shares the node's PID namespace", []string{"host.mounts.host_pid"}},
+			{"It runs as root outside a user namespace", []string{"host.privileges.root>=medium"}},
+			{"/proc/<pid>/root and /proc/<pid>/environ of other root containers on the node expose their filesystems, mounted ServiceAccount tokens and Secrets, and environment", nil},
+		},
+	},
+	{
 		id: "exec_into_other_pods", severity: check.Critical,
 		title: "Run commands in other pods",
 		steps: []ruleStep{

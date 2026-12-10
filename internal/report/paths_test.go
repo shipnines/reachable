@@ -301,3 +301,27 @@ func TestAttackPathTorchServeSeverity(t *testing.T) {
 		t.Errorf("TorchServe before 0.11 (critical): got %v, want exec_into_other_pods", got)
 	}
 }
+
+func TestAttackPathHostPIDRoot(t *testing.T) {
+	both := fs("host.mounts.host_pid", "host.privileges.root")
+	got := pathIDs(AttackPaths(both))
+	if strings.Join(got, ",") != "host_pid_proc_root" {
+		t.Fatalf("got %v", got)
+	}
+	// Root only in a user namespace (low), or hostPID alone: no path.
+	userNS := fs("host.mounts.host_pid", "host.privileges.root")
+	userNS[1].Severity = check.Low
+	for _, in := range [][]check.Finding{userNS, fs("host.mounts.host_pid"), fs("host.privileges.root")} {
+		if got := AttackPaths(in); len(got) != 0 {
+			t.Errorf("%v: got %v", findingIDsOf(in), pathIDs(got))
+		}
+	}
+}
+
+func findingIDsOf(fs []check.Finding) []string {
+	var out []string
+	for _, f := range fs {
+		out = append(out, f.ID+"/"+f.Severity.String())
+	}
+	return out
+}
