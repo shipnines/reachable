@@ -166,7 +166,8 @@ func ScanTargets(env *check.Env) ([]Target, error) {
 // work it may do, instead of the default 4 × Timeout that a handful of
 // targets can already exhaust:
 //   - known targets (flags, service env, gateway, node-local): each round of
-//     Concurrency targets is a dial plus a probe, about 3 × Timeout;
+//     Concurrency targets is a dial plus its probes, 3 × Timeout (the
+//     probes of one target are capped by targetProbeBudget);
 //   - with a ServiceAccount, API discovery (a few requests) and up to
 //     maxAPITargets more targets;
 //   - an opt-in scan: mostly closed ports, about 2 × Timeout per round.

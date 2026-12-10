@@ -1026,3 +1026,9 @@ Newest entries at the bottom. One entry per iteration.
 - 2026-12-10T04:44Z loop A: done (Kafka UI).
 - 2026-12-10T04:45Z loop A: in progress — gap: Meilisearch without a master key
 - 2026-12-10T04:45Z loop B: in progress — review: per-target time cap in network.unauth_services (slow-but-answering target exhausts the check budget)
+
+## 2026-12-10 — loop B (review: per-target probe time cap)
+
+- Bug (noted by loop C at 04:30Z, unfixed): a service that answers every request just inside the timeout never trips the timeout break in `probeTarget`, so its 7 probes on 8080 (5 on 8081 and 80) held a worker for about 7 × Timeout, past the 3 × Timeout per round in `UnauthServices.Budget`; the check budget then ran out and probes of other targets were cancelled (result "did not finish within its budget"). Probing of one target is now capped at `targetProbeBudget` (2 × Timeout, the dial being the third); the remaining probes are skipped as after a timeout, and `network.unauth_services.reachable` notes "N answered too slowly, some probes skipped" (timeouts counted too; a cut by the check's own deadline is not blamed on the target). No ID changes.
+- Tests: `TestProbeTargetCapsSlowAnsweringTarget` (7 probes at 0.75 × Timeout each: stops at the cap, third probe cut), `TestProbeTargetSlowOnlyForTargetCap`; mutation-checked (cap removed → 7 probes, 1.05 s, test fails).
+- 2026-12-10T04:47Z loop B: done (per-target probe time cap).

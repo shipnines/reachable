@@ -250,8 +250,8 @@ func (UnauthServices) Run(ctx context.Context, env *check.Env) ([]check.Finding,
 	// Probe targets in parallel; each slot is written by one worker only,
 	// and results are assembled in target order for stable output.
 	type targetResult struct {
-		open     bool
-		findings []check.Finding
+		open, slow bool
+		findings   []check.Finding
 	}
 	results := make([]targetResult, len(targets))
 	check.ForEach(ctx, len(targets), env.Concurrency, func(i int) {
@@ -260,14 +260,18 @@ func (UnauthServices) Run(ctx context.Context, env *check.Env) ([]check.Finding,
 			return
 		}
 		results[i].open = true
-		results[i].findings = probeTarget(ctx, env, probes, t)
+		results[i].findings, results[i].slow = probeTargetSlow(ctx, env, probes, t)
 	})
 
 	var out []check.Finding
 	var connected []string
+	slow := 0
 	for i, r := range results {
 		if r.open {
 			connected = append(connected, targets[i].Addr)
+		}
+		if r.slow {
+			slow++
 		}
 		out = append(out, r.findings...)
 	}
@@ -287,6 +291,12 @@ func (UnauthServices) Run(ctx context.Context, env *check.Env) ([]check.Finding,
 			note += "; "
 		}
 		note += fmt.Sprintf("%d on ports intercepted by a proxy or mesh sidecar not listed", n)
+	}
+	if slow > 0 {
+		if note != "" {
+			note += "; "
+		}
+		note += fmt.Sprintf("%d answered too slowly, some probes skipped", slow)
 	}
 	if len(open) > 0 || len(intercepted) > 0 {
 		ev := joinCapped(open, maxReachableShown)
@@ -607,10 +617,35 @@ func probePrometheus(ctx context.Context, env *check.Env, addr string) (*check.F
 // the remaining probes would each wait as long (most of the run budget on a
 // single target) and pile requests onto a service that may be struggling,
 // so they are skipped.
+//
+// A service that answers every request just inside the timeout never
+// times out, yet seven probes on 8080 would hold its worker for about
+// 7 × Timeout, past the 3 × Timeout per round that UnauthServices.Budget
+// gives (dial plus probes) and so cancelling probes of other targets.
+// Probing of one target is therefore capped at targetProbeBudget; when the
+// cap cuts it, the remaining probes are skipped as after a timeout.
 func probeTarget(ctx context.Context, env *check.Env, list []probe, t Target) []check.Finding {
+	findings, _ := probeTargetSlow(ctx, env, list, t)
+	return findings
+}
+
+// targetProbeBudget is the time all probes of one target may take
+// together: Budget counts a round as one dial (Timeout) plus this.
+func targetProbeBudget(env *check.Env) time.Duration {
+	return 2 * env.Timeout
+}
+
+// probeTargetSlow is probeTarget that also reports whether probing stopped
+// early because the target timed out or used up targetProbeBudget.
+func probeTargetSlow(ctx context.Context, env *check.Env, list []probe, t Target) (out []check.Finding, slow bool) {
 	_, portStr, _ := net.SplitHostPort(t.Addr)
 	port, _ := strconv.Atoi(portStr)
-	var out []check.Finding
+	parent := ctx
+	if b := targetProbeBudget(env); b > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, b)
+		defer cancel()
+	}
 	for _, p := range list {
 		if ctx.Err() != nil {
 			break
@@ -624,11 +659,13 @@ func probeTarget(ctx context.Context, env *check.Env, list []probe, t Target) []
 			f.Subject = t.Addr
 			out = append(out, *f)
 		}
-		if isTimeout(err) {
+		if isTimeout(err) || ctx.Err() != nil {
+			// Only this target's cap, not the check's own deadline.
+			slow = parent.Err() == nil
 			break
 		}
 	}
-	return out
+	return out, slow
 }
 
 // isTimeout reports whether err is a network or request timeout.

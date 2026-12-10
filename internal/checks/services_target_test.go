@@ -148,3 +148,56 @@ func TestElasticsearchNoSchemeRetryAfterTimeout(t *testing.T) {
 		t.Errorf("%d connections, want 1", n)
 	}
 }
+
+// A target that answers every request just inside the timeout never times
+// out, but its probes together may not take more than targetProbeBudget:
+// otherwise one slow service on a shared port eats the check budget.
+func TestProbeTargetCapsSlowAnsweringTarget(t *testing.T) {
+	env := testEnv(t)
+	env.Timeout = 200 * time.Millisecond
+	var ran int32
+	slowProbe := func(ctx context.Context, _ *check.Env, _ string) (*check.Finding, error) {
+		atomic.AddInt32(&ran, 1)
+		select {
+		case <-time.After(150 * time.Millisecond): // answers inside Timeout
+			return nil, nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	var list []probe
+	for i := 0; i < 7; i++ {
+		list = append(list, probe{fmt.Sprint("p", i), []int{8080}, slowProbe})
+	}
+	start := time.Now()
+	f, slow := probeTargetSlow(context.Background(), env, list, Target{Addr: "127.0.0.1:8080", Source: "test"})
+	d := time.Since(start)
+	if len(f) != 0 || !slow {
+		t.Errorf("findings %v slow %v, want none and slow", f, slow)
+	}
+	if d > targetProbeBudget(env)+100*time.Millisecond {
+		t.Errorf("took %v, cap is %v", d, targetProbeBudget(env))
+	}
+	if n := atomic.LoadInt32(&ran); n != 3 {
+		t.Errorf("%d probes started, want 3 (two finish, the third is cut)", n)
+	}
+}
+
+// A fast target is not marked slow, and a cut caused by the check's own
+// deadline is not blamed on the target.
+func TestProbeTargetSlowOnlyForTargetCap(t *testing.T) {
+	env := testEnv(t)
+	quick := probe{"q", []int{80}, func(context.Context, *check.Env, string) (*check.Finding, error) { return nil, nil }}
+	if _, slow := probeTargetSlow(context.Background(), env, []probe{quick, quick}, Target{Addr: "127.0.0.1:80"}); slow {
+		t.Error("fast target marked slow")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	wait := probe{"w", []int{80}, func(ctx context.Context, _ *check.Env, _ string) (*check.Finding, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}}
+	if _, slow := probeTargetSlow(ctx, env, []probe{wait, quick}, Target{Addr: "127.0.0.1:80"}); slow {
+		t.Error("check deadline blamed on the target")
+	}
+}
