@@ -141,3 +141,38 @@ func probeMLflow(ctx context.Context, env *check.Env, addr string) (*check.Findi
 		Remediation: "Enable MLflow authentication (mlflow server --app-name basic-auth) or an authenticating proxy, and restrict access with NetworkPolicy.",
 	}, nil
 }
+
+// probeKubeflowPipelines asks the Kubeflow Pipelines API server for its
+// health, which states whether it runs in multi-user mode. In standalone
+// mode (multi_user false, the default of standalone and many platform
+// installs) the API has no authentication: anyone who reaches ml-pipeline
+// can create a run whose steps are arbitrary containers, executed as the
+// pipeline runner ServiceAccount. Multi-user mode relies on Istio to inject
+// and check the user header and is not reported. Nothing is created.
+func probeKubeflowPipelines(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/apis/v1beta1/healthz", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	var h struct {
+		CommitSHA string `json:"commit_sha"`
+		TagName   string `json:"tag_name"`
+		MultiUser *bool  `json:"multi_user"`
+	}
+	if json.Unmarshal([]byte(body), &h) != nil || h.MultiUser == nil || *h.MultiUser || (h.CommitSHA == "" && h.TagName == "") {
+		return nil, nil
+	}
+	version := ""
+	if h.TagName != "" {
+		version = " " + truncate(h.TagName, 20)
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.kubeflow_pipelines",
+		Severity: check.Critical,
+		Title:    "Kubeflow Pipelines API runs in standalone mode without authentication",
+		Impact: "Anyone who reaches ml-pipeline can upload a pipeline and start a run whose steps are containers of their choice, " +
+			"executed in the cluster as the pipeline runner ServiceAccount (often broadly privileged), and can read or delete every run and artifact.",
+		Evidence:    url + " -> 200 without credentials (Kubeflow Pipelines" + version + ", multi_user=false; nothing created)",
+		Remediation: "Run Kubeflow Pipelines in multi-user mode behind Istio with an AuthorizationPolicy (or put an authenticating proxy in front), narrow the pipeline runner ServiceAccount's RBAC, and restrict port 8888 of ml-pipeline with NetworkPolicy.",
+	}, nil
+}

@@ -60,6 +60,7 @@ var probes = []probe{
 	{"ollama", []int{11434}, probeOllama},
 	{"openai-api", []int{8000, 4000}, probeOpenAICompat},
 	{"jupyter", []int{8888}, probeJupyter},
+	{"kubeflow-pipelines", []int{8888}, probeKubeflowPipelines},
 	{"ray", []int{8265}, probeRay},
 	{"mlflow", []int{5000}, probeMLflow},
 	// Storage, analytics and messaging.

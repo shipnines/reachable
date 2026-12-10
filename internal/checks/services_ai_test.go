@@ -31,6 +31,7 @@ func TestProbeAIServices(t *testing.T) {
 		{"jupyter idle", probeJupyter, "/api/kernels", `[]`, "network.unauth_services.jupyter", check.Critical, "", "(0 running kernel(s))"},
 		{"mlflow", probeMLflow, "/api/2.0/mlflow/experiments/search", `{"experiments":[{"experiment_id":"0","name":"secret-exp","artifact_location":"s3://b"}],"next_page_token":"x"}`, "network.unauth_services.mlflow", check.Medium, "secret-exp", ""},
 		{"mlflow empty", probeMLflow, "/api/2.0/mlflow/experiments/search", `{}`, "network.unauth_services.mlflow", check.Medium, "", ""},
+		{"kubeflow pipelines", probeKubeflowPipelines, "/apis/v1beta1/healthz", `{"commit_sha":"secret-sha","tag_name":"2.2.0","multi_user":false,"pipeline_store":"database"}`, "network.unauth_services.kubeflow_pipelines", check.Critical, "secret-sha", "Pipelines 2.2.0, multi_user=false"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -121,7 +122,7 @@ func TestProbeRay(t *testing.T) {
 }
 
 func TestAIProbesRegistered(t *testing.T) {
-	want := map[string]int{"ollama": 11434, "openai-api": 8000, "jupyter": 8888, "ray": 8265, "mlflow": 5000}
+	want := map[string]int{"ollama": 11434, "openai-api": 8000, "jupyter": 8888, "ray": 8265, "mlflow": 5000, "kubeflow-pipelines": 8888}
 	for _, p := range probes {
 		for _, port := range p.ports {
 			if want[p.name] == port {
@@ -156,6 +157,9 @@ func TestProbeAIServicesShapes(t *testing.T) {
 		{"mlflow other key", probeMLflow, "/api/2.0/mlflow/experiments/search", `{"items":[]}`},
 		{"mlflow other experiments", probeMLflow, "/api/2.0/mlflow/experiments/search", `{"experiments":"none"}`},
 		{"mlflow null", probeMLflow, "/api/2.0/mlflow/experiments/search", `null`},
+		{"kubeflow multi-user", probeKubeflowPipelines, "/apis/v1beta1/healthz", `{"commit_sha":"abc","tag_name":"2.2.0","multi_user":true}`},
+		{"kubeflow no mode", probeKubeflowPipelines, "/apis/v1beta1/healthz", `{"commit_sha":"abc","tag_name":"2.2.0"}`},
+		{"other healthz", probeKubeflowPipelines, "/apis/v1beta1/healthz", `{"multi_user":false}`},
 		{"short broken list", probeJupyter, "/api/kernels", `[{"id":"k1","name":"python3"},{"id":`},
 	}
 	for _, tc := range cases {

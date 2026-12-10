@@ -86,7 +86,8 @@ func FuzzHTTPProbeBodies(f *testing.F) {
 		"ACL support disabled", `["_users"]`, `{"responseHeader":{"status":0},"status":{"a":{}}}`,
 		`{"value":{"ready":true,"message":"Selenium Grid ready."}}`, `{"refresh-interval":3000,"flink-version":"1.18\n1","features":{"web-submit":true}}`,
 		`[{"name":"default"}]`, `{"FileStatus":{"type":"DIRECTORY","permission":"755","childrenNum":-1}}`,
-		`{"version":"28.0.1\n","modules":[],"memory":{"maxMemory":1}}`} {
+		`{"version":"28.0.1\n","modules":[],"memory":{"maxMemory":1}}`,
+		`{"commit_sha":"a","tag_name":"2.2\r\n","multi_user":false}`} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, body string) {
@@ -101,7 +102,7 @@ func FuzzHTTPProbeBodies(f *testing.F) {
 			case "ollama", "openai-api", "jupyter", "mlflow", "s3", "clickhouse", "influxdb", "envoy-admin", "istiod-debug",
 				"traefik-api", "haproxy-stats", "spring-actuator", "linkerd-admin", "docker-registry", "harbor", "nexus",
 				"airflow", "tekton-dashboard", "grafana", "jenkins", "kibana", "argocd", "k8s-dashboard", "prometheus",
-				"yarn", "spark-rest", "nomad", "couchdb", "solr", "selenium-grid", "flink", "alertmanager", "webhdfs", "druid":
+				"yarn", "spark-rest", "nomad", "couchdb", "solr", "selenium-grid", "flink", "alertmanager", "webhdfs", "druid", "kubeflow-pipelines":
 			default:
 				continue
 			}

@@ -797,3 +797,9 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: storage table case (extension name must not leak), `TestProbeDruidLookAlikes` (partial shapes, Selenium `/status`, ports), fuzz target + seed. Catalog, docs, README, CHANGELOG updated.
 - 2026-12-10T03:31Z loop A: done (Druid).
 - 2026-12-10T03:31Z loop A: in progress — gap: Kubeflow Pipelines API in standalone mode (no authentication)
+
+## 2026-12-10 — loop A (gap: Kubeflow Pipelines standalone mode)
+
+- Gap: the Kubeflow Pipelines API server (`ml-pipeline:8888`) in standalone mode has no authentication; anyone who reaches it can upload a pipeline and start a run whose steps are arbitrary containers under the pipeline runner ServiceAccount. New probe `kubeflow-pipelines` (8888): one `GET /apis/v1beta1/healthz` (served by v1 and v2); critical only when the reply states `multi_user: false` and carries a commit or tag (commit SHA not recorded). Multi-user installs (Istio-guarded) and replies without the mode stay quiet. Joins `exec_into_other_pods`.
+- Tests: AI table case, three look-alikes, registration, fuzz target + seed. Catalog, docs, README, CHANGELOG updated.
+- 2026-12-10T03:32Z loop A: done (Kubeflow Pipelines).
