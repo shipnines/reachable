@@ -1093,3 +1093,4 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestEgressBudgetFollowsConcurrency`; fails before (4 s < 12 s).
 - 2026-12-10T05:00Z loop B: done (egress budget and --concurrency).
 - 2026-12-10T05:02Z loop B: follow-up to raw TCP deadlines — `dialDeadline` (PostgreSQL, MongoDB, MySQL) never stopped its `context.AfterFunc` watch, so each connection stayed referenced until the context ended; it now returns a conn whose Close stops the watch. Covered by `TestRawProbesHonourContext` and the data-store tests.
+- 2026-12-10T05:04Z loop C: in progress — review: loop A's newest probes (Qdrant, Kong, Weaviate, Chroma, Kafka UI, Meilisearch, RedisInsight, Netdata, cAdvisor)
