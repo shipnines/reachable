@@ -397,3 +397,37 @@ func TestProbeRedisInsight(t *testing.T) {
 		}
 	}
 }
+
+// Netdata serves /api/v1/info without authentication by default; host
+// names and labels in the reply are not recorded.
+func TestProbeNetdata(t *testing.T) {
+	open := `{"version":"v1.44.1","uid":"secret-uid","mirrored_hosts":["secret-node-1","b"],"mirrored_hosts_status":[],"os_name":"Ubuntu","kernel_name":"Linux","container":"docker","host_labels":{"_hostname":"secret-node-1"},"collectors":[],"alarms":{"normal":42,"warning":1,"critical":0}}`
+	addr, auth := httpFixture(t, "/api/v1/info", http.StatusOK, open)
+	f, err := probeNetdata(context.Background(), testEnv(t), addr)
+	if err != nil || f == nil || f.ID != "network.unauth_services.netdata" || f.Severity != check.Medium {
+		t.Fatalf("got %+v %v", f, err)
+	}
+	if !strings.Contains(f.Evidence, "(Netdata v1.44.1, 2 mirrored host(s); host names not recorded") || strings.Contains(f.Evidence, "secret-") {
+		t.Errorf("evidence = %q", f.Evidence)
+	}
+	if atomic.LoadInt32(auth) != 0 {
+		t.Errorf("probe sent credentials")
+	}
+	for _, other := range []string{
+		`{"version":"v1.44.1","mirrored_hosts":["a"]}`,                 // no alarms
+		`{"version":"v1.44.1","alarms":{"normal":1}}`,                  // no mirrored_hosts
+		`{"version":"v1.44.1","mirrored_hosts":["a"],"alarms":{}}`,     // no normal count
+		`{"version":"","mirrored_hosts":["a"],"alarms":{"normal":1}}`,  // no version
+		`{"version":"1.0","mirrored_hosts":"a","alarms":{"normal":1}}`, // not a list
+		`<html>other app</html>`,
+	} {
+		addr, _ := httpFixture(t, "/api/v1/info", http.StatusOK, other)
+		if f, _ := probeNetdata(context.Background(), testEnv(t), addr); f != nil {
+			t.Errorf("look-alike %s reported: %+v", other, f)
+		}
+	}
+	addr, _ = httpFixture(t, "/api/v1/info", http.StatusUnauthorized, "")
+	if f, _ := probeNetdata(context.Background(), testEnv(t), addr); f != nil {
+		t.Errorf("bearer-protected agent reported: %+v", f)
+	}
+}

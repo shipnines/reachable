@@ -59,6 +59,7 @@ public interface.
 
 ### Added
 
+- `network.unauth_services.netdata` (medium, port 19999): Netdata agent answering `/api/v1/info` without authentication — live host and container metrics and, on recent agents, functions listing every process command line and network connection. Only the version and mirrored-host count are kept; functions are never called (added to the request guard).
 - `network.unauth_services.redisinsight` (high, ports 5540/8001): RedisInsight answering `/api/info` (it has no authentication, so every Redis database saved in it can be opened with the stored credentials and any command run). Only the app version is kept; the saved database list is never requested (added to the request guard). Joins the open-data-store attack path.
 - `network.unauth_services.meilisearch` (high, port 7700): Meilisearch without a master key — every document and index readable, writable and deletable. One `GET /indexes?limit=1`; index count from `total`, uids not recorded; documents, keys and dumps never requested (added to the request guard). Joins the open-data-store attack path.
 - `network.unauth_services.kafka_ui` (high, port 8080): Kafka UI (provectus/kafbat) without `AUTH_TYPE` — every topic's messages browsable and, on clusters not marked read-only, messages produced, offsets reset and topics deleted; releases before 0.7.2 also allow code execution. One `GET /api/clusters`; cluster names not recorded, read-only count in the evidence; topics and messages never requested (added to the request guard). Joins the open-data-store attack path.

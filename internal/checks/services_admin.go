@@ -120,6 +120,41 @@ func probeRedisInsight(ctx context.Context, env *check.Env, addr string) (*check
 	}, nil
 }
 
+// probeNetdata asks a Netdata agent for its info. Netdata serves its API
+// without authentication by default: per-second metrics of the host and
+// every container, alert states, and on recent agents functions that list
+// every process with its command line (often carrying credentials) and
+// every network connection. Only the version is kept (mirrored host names
+// and labels are not); no function is called.
+func probeNetdata(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/api/v1/info", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	// {"version":"v1.44.1","uid":"…","mirrored_hosts":["node-1"],…,"alarms":{"normal":42,"warning":0,"critical":0}}
+	var info struct {
+		Version       string            `json:"version"`
+		MirroredHosts []json.RawMessage `json:"mirrored_hosts"`
+		Alarms        *struct {
+			Normal *int `json:"normal"`
+		} `json:"alarms"`
+	}
+	if json.Unmarshal([]byte(body), &info) != nil || info.Version == "" || info.MirroredHosts == nil ||
+		info.Alarms == nil || info.Alarms.Normal == nil {
+		return nil, nil
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.netdata",
+		Severity: check.Medium,
+		Title:    "Netdata agent answers without authentication",
+		Impact: "Anyone who reaches it sees live metrics of the host and every container, alert states and, on recent agents, " +
+			"functions that list every process with its full command line (often carrying passwords and tokens) and every " +
+			"network connection: a map of the node and its secrets in transit.",
+		Evidence:    fmt.Sprintf("%s -> 200 without credentials (Netdata %s, %d mirrored host(s); host names not recorded, no functions called)", url, truncate(info.Version, 20), len(info.MirroredHosts)),
+		Remediation: "Bind the agent to localhost ([web] bind to = 127.0.0.1) or a management network, enable bearer token protection or put it behind an authenticating proxy, and restrict port 19999 with NetworkPolicy.",
+	}, nil
+}
+
 func probeTraefikAPI(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
 	url, code, body, err := anonGET(ctx, env, addr, "/api/overview", "http", "https")
 	if err != nil || code != http.StatusOK {

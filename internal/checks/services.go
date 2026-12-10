@@ -89,6 +89,7 @@ var probes = []probe{
 	{"traefik-api", []int{8080}, probeTraefikAPI},
 	{"kong-admin", []int{8001, 8444}, probeKongAdmin},
 	{"redisinsight", []int{5540, 8001}, probeRedisInsight},
+	{"netdata", []int{19999}, probeNetdata},
 	{"haproxy-stats", []int{8404, 1936}, probeHAProxyStats},
 	{"spring-actuator", []int{8080, 8081}, probeSpringActuator},
 	{"linkerd-admin", []int{4191}, probeLinkerdAdmin},

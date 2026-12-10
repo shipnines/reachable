@@ -105,7 +105,8 @@ func FuzzHTTPProbeBodies(f *testing.F) {
 		`[{"id":"a","name":"b\n","metadata":null}]`,
 		`[{"name":"a\n","status":"online","defaultCluster":true}]`,
 		`{"results":[{"uid":"a\n","createdAt":"x","updatedAt":"y"}],"offset":0,"limit":1,"total":9}`,
-		`{"appVersion":"2.0\n\u001b","osPlatform":"linux","buildType":"x","encryptionStrategies":[]}`} {
+		`{"appVersion":"2.0\n\u001b","osPlatform":"linux","buildType":"x","encryptionStrategies":[]}`,
+		`{"version":"v1\n","mirrored_hosts":["a"],"alarms":{"normal":1}}`} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, body string) {
@@ -118,7 +119,7 @@ func FuzzHTTPProbeBodies(f *testing.F) {
 		for _, p := range probes {
 			switch p.name {
 			case "kubelet-healthz", "kubelet-readonly": // plain HTTP; the kubelet API (10250) needs TLS and stays out
-			case "qdrant", "kong-admin", "weaviate", "chroma", "kafka-ui", "meilisearch", "redisinsight":
+			case "qdrant", "kong-admin", "weaviate", "chroma", "kafka-ui", "meilisearch", "redisinsight", "netdata":
 			case "ollama", "openai-api", "jupyter", "mlflow", "s3", "clickhouse", "influxdb", "envoy-admin", "istiod-debug",
 				"traefik-api", "haproxy-stats", "spring-actuator", "linkerd-admin", "docker-registry", "harbor", "nexus",
 				"airflow", "tekton-dashboard", "grafana", "jenkins", "kibana", "argocd", "k8s-dashboard", "prometheus",
