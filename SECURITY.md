@@ -33,6 +33,49 @@ are part of its security surface. Please report anything that breaks them:
 Findings that `reachable` *reports* about your environment are not
 vulnerabilities in `reachable`; fix them in the environment.
 
+## Threat model
+
+`reachable` runs next to services it does not trust: the point of a scan is
+to talk to whatever answers on the network, and an attacker may already
+control some of those services, or the node.
+
+**Assets.** The pod's ServiceAccount token and cloud identity, the secrets
+the pod can read, the integrity of the report (people act on it), and the
+terminals and dashboards that display it.
+
+**Adversaries and what they control.**
+
+- *A hostile or compromised service* chooses every byte of its replies:
+  oversized or truncated frames, malformed BSON/Kafka/CQL, endless lines,
+  slow drips, redirects, TLS tricks, terminal escape sequences and forged
+  Markdown in banners and versions.
+- *An intercepting proxy or mesh sidecar* can accept every connection and
+  answer for any destination (false "reachable" results).
+- *Whoever edits the inputs* — a `--baseline` file, reports given to
+  `reachable merge` — controls their text.
+- *A reader of the report or webhook* must not learn secret values.
+
+**Mitigations in the code.**
+
+- Every network operation is bounded by `--timeout`; every check by its
+  budget and the run by `--max-duration`. Reads are capped (64 KiB HTTP
+  bodies, 4 KiB lines, 1 MiB MongoDB replies, 8 MiB streamed metrics, frame
+  sizes validated before allocation).
+- Parsers of remote data are fuzzed (`internal/checks/fuzz_test.go`; the
+  seed corpus runs in every `go test`). A probe that panics anyway is
+  recovered by the runner and reported as a check error.
+- Replies are validated against protocol-specific markers before a finding
+  is raised; interception is detected with unroutable canary addresses.
+- Remote text reaches reports only through filters that drop control
+  characters and newlines (Markdown, text, merge, webhook); evidence is
+  counts and status codes, never bodies.
+- The ServiceAccount token is only sent to the API server after the
+  certificate verifies against the mounted `ca.crt`; redirects are never
+  followed with credentials; webhook URLs never appear in error messages.
+- Dependencies: standard library only. CI runs `govulncheck` against the
+  Go toolchain and standard library (job `govulncheck`, reported without
+  blocking merges; fixes are Go toolchain bumps in `go.mod`).
+
 ## Supported versions
 
 Until v1.0, only the latest release receives fixes.

@@ -1,0 +1,107 @@
+package checks
+
+import (
+	"bytes"
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+// Fuzz targets for every parser of remote data. reachable runs next to
+// hostile services: a malformed reply must never panic, loop or allocate
+// without bound. `go test` runs the seed corpus; run a target longer with
+// e.g. go test ./internal/checks -run '^$' -fuzz FuzzBSONTop -fuzztime 60s
+
+func FuzzBSONTop(f *testing.F) {
+	f.Add(bsonDoc("ok", 1.0))
+	f.Add(bsonDoc("databases", bsonDoc("0", bsonDoc("name", "admin")), "ok", 1.0))
+	f.Add([]byte{5, 0, 0, 0, 0})
+	f.Add([]byte{0xff, 0xff, 0xff, 0x7f, 3, 'a', 0})
+	f.Fuzz(func(t *testing.T, doc []byte) {
+		_ = bsonTop(doc, func(key string, typ byte, val []byte) {
+			_ = bsonOK(typ, val)
+			if typ == 0x03 || typ == 0x04 {
+				_ = bsonTop(val, func(string, byte, []byte) {})
+			}
+		})
+	})
+}
+
+func FuzzKafkaMetadata(f *testing.F) {
+	f.Add([]byte{0, 0, 0, 4, 0x52, 0x45, 0x41, 0x43})
+	f.Add([]byte{0, 0, 0, 20, 0x52, 0x45, 0x41, 0x43, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 'h', 0, 0, 0x23, 0x84})
+	f.Add([]byte{0x7f, 0xff, 0xff, 0xff})
+	f.Fuzz(func(t *testing.T, data []byte) {
+		_, _ = readKafkaMetadata(bytes.NewReader(data), 0x52454143)
+	})
+}
+
+func FuzzMountInfoLine(f *testing.F) {
+	f.Add("36 35 98:0 /mnt1 /mnt2 rw,noatime master:1 - ext3 /dev/root rw,errors=continue")
+	f.Add("112 110 0:31 / /sys/fs/cgroup/memory rw,nosuid - cgroup cgroup rw,memory")
+	f.Add(" - ")
+	f.Add(`1 2 3 \040\134 /a\011b rw - x y`)
+	f.Fuzz(func(t *testing.T, line string) {
+		if m, ok := parseMountInfoLine(line); ok {
+			_ = m.ReadOnly()
+			_ = cgroupControllers(m.SuperOptions)
+		}
+	})
+}
+
+func FuzzCQLOpcode(f *testing.F) {
+	f.Add([]byte{0x84, 0, 0, 1, cqlOpReady, 0, 0, 0, 0})
+	f.Add([]byte{0x84, 0})
+	f.Fuzz(func(t *testing.T, data []byte) {
+		_, _ = readCQLOpcode(bytes.NewReader(data))
+	})
+}
+
+func FuzzParseKver(f *testing.F) {
+	for _, s := range []string{"6.1.0-18-amd64", "5.15.131", "4.4", "99999999999999999999.1.1", "", "6.x"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		if v, ok := parseKver(s); ok {
+			for _, c := range kernelCVEs {
+				_ = kernelAffected(v, c)
+			}
+			_ = v.String()
+		}
+	})
+}
+
+// FuzzHTTPProbeBodies feeds arbitrary bodies to every HTTP probe that
+// parses a reply (JSON, XML markers, status pages) and checks that
+// evidence stays one bounded line.
+func FuzzHTTPProbeBodies(f *testing.F) {
+	for _, s := range []string{`{"models":[]}`, `{"object":"list","data":[{}]}`, `[]`, `{"results":[{"series":[{"values":[[1]]}]}]}`,
+		`<ListAllMyBucketsResult><Bucket>`, `{"_links":{"env":{}}}`, `{"http":{},"features":{}}`, "1\n", `{"repositories":null}`,
+		`[{"project_id":1}]`, `[{"format":"maven2"}]`, `{"dags":[],"total_entries":0}`, `{"kind":"APIGroup","name":"tekton.dev"}`,
+		`{"experiments":[]}`, `{"command_line_options":{}}`, `[{"hostname":"x"}]`, "Statistics Report HAProxy", "ready"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, body string) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(body))
+		}))
+		defer srv.Close()
+		env := testEnv(t)
+		addr := strings.TrimPrefix(srv.URL, "http://")
+		for _, p := range probes {
+			switch p.name {
+			case "ollama", "openai-api", "jupyter", "mlflow", "s3", "clickhouse", "influxdb", "envoy-admin", "istiod-debug",
+				"traefik-api", "haproxy-stats", "spring-actuator", "linkerd-admin", "docker-registry", "harbor", "nexus",
+				"airflow", "tekton-dashboard", "grafana", "jenkins", "kibana", "argocd", "k8s-dashboard":
+			default:
+				continue
+			}
+			fd, _ := p.run(context.Background(), env, addr)
+			if fd != nil && (strings.ContainsAny(fd.Evidence, "\n\r") || len(fd.Evidence) > 512) {
+				t.Fatalf("%s: evidence %q", p.name, fd.Evidence)
+			}
+		}
+	})
+}

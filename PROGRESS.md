@@ -414,3 +414,9 @@ Newest entries at the bottom. One entry per iteration.
 - One POST per scan when something new is at or above the threshold; 10s per attempt, one retry after 1s on network errors, 429 and 5xx (4xx is final); redirects are not followed; honours HTTP(S)_PROXY. Errors name the host only — webhook URLs carry their secret in the path — and are printed as a warning without changing the exit code.
 - Tests: `TestBuild` (threshold, no evidence, single-line text), `TestBuildCapsText`, `TestSendRetriesOnce`, `TestSendErrorsHideURL` (4xx not retried, unreachable host, secret path never in errors), `TestValidateURL`, CLI `TestScanNotify` and two `TestBadInput` cases. README flags and CHANGELOG updated. Item 38 `[x]`.
 - 2026-12-10T00:15Z loop B: in progress — PLAN item 39
+
+## 2026-12-10 — loop B (PLAN item 39: hardening of the tool itself)
+
+- `internal/checks/fuzz_test.go`: `FuzzBSONTop` (nested documents, `bsonOK`), `FuzzKafkaMetadata`, `FuzzMountInfoLine` (+ cgroup controllers), `FuzzCQLOpcode`, `FuzzParseKver` (+ CVE table matching), `FuzzHTTPProbeBodies` (every body-parsing HTTP probe; evidence must stay one line under 512 bytes). Seeds run in every `go test`; each byte-level target ran 8s locally (40k–100k execs each) with no failure. The metrics streaming path is already bounded by `TestMetricsMarkersBeyondFirstChunk`.
+- SECURITY.md: threat model (assets, hostile services, interceptors, edited inputs, report readers; mitigations as implemented — limits checked against the code).
+- CI: new `govulncheck` job (`go run golang.org/x/vuln/cmd/govulncheck@latest ./...`), `continue-on-error`. It could not be run here (running a remote tool was not permitted in this session). Likely outcome: `go.mod` pins `go 1.24.7`, and later Go security releases fix standard-library issues, so expect it to report until the go directive is bumped — a deliberate change left for a person (or PLAN item 40). Item 39 `[x]`.

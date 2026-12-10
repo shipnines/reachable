@@ -22,6 +22,20 @@ jobs:
       - run: go test -race ./...
       - run: go build ./cmd/reachable
 
+  # Known vulnerabilities in the Go toolchain / standard library the binary
+  # is built with (a tool run in CI, not a dependency). Reported, not
+  # blocking: a fix usually means bumping the go directive in go.mod, which
+  # is a deliberate change.
+  govulncheck:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
   release-config:
     runs-on: ubuntu-latest
     needs: test

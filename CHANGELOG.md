@@ -64,6 +64,9 @@ public interface.
   evidence; 10s per attempt, one retry on network errors, 429 and 5xx;
   errors name the host only (webhook URLs carry secrets) and do not change
   the exit code.
+- Fuzz tests for the parsers of remote data (BSON, Kafka, CQL, mountinfo,
+  kernel versions, HTTP probe bodies); a non-blocking `govulncheck` CI job;
+  a threat model in SECURITY.md.
 - Demo lab: `make lab` runs reachable next to misconfigured Redis,
   PostgreSQL, MongoDB, Grafana and an Ollama mock (`lab/docker-compose.yml`)
   and checks `lab/expected.json`; a CI job runs it.
