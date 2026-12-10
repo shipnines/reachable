@@ -65,12 +65,21 @@ func probePostgres(ctx context.Context, env *check.Env, addr string) (*check.Fin
 	}
 	length := binary.BigEndian.Uint32(hdr[1:5])
 	code := binary.BigEndian.Uint32(hdr[5:9])
-	_, _ = c.Write([]byte{'X', 0, 0, 0, 4}) // Terminate, politely
 	// AuthenticationOk is exactly 'R', length 8, code 0; 3/5/10 = password,
 	// md5, SCRAM. Anything else is not a PostgreSQL trust reply.
 	if code != 0 || length != 8 {
+		// Read the rest of the request (e.g. the SASL mechanism list) and
+		// close cleanly: the server treats EOF during authentication as a
+		// silent disconnect. Sending Terminate here logs "FATAL: expected
+		// SASL response", and closing with unread data sends a reset that
+		// logs "could not receive data from client"; both look like an
+		// attack in the database's logs.
+		if hdr[0] == 'R' && length > 8 && length <= 1024 {
+			_, _ = io.CopyN(io.Discard, c, int64(length-8))
+		}
 		return nil, nil
 	}
+	_, _ = c.Write([]byte{'X', 0, 0, 0, 4}) // Terminate a session that did start
 	return &check.Finding{
 		ID:          "network.unauth_services.postgres",
 		Severity:    check.Critical,

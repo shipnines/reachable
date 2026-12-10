@@ -201,9 +201,38 @@ func hostPathFindings(mounts []MountInfo) []check.Finding {
 	}
 	sort.SliceStable(hits, func(i, j int) bool { return hits[i].sp.sev > hits[j].sp.sev })
 
+	// A recursive bind of the host's / (docker -v /:/host, hostPath "/")
+	// brings every host submount with it: /host/proc, /host/sys, ...
+	// Report those inside the host-root finding instead of one each.
+	var rootPoints []string
+	for _, h := range hits {
+		if h.key == "root" {
+			rootPoints = append(rootPoints, h.m.MountPoint)
+		}
+	}
+	under := func(mp string) (string, bool) {
+		for _, rp := range rootPoints {
+			if strings.HasPrefix(mp, strings.TrimSuffix(rp, "/")+"/") {
+				return rp, true
+			}
+		}
+		return "", false
+	}
+	included := map[string][]string{}
+
 	seen := map[string]bool{}
 	var out []check.Finding
 	for _, h := range hits {
+		// A single runtime socket file is reported by host.runtime_socket.
+		if contains(runtimeSockets, h.m.Root) {
+			continue
+		}
+		if h.key != "root" {
+			if rp, ok := under(h.m.MountPoint); ok {
+				included[rp] = append(included[rp], h.host)
+				continue
+			}
+		}
 		id := "host.mounts.hostpath_" + h.key
 		if seen[id] {
 			continue
@@ -221,6 +250,17 @@ func hostPathFindings(mounts []MountInfo) []check.Finding {
 			Evidence:    fmt.Sprintf("host %s -> %s (%s, %s)", h.host, h.m.MountPoint, h.m.FSType, mode),
 			Remediation: "Remove the hostPath volume, or narrow it to the exact file the workload needs and mount it readOnly.",
 		})
+	}
+	for i := range out {
+		if out[i].ID != "host.mounts.hostpath_root" {
+			continue
+		}
+		for rp, paths := range included {
+			if strings.Contains(out[i].Evidence, "-> "+rp+" ") {
+				sort.Strings(paths)
+				out[i].Evidence += "; includes host " + strings.Join(dedupe(paths), ", ")
+			}
+		}
 	}
 	return out
 }

@@ -104,3 +104,15 @@ jobs:
           helm template r deploy/helm/reachable --set mode=fleet --set 'namespaces={shop,payments}' > fleet.yaml
           test "$(grep -c 'kind: Job' fleet.yaml)" = 2
           if helm template r deploy/helm/reachable --set mode=fleet > /dev/null 2>&1; then echo "fleet without namespaces accepted"; exit 1; fi
+
+  e2e-docker:
+    # Host checks in real containers (privileged, docker.sock, host root,
+    # seccomp off, host namespaces, hardened). Builds a FROM scratch image,
+    # so no registry pulls are needed.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: test/e2e/docker.sh

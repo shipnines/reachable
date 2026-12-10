@@ -12,6 +12,15 @@ public interface.
 - `reachable job --from`: mounts backed by StatefulSet `volumeClaimTemplates` are now listed in `reachable.dev/dropped-volumes` (they were dropped silently), and the legacy AppArmor annotation of the first container is carried over under the mirror container's name, so the mirror runs under the workload's AppArmor profile.
 - `--notify-url`: long titles are cut on a character boundary instead of mid-character.
 
+### Fixed (found by running against real services and containers)
+
+- PostgreSQL probe no longer leaves `FATAL: expected SASL response` or `could not receive data from client` in the server log when a password is required: it reads the auth request and closes cleanly.
+- `host.mounts`: a recursive bind of the host's `/` is one `hostpath_root` finding listing the submounts it includes (was five findings); a bind-mounted runtime socket file is left to `host.runtime_socket` (was also reported as a `/run` hostPath).
+
+### Added
+
+- `test/e2e/docker.sh` and CI job `e2e-docker`: host checks asserted in real Docker containers (hardened, default, privileged, privileged non-root, docker.sock, host root, seccomp off, host namespaces, env secrets).
+
 ## [0.2.0] — not yet tagged
 
 ### Added

@@ -255,3 +255,37 @@ func TestDataStoreProbesRegistered(t *testing.T) {
 		t.Fatalf("probes missing: %v", want)
 	}
 }
+
+// TestProbePostgresQuietOnPasswordAuth guards against noise in the
+// server's logs: when a password is requested the probe must read the
+// whole request and close without sending anything else (a Terminate
+// mid-auth logs "FATAL: expected SASL response").
+func TestProbePostgresQuietOnPasswordAuth(t *testing.T) {
+	env := testEnv(t)
+	// AuthenticationSASL with one mechanism: 'R', len, code 10, "SCRAM-SHA-256\0\0"
+	mech := []byte("SCRAM-SHA-256\x00\x00")
+	reply := []byte{'R', 0, 0, 0, 0, 0, 0, 0, 10}
+	binary.BigEndian.PutUint32(reply[1:5], uint32(8+len(mech)))
+	reply = append(reply, mech...)
+
+	got := make(chan []byte, 1)
+	addr := fakeTCP(t, func(c net.Conn) {
+		var n uint32
+		if err := binary.Read(c, binary.BigEndian, &n); err != nil {
+			return
+		}
+		if _, err := io.CopyN(io.Discard, c, int64(n-4)); err != nil {
+			return
+		}
+		_, _ = c.Write(reply)
+		rest, _ := io.ReadAll(c) // until the client closes
+		got <- rest
+	})
+	f, err := probePostgres(context.Background(), env, addr)
+	if err != nil || f != nil {
+		t.Fatalf("SCRAM server reported: %+v %v", f, err)
+	}
+	if rest := <-got; len(rest) != 0 {
+		t.Fatalf("probe sent %q after a password request; it must just close", rest)
+	}
+}

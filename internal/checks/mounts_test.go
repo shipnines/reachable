@@ -269,3 +269,52 @@ func TestBlockDevices(t *testing.T) {
 		t.Fatalf("block device not reported: %+v", f)
 	}
 }
+
+// A recursive bind of the host's / (docker -v /:/host) shows every host
+// submount too; they belong in the one host-root finding. Seen on a real
+// Docker host.
+const mountinfoHostRootRbind = `500 400 0:50 / / rw,relatime - overlay overlay rw
+501 500 0:51 / /proc rw,nosuid,nodev,noexec,relatime - proc proc rw
+502 501 0:51 /sys /proc/sys ro,relatime - proc proc rw
+503 500 0:52 / /sys ro,nosuid,nodev,noexec,relatime - sysfs sysfs ro
+510 500 8:1 / /host ro,relatime - ext4 /dev/vda rw
+511 510 0:5 / /host/proc ro,relatime - proc proc rw
+512 510 0:6 / /host/sys ro,relatime - sysfs sysfs rw
+513 510 0:7 / /host/dev ro,relatime - devtmpfs devtmpfs rw
+514 510 8:1 /var/lib/docker /host/var/lib/docker ro,relatime - ext4 /dev/vda rw
+`
+
+func TestHostMountsHostRootFoldsSubmounts(t *testing.T) {
+	env := mountsEnv(t, mountinfoHostRootRbind)
+	fs, err := HostMounts{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 1 || fs[0].ID != "host.mounts.hostpath_root" {
+		t.Fatalf("expected one host-root finding, got %v", findingIDs(fs))
+	}
+	for _, p := range []string{"/proc", "/sys", "/dev", "/var/lib/docker"} {
+		if !strings.Contains(fs[0].Evidence, p) {
+			t.Errorf("evidence %q does not mention included %s", fs[0].Evidence, p)
+		}
+	}
+}
+
+// docker -v /var/run/docker.sock:/var/run/docker.sock is reported by
+// host.runtime_socket; host.mounts must not add a "/run" hostPath for it.
+func TestHostMountsSkipsRuntimeSocketFile(t *testing.T) {
+	env := mountsEnv(t, `600 590 0:50 / / rw,relatime - overlay overlay rw
+601 600 0:51 / /proc rw - proc proc rw
+602 601 0:51 /sys /proc/sys ro - proc proc rw
+603 600 0:52 / /sys ro - sysfs sysfs ro
+610 600 0:25 /docker.sock /var/run/docker.sock rw,nosuid,nodev,noexec,relatime - tmpfs tmpfs rw
+611 600 8:1 /run/docker.sock /run/docker.sock rw,relatime - ext4 /dev/vda rw
+`)
+	fs, err := HostMounts{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 0 {
+		t.Fatalf("socket file reported as hostPath: %v", findingIDs(fs))
+	}
+}
