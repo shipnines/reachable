@@ -1461,3 +1461,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeChartMuseum` (1 and 4 charts, names must not leak, cut reply), `TestProbeChartMuseumLookalikes` (13 bodies incl. empty map, incomplete versions, short broken reply, list instead of map; 401/403/404); fuzz list and seed (fuzzed 8 s); request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T07:18Z loop B: done (gap: ChartMuseum).
 - 2026-12-10T07:18Z loop B: in progress — gap: Gotenberg without authentication (3000; Chromium renders attacker URLs from inside the cluster: SSRF to metadata and internal services)
+
+## 2026-12-10 — loop C (review: Mimir build-info match)
+
+- Review fix (false negative): `probeMimir` required the build-info `application` to equal "Grafana Mimir" exactly; Grafana Enterprise Metrics (built on Mimir, same API and anonymous-tenant mode) names itself differently and was missed. Now any application naming Mimir or Grafana Enterprise Metrics (case-insensitive) counts, and the evidence names which one. Prometheus/Thanos/VictoriaMetrics build info carries no `application` and stays out.
+- Test: GEM case in `TestProbeMimir`; empty application added to the lookalikes.
+- 2026-12-10T07:21Z loop C: done (review: Mimir build-info match).

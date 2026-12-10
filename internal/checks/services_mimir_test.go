@@ -59,6 +59,13 @@ func TestProbeMimir(t *testing.T) {
 		t.Errorf("open: %d requests, want 2", calls)
 	}
 
+	// Grafana Enterprise Metrics (built on Mimir) names itself.
+	gem := strings.Replace(mimirBuildInfo, "Grafana Mimir", "Grafana Enterprise Metrics", 1)
+	f, _ = probeMimir(context.Background(), testEnv(t), mimirServer(t, 200, mimirLabels, gem, &calls))
+	if f == nil || !strings.Contains(f.Evidence, "names Grafana Enterprise Metrics") {
+		t.Errorf("GEM: got %+v", f)
+	}
+
 	// No data yet: still open.
 	f, _ = probeMimir(context.Background(), testEnv(t), mimirServer(t, 200, `{"status":"success","data":[]}`, mimirBuildInfo, &calls))
 	if f == nil || f.Severity != check.High || !strings.Contains(f.Evidence, "(0 label name(s))") {
@@ -100,6 +107,7 @@ func TestProbeMimirLookalikes(t *testing.T) {
 		{"other application", 200, mimirLabels, `{"status":"success","data":{"application":"Grafana Loki"}}`},
 		{"build info error", 200, mimirLabels, `{"status":"error","data":{"application":"Grafana Mimir"}}`},
 		{"build info not JSON", 200, mimirLabels, `Grafana Mimir`},
+		{"empty application", 200, mimirLabels, `{"status":"success","data":{"application":""}}`},
 		{"labels error", 200, `{"status":"error","data":["a"]}`, mimirBuildInfo},
 		{"labels no status", 200, `{"data":["a"]}`, mimirBuildInfo},
 		{"labels object", 200, `{"status":"success","data":{}}`, mimirBuildInfo},

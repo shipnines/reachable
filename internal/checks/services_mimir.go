@@ -49,8 +49,12 @@ func probeMimir(ctx context.Context, env *check.Env, addr string) (*check.Findin
 				Application string `json:"application"`
 			} `json:"data"`
 		}
-		if json.Unmarshal([]byte(bbody), &info) != nil || info.Status != "success" || info.Data.Application != "Grafana Mimir" {
+		if json.Unmarshal([]byte(bbody), &info) != nil || info.Status != "success" || !mimirApplication(info.Data.Application) {
 			return nil, nil
+		}
+		app := "Grafana Mimir"
+		if strings.Contains(strings.ToLower(info.Data.Application), "enterprise metrics") {
+			app = "Grafana Enterprise Metrics"
 		}
 		return &check.Finding{
 			ID:       "network.unauth_services.mimir",
@@ -60,7 +64,7 @@ func probeMimir(ctx context.Context, env *check.Env, addr string) (*check.Findin
 				"metric series (labels carry hostnames, user IDs, URLs and business figures), push fake samples that fire or silence " +
 				"alerts, and rewrite recording/alerting rules and Alertmanager configuration.",
 			Evidence: url + " -> 200 without credentials or tenant header " + countNote(len(elems), complete, "label name(s)") +
-				"; build info names Grafana Mimir (label names not recorded, no series queried)",
+				"; build info names " + app + " (label names not recorded, no series queried)",
 			Remediation: "Enable multitenancy (-auth.multitenancy-enabled=true) behind an authenticating gateway that sets X-Scope-OrgID, " +
 				"never expose Mimir's HTTP port directly, and restrict it with NetworkPolicy to the gateway.",
 		}, nil
@@ -87,4 +91,12 @@ func allJSONStrings(elems []json.RawMessage) bool {
 		}
 	}
 	return true
+}
+
+// mimirApplication reports whether a build-info "application" names Grafana
+// Mimir or Grafana Enterprise Metrics (built on Mimir). Prometheus, Thanos
+// and VictoriaMetrics build info carry no such field.
+func mimirApplication(app string) bool {
+	a := strings.ToLower(app)
+	return strings.Contains(a, "mimir") || strings.Contains(a, "grafana enterprise metrics")
 }
