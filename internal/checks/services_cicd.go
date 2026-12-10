@@ -166,3 +166,38 @@ func probeArgoRollouts(ctx context.Context, env *check.Env, addr string) (*check
 		Remediation: "Do not run the dashboard in the cluster unattended (use `kubectl argo rollouts dashboard` locally), or put it behind an authenticating proxy, and restrict port 3100 with NetworkPolicy.",
 	}, nil
 }
+
+// probePrefect asks a Prefect server (2.x/3.x) for its version, which it
+// returns as a bare JSON string. Without PREFECT_SERVER_API_AUTH_STRING (or
+// a proxy) the API has no authentication: anyone who reaches it can change
+// a deployment's job variables (image, command, environment) and start a
+// flow run, i.e. run code on the workers with their credentials, and read
+// every flow run's parameters and logs. Nothing is changed.
+func probePrefect(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/api/admin/version", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	var v string
+	if json.Unmarshal([]byte(body), &v) != nil || !prefectVersion(v) {
+		return nil, nil
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.prefect",
+		Severity: check.Critical,
+		Title:    "Prefect server API answers without authentication",
+		Impact: "Anyone who reaches it can change a deployment's job variables (image, command, environment) and start a flow run, " +
+			"which runs their code on the workers with the workers' credentials, and can read every run's parameters and logs.",
+		Evidence:    url + " -> 200 without credentials (Prefect " + truncate(v, 20) + "; nothing changed)",
+		Remediation: "Set PREFECT_SERVER_API_AUTH_STRING (basic auth) or put the server behind an authenticating proxy, keep secrets in Prefect blocks backed by a secret manager, and restrict port 4200 with NetworkPolicy.",
+	}, nil
+}
+
+// prefectVersion accepts the major.minor[.patch][suffix] form Prefect
+// reports, e.g. "3.1.4" or "2.20.16+12.g3e9a1b2".
+func prefectVersion(v string) bool {
+	if len(v) < 3 || len(v) > 40 || (v[0] != '2' && v[0] != '3') || v[1] != '.' || v[2] < '0' || v[2] > '9' {
+		return false
+	}
+	return true
+}

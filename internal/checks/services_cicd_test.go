@@ -26,6 +26,8 @@ func TestProbeCICD(t *testing.T) {
 		{"registry empty", probeDockerRegistry, "/v2/_catalog", `{"repositories":[]}`, "network.unauth_services.docker_registry", check.High, ""},
 		{"harbor", probeHarbor, "/api/v2.0/projects", `[{"project_id":1,"name":"secret-proj","metadata":{"public":"true"}}]`, "network.unauth_services.harbor_public", check.Medium, "secret-proj"},
 		{"nexus", probeNexus, "/service/rest/v1/repositories", `[{"name":"secret-maven","format":"maven2","type":"hosted"}]`, "network.unauth_services.nexus", check.Medium, "secret-maven"},
+		{"prefect", probePrefect, "/api/admin/version", `"3.1.4"`, "network.unauth_services.prefect", check.Critical, ""},
+		{"prefect 2", probePrefect, "/api/admin/version", `"2.20.16+12.g3e9a1b2"`, "network.unauth_services.prefect", check.Critical, ""},
 		{"argo rollouts", probeArgoRollouts, "/api/v1/version", `{"rolloutsVersion":"v1.7.2+59e5bd3"}`, "network.unauth_services.argo_rollouts", check.High, ""},
 		{"airflow", probeAirflow, "/api/v1/dags", `{"dags":[{"dag_id":"secret-dag"}],"total_entries":1}`, "network.unauth_services.airflow", check.Critical, "secret-dag"},
 		{"tekton", probeTektonDashboard, "/apis/tekton.dev", `{"kind":"APIGroup","apiVersion":"v1","name":"tekton.dev","versions":[{"groupVersion":"tekton.dev/v1"}]}`, "network.unauth_services.tekton_dashboard", check.High, ""},
@@ -183,5 +185,24 @@ func TestProbeArgoRolloutsRegistered(t *testing.T) {
 		if f, _ := probeArgoRollouts(context.Background(), testEnv(t), addr); f != nil {
 			t.Errorf("%s reported: %+v", body, f)
 		}
+	}
+}
+
+// Bare JSON strings that are not a Prefect 2/3 version are not Prefect.
+func TestProbePrefectShapes(t *testing.T) {
+	for _, body := range []string{`"ok"`, `""`, `"1.4.0"`, `"3"`, `3.1`, `{"version":"3.1.4"}`, `"3.x"`} {
+		addr, _ := httpFixture(t, "/api/admin/version", http.StatusOK, body)
+		if f, _ := probePrefect(context.Background(), testEnv(t), addr); f != nil {
+			t.Errorf("%s reported: %+v", body, f)
+		}
+	}
+	found := false
+	for _, p := range probes {
+		if p.name == "prefect" {
+			found = containsInt(p.ports, 4200)
+		}
+	}
+	if !found {
+		t.Error("prefect not registered on 4200")
 	}
 }

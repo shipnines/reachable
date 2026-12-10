@@ -895,3 +895,8 @@ Newest entries at the bottom. One entry per iteration.
 - Test gap (safety): nothing tested that HTTP clients never follow redirects. `TestAPIClientDoesNotFollowRedirects`: the k8s API client carries the SA token, and Go forwards `Authorization` on a redirect to the same host name on another port — with `CheckRedirect` removed the test shows the token reaching the second server. `TestNewEnvClients`: `env.HTTP`/`env.InsecureHTTP` return the 3xx itself, insecure client accepts self-signed TLS and bypasses the proxy, secure client refuses it. `TestEnvPath`. Both mutation-checked.
 - Test gap: `--scan-cidr` raising the default `--max-duration` to 16 m but keeping an explicit value (incl. 0) was untested (`flagSet` 0 % covered). `TestScanCIDRMaxDurationDefault`.
 - 2026-12-10T03:52Z loop B: done (cgroup/kernel/text review, redirect tests).
+## 2026-12-10 — loop A (gap: Prefect server)
+
+- Gap: a Prefect 2/3 server without `PREFECT_SERVER_API_AUTH_STRING` (or a proxy) has no authentication; anyone can change a deployment's job variables (image, command, env) and start a flow run, running code on the workers. New probe `prefect` (4200): one `GET /api/admin/version`; critical when the reply is a bare JSON string of the form `2.x`/`3.x`. Nothing is changed. Joins `exec_into_other_pods`.
+- Tests: CI/CD table cases (3.x, 2.x with local version), `TestProbePrefectShapes` (7 look-alikes, port), fuzz target + seed. Catalog, docs, README, CHANGELOG updated.
+- 2026-12-10T03:53Z loop A: done (Prefect).
