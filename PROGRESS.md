@@ -705,3 +705,4 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestAPIAnonymousNamespaceGrant` (namespace-only grant → critical with namespace path; cluster-wide open → namespace not asked again, request count). Catalog, docs, README, CHANGELOG updated.
 - 2026-12-10T02:45Z loop A: done (api_anonymous namespace grants).
 - Polish: Spark REST evidence shows the numeric status ("-> 200 from Spark 3.5.1") instead of the status text. 2026-12-10T02:46Z loop A.
+- 2026-12-10T02:46Z loop A: in progress — gap: Selenium Grid probe (SeleniumGreed-style RCE)
