@@ -32,7 +32,8 @@ var docs = map[string]Doc{
 	"host.privileges": {
 		Min: check.Low, Max: check.Critical,
 		Does: "Reads /proc/self/status and the root mount: running as UID 0, effective capabilities that allow escapes or " +
-			"lateral movement (CAP_SYS_ADMIN, CAP_SYS_MODULE, CAP_SYS_PTRACE, CAP_BPF, CAP_NET_ADMIN, …), privileged mode " +
+			"lateral movement (CAP_SYS_ADMIN, CAP_SYS_MODULE, CAP_SYS_PTRACE, CAP_BPF, CAP_NET_ADMIN, …) or node-wide effects (CAP_SYS_TIME sets the node clock, " +
+			"CAP_MAC_ADMIN changes AppArmor policy, CAP_SYSLOG reads kernel addresses, CAP_SYS_BOOT), privileged mode " +
 			"(full capability set, also for non-root processes via the bounding set), dangerous capabilities a non-root " +
 			"process can regain through setuid/file-capability binaries when no_new_privs is off, and a writable root filesystem. " +
 			"In a user namespace (Kubernetes `hostUsers: false`, rootless runtimes; read from /proc/self/uid_map) root is low and " +

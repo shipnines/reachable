@@ -342,3 +342,37 @@ func TestPrivilegesUserNamespace(t *testing.T) {
 		}
 	}
 }
+
+// Capabilities that reach outside the container without a full escape:
+// the node clock, LSM policy, kernel addresses, reboot/kexec. Each one
+// added alone to the Docker default set must be named with its severity;
+// the default set itself must stay at low.
+func TestCapabilityFindingsNodeWideCaps(t *testing.T) {
+	const dockerDefault = uint64(0xa80425fb)
+	if fs := capabilityFindings(dockerDefault); len(fs) != 1 || fs[0].Severity != check.Low {
+		t.Fatalf("docker default caps: got %+v", fs)
+	}
+	for _, c := range []struct {
+		bit  int
+		name string
+		sev  check.Severity
+	}{
+		{22, "CAP_SYS_BOOT", check.Low},
+		{25, "CAP_SYS_TIME", check.Medium},
+		{33, "CAP_MAC_ADMIN", check.Medium},
+		{34, "CAP_SYSLOG", check.Low},
+	} {
+		fs := capabilityFindings(uint64(1) << uint(c.bit))
+		if len(fs) != 1 || fs[0].ID != "host.privileges.capabilities" {
+			t.Errorf("%s alone: got %v", c.name, findingIDs(fs))
+			continue
+		}
+		if fs[0].Severity != c.sev || !strings.Contains(fs[0].Evidence, c.name) {
+			t.Errorf("%s alone: severity %v, evidence %q", c.name, fs[0].Severity, fs[0].Evidence)
+		}
+		fs = capabilityFindings(dockerDefault | uint64(1)<<uint(c.bit))
+		if len(fs) != 1 || !strings.Contains(fs[0].Evidence, c.name) || fs[0].Severity != max(c.sev, check.Low) {
+			t.Errorf("docker default + %s: got %+v", c.name, fs)
+		}
+	}
+}

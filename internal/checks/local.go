@@ -183,6 +183,18 @@ var dangerousCaps = map[int]struct {
 	17: {"CAP_SYS_RAWIO", check.High},
 	19: {"CAP_SYS_PTRACE", check.High},
 	21: {"CAP_SYS_ADMIN", check.Critical},
+	// reboot(2) and kexec_load(2) check CAP_SYS_BOOT in the initial user
+	// namespace; with hostPID the reboot hits the node itself.
+	22: {"CAP_SYS_BOOT", check.Low},
+	// Time namespaces do not cover CLOCK_REALTIME: setting it changes the
+	// node's clock for every pod (certificate and token expiry, logs).
+	25: {"CAP_SYS_TIME", check.Medium},
+	// Loads or replaces AppArmor/Smack policy where securityfs is writable,
+	// i.e. can lift the confinement of other containers on the node.
+	33: {"CAP_MAC_ADMIN", check.Medium},
+	// Reads kernel addresses (/proc/kallsyms, dmesg) despite kptr_restrict:
+	// a KASLR bypass for kernel exploits.
+	34: {"CAP_SYSLOG", check.Low},
 	38: {"CAP_PERFMON", check.Medium},
 	39: {"CAP_BPF", check.High},
 }
