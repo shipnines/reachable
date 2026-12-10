@@ -104,7 +104,8 @@ var docs = map[string]Doc{
 	"k8s.api_anonymous": {
 		Min: check.Info, Max: check.Critical,
 		Does: "Sends unauthenticated GET requests to the API server for /api/v1/secrets, /api/v1/pods and /api/v1/namespaces, with a field selector that matches no object so no Secret or pod is ever returned. " +
-			"A reachable /version alone is informational.",
+			"When a cluster-wide list is refused, secrets and pods are also asked in the pod's own namespace (namespace-scoped " +
+			"RoleBindings to system:anonymous). A reachable /version alone is informational.",
 		Findings: []string{"k8s.api_anonymous.secrets", "k8s.api_anonymous.pods", "k8s.api_anonymous.namespaces", "k8s.api_anonymous.version"},
 		Fix:      "Remove RBAC bindings to `system:anonymous` or `system:unauthenticated`, and run the API server with `--anonymous-auth=false` where possible.",
 	},

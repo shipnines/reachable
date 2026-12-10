@@ -155,7 +155,7 @@ reachable merge reachable-*.json > cluster-report.md   # or --format json
 | `host.kernel` | kernel version in the upstream affected range of container-escape CVEs (Dirty Pipe, CVE-2022-0185, CVE-2023-0386, CVE-2024-1086); version-based, verify backports |
 | `k8s.sa_token` | mounted ServiceAccount token |
 | `k8s.rbac` | dangerous ServiceAccount permissions via SelfSubjectRulesReview (secrets read, pod create/exec/attach/patch, port-forward, workload controller create/patch, nodes/proxy, wildcards, impersonate/escalate/bind, rolebinding create, token minting, ephemeral containers, admission webhooks, CSR approval) |
-| `k8s.api_anonymous` | API server answering anonymous requests for secrets, pods or namespaces |
+| `k8s.api_anonymous` | API server answering anonymous requests for secrets, pods or namespaces, cluster-wide or in the pod's namespace |
 | `secrets.env` | credentials in environment variables (AWS keys, GitHub/GitLab/Slack/Stripe tokens, OpenAI/Anthropic/Hugging Face keys, npm/PyPI/Docker Hub tokens, connection strings) |
 | `secrets.files` | readable credential files: ~/.aws/credentials, gcloud and Azure CLI credentials, kubeconfig, docker config, SSH keys, .git-credentials, gh CLI, .vault-token, Terraform CLI, Hugging Face token, .npmrc/.pypirc, .netrc, .pgpass, .env, TLS keys, /run/secrets (paths only, contents never read) |
 | `cloud.metadata` | AWS IMDSv1/v2 and instance role, GCP, Azure and Oracle Cloud metadata, Alibaba Cloud ECS metadata and RAM role (role names only, credentials never requested) |

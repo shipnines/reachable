@@ -698,3 +698,9 @@ Newest entries at the bottom. One entry per iteration.
 - 2026-12-10T02:44Z loop A: done (workload identity Alibaba/OCI).
 - 2026-12-10T02:44Z loop B: in progress — review: reachable merge (grouping, matrix, input validation)
 - 2026-12-10T02:44Z loop A: in progress — gap: k8s.api_anonymous misses namespace-scoped anonymous grants
+
+## 2026-12-10 — loop A (gap: namespace-scoped anonymous API access)
+
+- Fix (false negative): `k8s.api_anonymous` only listed cluster-wide (`/api/v1/secrets`, `/api/v1/pods`). A RoleBinding that grants `system:anonymous`/`system:unauthenticated` list in a single namespace leaves those refused, so it was missed. When the cluster-wide list is refused (not on connection errors), secrets and pods are now also asked in the pod's namespace with the same impossible-name field selector and status-only read; same IDs and severities, title "Anonymous users can list secrets in namespace X". Budget counts the extra requests.
+- Test: `TestAPIAnonymousNamespaceGrant` (namespace-only grant → critical with namespace path; cluster-wide open → namespace not asked again, request count). Catalog, docs, README, CHANGELOG updated.
+- 2026-12-10T02:45Z loop A: done (api_anonymous namespace grants).

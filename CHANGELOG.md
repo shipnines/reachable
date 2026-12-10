@@ -9,6 +9,7 @@ public interface.
 
 ### Fixed
 
+- `k8s.api_anonymous` also asks the pod's own namespace for secrets and pods when the cluster-wide list is refused: a RoleBinding granting `system:anonymous` or `system:unauthenticated` access in one namespace was missed. Same finding IDs; the title names the namespace.
 - `host.mounts` reports hostPath mounts of `/etc/rancher` and `/var/lib/rancher` (k3s/RKE2 admin kubeconfig, join token, PKI, datastore) and `/var/lib/etcd` as critical; they were reported as the generic `/etc` (high) or missed. k3s local-path PersistentVolumes (`/var/lib/rancher/k3s/storage/…`) and RKE2's containerd sandbox files stay quiet. All three join `container_escape_node_secrets`.
 - `host.runtime_socket` finds the CRI sockets of cri-dockerd (`/run/cri-dockerd.sock`), k0s (`/run/k0s/containerd.sock`) and MicroK8s (`/var/snap/microk8s/common/run/containerd.sock`), also inside host runtime directories mounted elsewhere; they were missed.
 - `network.egress.ports` requires a 2xx reply from the port tester: application-aware firewalls and proxies that answer HTTP on any port with a block page (403/503), a proxy-auth demand (407) or a captive-portal redirect counted as an open exfiltration port.

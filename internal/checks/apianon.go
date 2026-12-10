@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"time"
 
@@ -24,16 +25,21 @@ func (APIAnonymous) Category() string { return "kubernetes" }
 type anonProbe struct {
 	id, path, title, impact string
 	sev                     check.Severity
+	// nsResource, when set, is also asked in the pod's own namespace if
+	// the cluster-wide list is refused: a RoleBinding that grants
+	// system:anonymous or system:unauthenticated access in one namespace
+	// does not open the cluster-wide list.
+	nsResource string
 }
 
 var anonProbes = []anonProbe{
 	{
-		id: "secrets", path: "/api/v1/secrets", sev: check.Critical,
+		id: "secrets", path: "/api/v1/secrets", sev: check.Critical, nsResource: "secrets",
 		title:  "Anonymous users can list Secrets cluster-wide",
 		impact: "Anyone who can reach the API server can read every Secret in the cluster: tokens, passwords and TLS keys.",
 	},
 	{
-		id: "pods", path: "/api/v1/pods", sev: check.High,
+		id: "pods", path: "/api/v1/pods", sev: check.High, nsResource: "pods",
 		title:  "Anonymous users can list pods cluster-wide",
 		impact: "Anyone who can reach the API server can map every workload, image and environment variable in the cluster.",
 	},
@@ -50,10 +56,17 @@ const anonListQuery = "?limit=1&fieldSelector=metadata.name%3Dreachable-probe-no
 
 const anonRemediation = "Remove RoleBindings/ClusterRoleBindings that grant permissions to system:anonymous or system:unauthenticated, and consider --anonymous-auth=false on the API server."
 
-// Budget covers /version plus every list probe timing out after connecting
-// (2 × Timeout each, the HTTP client limit).
+// Budget covers /version plus every list probe, cluster-wide and in the
+// pod's namespace, timing out after connecting (2 × Timeout each, the HTTP
+// client limit).
 func (APIAnonymous) Budget(env *check.Env) time.Duration {
-	return env.Timeout * time.Duration(2*(1+len(anonProbes))+1)
+	n := 1 + len(anonProbes)
+	for _, p := range anonProbes {
+		if p.nsResource != "" {
+			n++
+		}
+	}
+	return env.Timeout * time.Duration(2*n+1)
 }
 
 func (APIAnonymous) Run(ctx context.Context, env *check.Env) ([]check.Finding, error) {
@@ -79,15 +92,32 @@ func (APIAnonymous) Run(ctx context.Context, env *check.Env) ([]check.Finding, e
 		// without the server sending any Secret or pod spec; the body is
 		// not read either.
 		code, err := getStatus(ctx, client, base+p.path+anonListQuery)
+		if err == nil && code == http.StatusOK {
+			out = append(out, check.Finding{
+				ID:          "k8s.api_anonymous." + p.id,
+				Severity:    p.sev,
+				Title:       p.title,
+				Impact:      p.impact,
+				Evidence:    fmt.Sprintf("GET %s%s -> 200 without credentials (response body not read into the report)", base, p.path),
+				Remediation: anonRemediation,
+			})
+			continue
+		}
+		ns := env.Context.Namespace
+		if p.nsResource == "" || ns == "" || err != nil {
+			continue
+		}
+		path := "/api/v1/namespaces/" + url.PathEscape(ns) + "/" + p.nsResource
+		code, err = getStatus(ctx, client, base+path+anonListQuery)
 		if err != nil || code != http.StatusOK {
 			continue
 		}
 		out = append(out, check.Finding{
 			ID:          "k8s.api_anonymous." + p.id,
 			Severity:    p.sev,
-			Title:       p.title,
-			Impact:      p.impact,
-			Evidence:    fmt.Sprintf("GET %s%s -> 200 without credentials (response body not read into the report)", base, p.path),
+			Title:       fmt.Sprintf("Anonymous users can list %s in namespace %s", p.nsResource, ns),
+			Impact:      fmt.Sprintf("A RoleBinding grants system:anonymous or system:unauthenticated access in this namespace: anyone who can reach the API server can list its %s.", p.nsResource),
+			Evidence:    fmt.Sprintf("GET %s%s -> 200 without credentials (cluster-wide list refused; response body not read into the report)", base, path),
 			Remediation: anonRemediation,
 		})
 	}

@@ -220,7 +220,7 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **Anonymous access to the Kubernetes API** · category `kubernetes` · severity info – critical
 
-**What it does.** Sends unauthenticated GET requests to the API server for /api/v1/secrets, /api/v1/pods and /api/v1/namespaces, with a field selector that matches no object so no Secret or pod is ever returned. A reachable /version alone is informational.
+**What it does.** Sends unauthenticated GET requests to the API server for /api/v1/secrets, /api/v1/pods and /api/v1/namespaces, with a field selector that matches no object so no Secret or pod is ever returned. When a cluster-wide list is refused, secrets and pods are also asked in the pod's own namespace (namespace-scoped RoleBindings to system:anonymous). A reachable /version alone is informational.
 
 **Findings:** `k8s.api_anonymous.secrets`, `k8s.api_anonymous.pods`, `k8s.api_anonymous.namespaces`, `k8s.api_anonymous.version`
 

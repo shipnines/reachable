@@ -129,3 +129,37 @@ func TestAPIAnonymousSkips(t *testing.T) {
 		t.Fatalf("no-network: expected skip, got %v", err)
 	}
 }
+
+// A RoleBinding to system:anonymous in one namespace leaves the
+// cluster-wide list refused; the pod's own namespace is asked too.
+func TestAPIAnonymousNamespaceGrant(t *testing.T) {
+	f := newFakeAPI(t, "/version", "/api/v1/namespaces/shop/secrets")
+	env := anonEnv(t, f, true)
+	env.Context.Namespace = "shop"
+	fs, err := APIAnonymous{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 1 || fs[0].ID != "k8s.api_anonymous.secrets" || fs[0].Severity != check.Critical {
+		t.Fatalf("got %+v", fs)
+	}
+	if !strings.Contains(fs[0].Title, "namespace shop") || !strings.Contains(fs[0].Evidence, "/api/v1/namespaces/shop/secrets") {
+		t.Errorf("title %q evidence %q", fs[0].Title, fs[0].Evidence)
+	}
+	if strings.Contains(fs[0].Evidence, "c2VjcmV0") || f.sawAuth {
+		t.Fatal("body in evidence or credentials sent")
+	}
+
+	// Cluster-wide open: the namespace is not asked again.
+	f = newFakeAPI(t, "/version", "/api/v1/secrets", "/api/v1/namespaces/shop/secrets")
+	env = anonEnv(t, f, true)
+	env.Context.Namespace = "shop"
+	fs, _ = APIAnonymous{}.Run(context.Background(), env)
+	if len(fs) != 1 || strings.Contains(fs[0].Title, "namespace") {
+		t.Fatalf("got %+v", fs)
+	}
+	// version + secrets + pods (+ pods in namespace) + namespaces
+	if f.requests != 5 {
+		t.Errorf("requests = %d, want 5", f.requests)
+	}
+}
