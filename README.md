@@ -176,6 +176,8 @@ or a search term that matches one ID (`reachable explain jupyter`). What is comi
 --baseline FILE      compare with a previous JSON report (new / unchanged / fixed)
 --fail-on-new SEV    with --baseline: exit 2 only for NEW findings at or above SEV
 --fix                add "How to close this": securityContext patch, NetworkPolicies, kubelet config (templates, never applied)
+--notify-url URL     with --baseline: POST NEW findings (IDs, titles, severities, namespace/pod; never evidence) to a webhook; Slack-compatible
+--notify-min SEV     with --notify-url: lowest severity that notifies (default low)
 ```
 
 ## Attack paths

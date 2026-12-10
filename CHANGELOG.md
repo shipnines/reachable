@@ -58,6 +58,12 @@ public interface.
   Markdown and JSON. Findings carry a machine-readable `targets` list.
 - Helm: `mode=fleet` (one Job per listed namespace; NOTES print the collect
   and merge commands; requires `namespaces` and JSON output).
+- `--notify-url URL` (with `--baseline`, opt-in): POSTs new findings at or
+  above `--notify-min` (default low) as JSON with a Slack-compatible `text`
+  field. Only IDs, titles, severities and namespace/pod are sent, never
+  evidence; 10s per attempt, one retry on network errors, 429 and 5xx;
+  errors name the host only (webhook URLs carry secrets) and do not change
+  the exit code.
 - Demo lab: `make lab` runs reachable next to misconfigured Redis,
   PostgreSQL, MongoDB, Grafana and an Ollama mock (`lab/docker-compose.yml`)
   and checks `lab/expected.json`; a CI job runs it.

@@ -3,9 +3,13 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -43,6 +47,8 @@ func TestBadInput(t *testing.T) {
 		{"scan", "--fail-on-new", "high"},
 		{"scan", "--max-duration", "-1s"},
 		{"scan", "--timeout", "0"},
+		{"scan", "--notify-url", "https://hooks.example.com/x"},
+		{"scan", "--baseline", "/nonexistent/report.json", "--notify-url", "hooks.example.com"},
 		{"scan", "--timeout", "-1s"},
 		{"scan", "--max-duration", "soon"},
 		{"scan", "--baseline", "/nonexistent/report.json"},
@@ -230,5 +236,40 @@ func TestMergeCLI(t *testing.T) {
 	os.WriteFile(bad, []byte(`{"tool":"other"}`), 0o600)
 	if code := run([]string{"merge", bad}, &out, &errb); code != 64 {
 		t.Errorf("non-reachable JSON accepted: exit %d", code)
+	}
+}
+
+func TestScanNotify(t *testing.T) {
+	var calls int32
+	var body []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&calls, 1)
+		body, _ = io.ReadAll(r.Body)
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	empty := dir + "/empty.json"
+	if err := os.WriteFile(empty, []byte(`{"tool":"reachable","results":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	args := []string{"scan", "--no-network", "--format", "json", "--only", "host.privileges", "--baseline", empty, "--notify-url", srv.URL + "/hook", "--notify-min", "info"}
+	if code := run(args, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	var rep struct {
+		Summary struct {
+			Total int `json:"total"`
+		} `json:"summary"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &rep); err != nil {
+		t.Fatal(err)
+	}
+	// Findings depend on where the test runs; a call must follow them.
+	if (rep.Summary.Total > 0) != (atomic.LoadInt32(&calls) == 1) {
+		t.Fatalf("findings %d, webhook calls %d", rep.Summary.Total, calls)
+	}
+	if rep.Summary.Total > 0 && (!bytes.Contains(body, []byte(`"text":"reachable: `)) || bytes.Contains(body, []byte("evidence"))) {
+		t.Errorf("payload %s", body)
 	}
 }

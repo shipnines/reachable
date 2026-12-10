@@ -18,6 +18,7 @@ import (
 
 	"github.com/rsk0-app/reachable/internal/check"
 	"github.com/rsk0-app/reachable/internal/checks"
+	"github.com/rsk0-app/reachable/internal/notify"
 	"github.com/rsk0-app/reachable/internal/report"
 	"github.com/rsk0-app/reachable/internal/serve"
 )
@@ -311,12 +312,31 @@ func scan(args []string, stdout, stderr io.Writer) int {
 	failOnNew := fs.String("fail-on-new", "", "with --baseline: exit 2 if a NEW finding is at or above this severity")
 	fix := fs.Bool("fix", false, "add a \"How to close this\" section with ready-to-apply snippets (securityContext patch, NetworkPolicies, kubelet config); never applied")
 	failOn := fs.String("fail-on", "", "exit 2 if any finding is at or above this severity (info|low|medium|high|critical)")
+	notifyURL := fs.String("notify-url", "", "with --baseline: POST a summary of NEW findings (IDs, titles, severities; never evidence) to this webhook (Slack-compatible)")
+	notifyMin := fs.String("notify-min", "low", "with --notify-url: only notify for new findings at or above this severity")
 	if err := fs.Parse(args); err != nil {
 		return 64
 	}
 	if fs.NArg() > 0 {
 		fmt.Fprintf(stderr, "scan: unexpected argument %q (flags go before it; lists are comma-separated)\n", fs.Arg(0))
 		return 64
+	}
+	var notifyThreshold check.Severity
+	if *notifyURL != "" {
+		if *baseline == "" {
+			fmt.Fprintln(stderr, "--notify-url needs --baseline (it reports NEW findings)")
+			return 64
+		}
+		if err := notify.ValidateURL(*notifyURL); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 64
+		}
+		s, err := check.ParseSeverity(*notifyMin)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 64
+		}
+		notifyThreshold = s
 	}
 
 	var threshold check.Severity
@@ -375,6 +395,17 @@ func scan(args []string, stdout, stderr io.Writer) int {
 	}
 	if *fix {
 		rep.Fixes = report.BuildFixes(rep)
+	}
+	if *notifyURL != "" {
+		// A failed notification is reported but does not change the exit
+		// code: the scan itself succeeded and its report is written below.
+		if p := notify.Build(rep, notifyThreshold); p != nil {
+			nctx, cancel := context.WithTimeout(context.Background(), notifyBudget)
+			if err := notify.Send(nctx, notify.Client(notifyAttemptTimeout), *notifyURL, p); err != nil {
+				fmt.Fprintln(stderr, "warning:", err)
+			}
+			cancel()
+		}
 	}
 
 	w := stdout
@@ -511,6 +542,12 @@ func splitList(s string) []string {
 	}
 	return out
 }
+
+// Webhook limits: each attempt, and both attempts plus the retry delay.
+const (
+	notifyAttemptTimeout = 10 * time.Second
+	notifyBudget         = 25 * time.Second
+)
 
 const (
 	defaultMaxDuration = 60 * time.Second
