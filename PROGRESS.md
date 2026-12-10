@@ -1482,3 +1482,12 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestAttackPathTraceAndMetricStores` (each high store + egress → data_store_exfiltration; medium variants, Thanos and Prometheus + egress → none). CHANGELOG (Changed) updated.
 - 2026-12-10T07:23Z loop C: done (review: trace and metric stores in attack paths).
 - 2026-12-10T07:24Z loop C: in progress — gap: Metabase setup token exposed (3000; before setup anyone becomes admin; after setup = CVE-2023-38646 pre-auth RCE)
+
+
+
+
+## 2026-12-10 — loop B (gap: Gotenberg)
+
+- Gap (false negative): Gotenberg (3000) was not probed. It has no authentication unless 8.x basic auth is on, and its Chromium route renders any URL the caller sends from inside the network and returns a PDF — SSRF to internal dashboards/APIs and, where not blocked, cloud metadata. New probe `gotenberg`: `GET /health` (200 or 503); `status` up/down and a `details` entry for `chromium` → medium, `libreoffice` only → low. Worded "reachable": basic auth is not tested because no conversion is tried. `/forms/` and `/convert/` added to the request guard.
+- Test: `TestProbeGotenberg` (both modules, Chromium down with 503 — error text must not leak, LibreOffice only), `TestProbeGotenbergLookalikes` (10 bodies incl. Spring Actuator and RFC health formats; 401/404/500); fuzz list and seed (fuzzed 8 s); request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T07:20Z loop B: done (gap: Gotenberg).
