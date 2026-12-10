@@ -1662,3 +1662,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeHubbleUI` (built page and minimal page; one request), `TestProbeHubbleUILookalikes` (8 replies incl. oauth2-proxy redirect, 401/403, other SPAs, title without mount point); fuzz list and seed (fuzzed 5 s). README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T08:13Z loop C: done (gap: Hubble UI).
 - 2026-12-10T08:15Z loop C: in progress — gap: Kafdrop (Kafka web UI with no authentication: read every topic's messages, create and delete topics)
+
+## 2026-12-10 — loop C (gap: Kafdrop)
+
+- Gap (false negative): Kafdrop (9000) was not probed; Kafka UI was. Kafdrop has no authentication of its own, and `topic.createEnabled`/`topic.deleteEnabled` default to true: every visitor reads every topic's messages, consumer groups and ACLs and creates or deletes topics. New probe `kafdrop` → high `network.unauth_services.kafdrop`: one GET of `/`; title starting "Kafdrop:" (lib/template.ftlh) and the "Kafka Cluster Overview" heading (cluster-overview.ftlh) required, so the error page (Kafka unreachable) and other Kafka UIs do not match. Broker hosts and topic names on the page are not recorded; `/topic/` and `/consumer/` added to the request guard. Joins "Dump an unauthenticated data store".
+- Test: `TestProbeKafdrop` (broker host and topic names must not leak; one request), `TestProbeKafdropLookalikes` (6 replies incl. proxy redirect, 401, Kafdrop error page, Kafka UI page, untitled page); attack-path test; fuzz list and seed (fuzzed 5 s). README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T08:16Z loop C: done (gap: Kafdrop).

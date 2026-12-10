@@ -154,6 +154,7 @@ var (
 		"network.unauth_services.memcached",
 		"network.unauth_services.kafka",
 		"network.unauth_services.kafka_ui",
+		"network.unauth_services.kafdrop",
 		"network.unauth_services.kafka_rest",
 		"network.unauth_services.pulsar_admin",
 		"network.unauth_services.pgadmin",
