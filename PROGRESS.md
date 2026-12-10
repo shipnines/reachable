@@ -1175,3 +1175,4 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestHostMountsPartitionRelativeRoots` (Talos /var partition, whole /var partition mounted, kubelet data disk incl. its emptyDir, custom kubelet dir, other device); translation mutation-checked (3 failures). CHANGELOG updated. IDs unchanged.
 - 2026-12-10T05:58Z loop B: done (review: partition-relative mount roots).
 - 2026-12-10T06:00Z loop B: `FuzzMountInfoLine` now feeds whole multi-line tables through `hostRoots`, `matchSensitive`, `hostPathFindings` and `kernelInterfaceFindings` (empty temp root); 45 s / ~500k execs clean.
+- 2026-12-10T06:01Z loop B: in progress — review: job --from copies ephemeral and inline single-attach disk volumes
