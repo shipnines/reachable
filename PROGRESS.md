@@ -1725,3 +1725,9 @@ Newest entries at the bottom. One entry per iteration.
 - 2026-12-10T08:31Z loop C: in progress — gap: Nacos with authentication disabled (read every configuration, register services)
 - 2026-12-10T08:31Z loop A: done (review: incomplete rules review in API discovery).
 - 2026-12-10T08:34Z loop A: in progress — review: Eureka registry larger than the read limit not reported (XML cut at 64 KiB fails to parse)
+
+## 2026-12-10 — loop C (gap: Nacos)
+
+- Gap (false negative): Nacos (8848) was not probed. `nacos.core.auth.enabled` was false by default before 2.2.2 and stays false in many upgraded deployments: anyone reads every configuration of every namespace (database passwords, cloud keys, tokens), changes configurations other services load at runtime, and registers or removes service instances. New probe `nacos` → high `network.unauth_services.nacos`: one GET of the public console state `/nacos/v1/console/server/state` (2.1+ reports `auth_enabled`, a string in that map; `standalone_mode` and a version required). Only the version is recorded; no configuration, namespace, user or service endpoint requested (`/nacos/v1/cs/`, `/nacos/v1/ns/`, `/nacos/v1/auth/`, `/nacos/v2/`, `/console/namespaces` added to the request guard). 1.x (no auth_enabled) is not judged; Nacos 3's console (8080, `/v3/console/server/state`, auth on by default) left out. Joins "Read a service's stored credentials and send them out".
+- Test: `TestProbeNacos` (one request; version in evidence), `TestProbeNacosLookalikes` (7 replies incl. auth on, 1.x state, non-string flag, 403); credential-store attack-path test extended; fuzz list and seed (fuzzed 5 s). README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T08:33Z loop C: done (gap: Nacos).

@@ -198,6 +198,8 @@ var (
 		"network.unauth_services.spring_actuator",
 		// Connector configurations usually carry database and cloud credentials.
 		"network.unauth_services.kafka_connect",
+		// Configuration centres keep other services' passwords and keys.
+		"network.unauth_services.nacos",
 	}
 	localCreds = []string{
 		"secrets.env.",
@@ -285,7 +287,7 @@ var pathRules = []pathRule{
 		id: "credential_store_exfiltrated", severity: check.High,
 		title: "Read a service's stored credentials and send them out",
 		steps: []ruleStep{
-			{"A service that holds credentials for other systems answers without authentication (Vault, Airflow connections and variables, Spring Boot Actuator env/heapdump)", credentialStores},
+			{"A service that holds credentials for other systems answers without authentication (Vault, Airflow connections and variables, Spring Boot Actuator env/heapdump, Nacos configurations)", credentialStores},
 			{"Outbound internet access lets those credentials be used from attacker infrastructure", egressOut},
 		},
 	},

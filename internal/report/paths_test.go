@@ -235,7 +235,7 @@ func TestAttackPathCgroupReleaseAgent(t *testing.T) {
 // Vault, Airflow and Actuator hold other systems' credentials: with egress
 // they form a path of their own (they were in none).
 func TestAttackPathCredentialStores(t *testing.T) {
-	for _, id := range []string{"network.unauth_services.vault", "network.unauth_services.airflow", "network.unauth_services.spring_actuator"} {
+	for _, id := range []string{"network.unauth_services.vault", "network.unauth_services.airflow", "network.unauth_services.spring_actuator", "network.unauth_services.nacos"} {
 		got := pathIDs(AttackPaths(fs(id, "network.egress.http")))
 		if !strings.Contains(strings.Join(got, ","), "credential_store_exfiltrated") {
 			t.Errorf("%s + egress: paths %v", id, got)
