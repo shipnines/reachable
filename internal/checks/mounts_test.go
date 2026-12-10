@@ -146,6 +146,9 @@ func TestHostMountsRisky(t *testing.T) {
 
 func TestHostMountsPrivileged(t *testing.T) {
 	env := mountsEnv(t, mountinfoPrivileged)
+	// The host's / mounted at /host: an OS root with etc and usr.
+	writeFile(t, env, "/host/etc/os-release", "")
+	writeFile(t, env, "/host/usr/bin/sh", "")
 	fs, err := HostMounts{}.Run(context.Background(), env)
 	if err != nil {
 		t.Fatal(err)
@@ -316,5 +319,87 @@ func TestHostMountsSkipsRuntimeSocketFile(t *testing.T) {
 	}
 	if len(fs) != 0 {
 		t.Fatalf("socket file reported as hostPath: %v", findingIDs(fs))
+	}
+}
+
+// A PersistentVolume on its own block device (EBS / PD CSI) is bind-mounted
+// from the root of its filesystem, like a host-root hostPath. It is a data
+// volume, as are Docker and Podman named volumes.
+const mountinfoDataVolumes = `700 690 0:50 / / rw,relatime - overlay overlay rw
+701 700 0:51 / /proc rw - proc proc rw
+702 701 0:51 /sys /proc/sys ro - proc proc rw
+703 700 0:52 / /sys ro - sysfs sysfs ro
+710 700 259:1 /var/lib/kubelet/pods/abc/etc-hosts /etc/hosts rw,relatime - ext4 /dev/nvme0n1p1 rw
+711 700 259:3 / /var/lib/postgresql/data rw,relatime - ext4 /dev/nvme1n1 rw
+712 700 8:1 /var/lib/docker/volumes/pgdata/_data /pgdata rw,relatime - ext4 /dev/sda1 rw
+713 700 8:1 /var/lib/containers/storage/volumes/cache/_data/sub /cache rw,relatime - xfs /dev/sda1 rw
+`
+
+func TestHostMountsIgnoresDataVolumes(t *testing.T) {
+	env := mountsEnv(t, mountinfoDataVolumes)
+	writeFile(t, env, "/var/lib/postgresql/data/PG_VERSION", "16")
+	fs, err := HostMounts{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 0 {
+		t.Fatalf("data volumes reported as host paths: %v", findingIDs(fs))
+	}
+}
+
+// The node's root filesystem is recognised by its device even when the
+// mount point cannot be inspected: the same device carries /etc/hosts
+// from the kubelet directory.
+func TestHostMountsHostRootByDevice(t *testing.T) {
+	env := mountsEnv(t, `700 690 0:50 / / rw,relatime - overlay overlay rw
+701 700 0:51 / /proc rw - proc proc rw
+702 701 0:51 /sys /proc/sys ro - proc proc rw
+703 700 0:52 / /sys ro - sysfs sysfs ro
+710 700 259:1 /var/lib/kubelet/pods/abc/etc-hosts /etc/hosts rw,relatime - ext4 /dev/nvme0n1p1 rw
+711 700 259:1 / /node rw,relatime - ext4 /dev/nvme0n1p1 rw
+`)
+	fs, err := HostMounts{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 1 || fs[0].ID != "host.mounts.hostpath_root" {
+		t.Fatalf("expected host root, got %v", findingIDs(fs))
+	}
+}
+
+// Docker volumes are data, but the whole volumes directory is not.
+func TestIsNamedVolume(t *testing.T) {
+	for root, want := range map[string]bool{
+		"/var/lib/docker/volumes/pg/_data":              true,
+		"/var/lib/docker/volumes/pg/_data/x":            true,
+		"/var/lib/containers/storage/volumes/c/_data":   true,
+		"/var/lib/docker/volumes":                       false,
+		"/var/lib/docker/volumes/pg":                    false,
+		"/var/lib/docker/volumes//_data":                false,
+		"/var/lib/docker/overlay2/abc/merged":           false,
+		"/var/lib/docker/volumes/pg/_data_not_really/x": false,
+	} {
+		if got := isNamedVolume(root); got != want {
+			t.Errorf("isNamedVolume(%q) = %v, want %v", root, got, want)
+		}
+	}
+}
+
+func TestHostMountsHostRootTwice(t *testing.T) {
+	env := mountsEnv(t, mountinfoHostRootRbind+`520 500 8:1 / /host2 ro,relatime - ext4 /dev/vda rw
+521 520 0:5 / /host2/proc ro,relatime - proc proc rw
+522 520 8:1 /etc/kubernetes /host2/etc/kubernetes ro,relatime - ext4 /dev/vda rw
+`)
+	fs, err := HostMounts{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 1 || fs[0].ID != "host.mounts.hostpath_root" {
+		t.Fatalf("expected one host-root finding, got %v", findingIDs(fs))
+	}
+	for _, p := range []string{"/host2", "/etc/kubernetes", "/var/lib/docker"} {
+		if !strings.Contains(fs[0].Evidence, p) {
+			t.Errorf("evidence %q does not mention %s", fs[0].Evidence, p)
+		}
 	}
 }

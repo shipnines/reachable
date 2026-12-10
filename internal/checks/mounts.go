@@ -21,6 +21,7 @@ func (HostMounts) Category() string { return "host" }
 
 // MountInfo is one line of /proc/self/mountinfo.
 type MountInfo struct {
+	Device     string // major:minor of the filesystem
 	Root       string // path inside the source filesystem (host path for bind mounts)
 	MountPoint string
 	Options    []string
@@ -73,6 +74,25 @@ var benignRootPrefixes = []string{
 	"/var/lib/rancher/k3s/agent/containerd/",
 }
 
+// Named volumes of Docker and Podman are data volumes, not runtime state:
+// <prefix><name>/_data.
+var volumeRootPrefixes = []string{
+	"/var/lib/docker/volumes/",
+	"/var/lib/containers/storage/volumes/",
+}
+
+func isNamedVolume(root string) bool {
+	for _, p := range volumeRootPrefixes {
+		if rest, ok := strings.CutPrefix(root, p); ok {
+			name, sub, _ := strings.Cut(rest, "/")
+			if name != "" && (sub == "_data" || strings.HasPrefix(sub, "_data/")) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Filesystems that can carry a hostPath bind mount.
 var diskFSTypes = map[string]bool{
 	"ext2": true, "ext3": true, "ext4": true, "xfs": true, "btrfs": true, "zfs": true,
@@ -89,7 +109,7 @@ func (HostMounts) Run(_ context.Context, env *check.Env) ([]check.Finding, error
 		return nil, check.Skip("cannot read /proc/self/mountinfo: %v", err)
 	}
 	var out []check.Finding
-	out = append(out, hostPathFindings(mounts)...)
+	out = append(out, hostPathFindings(env, mounts)...)
 	out = append(out, kernelInterfaceFindings(mounts, env.Context != nil && env.Context.InContainer)...)
 	if f := blockDeviceFinding(env); f != nil {
 		out = append(out, *f)
@@ -146,6 +166,7 @@ func parseMountInfoLine(line string) (MountInfo, bool) {
 		return MountInfo{}, false
 	}
 	m := MountInfo{
+		Device:     a[2],
 		Root:       unescapeMount(a[3]),
 		MountPoint: unescapeMount(a[4]),
 		Options:    strings.Split(a[5], ","),
@@ -164,7 +185,43 @@ func unescapeMount(s string) string {
 	return r.Replace(s)
 }
 
-func hostPathFindings(mounts []MountInfo) []check.Finding {
+// nodeDevices returns the devices whose filesystem shows node paths
+// (kubelet or runtime directories, other hostPaths) at its root: the
+// node's root filesystem.
+func nodeDevices(mounts []MountInfo) map[string]bool {
+	devs := map[string]bool{}
+	for _, m := range mounts {
+		if !diskFSTypes[m.FSType] || m.Device == "" || m.Root == "/" {
+			continue
+		}
+		if hasAnyPrefix(m.Root, benignRootPrefixes) || hasAnyPrefix(m.Root, volumeRootPrefixes) {
+			devs[m.Device] = true
+			continue
+		}
+		for _, sp := range sensitiveHostPaths {
+			if m.Root == sp.path || strings.HasPrefix(m.Root, sp.path+"/") {
+				devs[m.Device] = true
+				break
+			}
+		}
+	}
+	return devs
+}
+
+// looksLikeOSRoot reports whether a mount point holds the etc and usr
+// directories of an operating system root. Stat only; nothing is read.
+func looksLikeOSRoot(env *check.Env, mountPoint string) bool {
+	for _, d := range []string{"etc", "usr"} {
+		fi, err := os.Stat(env.Path(strings.TrimSuffix(mountPoint, "/") + "/" + d))
+		if err != nil || !fi.IsDir() {
+			return false
+		}
+	}
+	return true
+}
+
+func hostPathFindings(env *check.Env, mounts []MountInfo) []check.Finding {
+	nodeDevs := nodeDevices(mounts)
 	type hit struct {
 		m    MountInfo
 		sp   sensitiveHostPath
@@ -180,13 +237,18 @@ func hostPathFindings(mounts []MountInfo) []check.Finding {
 		if benignMountPoints[m.MountPoint] || !diskFSTypes[m.FSType] {
 			continue
 		}
-		if hasAnyPrefix(m.Root, benignRootPrefixes) {
+		if hasAnyPrefix(m.Root, benignRootPrefixes) || isNamedVolume(m.Root) {
 			continue
 		}
 		if m.Root == "/" {
-			// The whole host filesystem (or a whole disk) bind-mounted in.
+			// The whole host filesystem bind-mounted in, or a whole disk.
 			if m.MountPoint == "/" {
 				continue // our own root on a plain disk filesystem (VMs)
+			}
+			if !nodeDevs[m.Device] && !looksLikeOSRoot(env, m.MountPoint) {
+				// A PersistentVolume on its own block device (EBS, PD,
+				// Azure Disk CSI) also shows root "/": a data volume.
+				continue
 			}
 			hits = append(hits, hit{m, sensitiveHostPath{"/", check.Critical,
 				"The node's entire filesystem is mounted: kubelet credentials, other pods' secrets, SSH keys, everything."}, "root", "/"})
@@ -219,6 +281,7 @@ func hostPathFindings(mounts []MountInfo) []check.Finding {
 		return "", false
 	}
 	included := map[string][]string{}
+	var alsoRoot []string
 
 	seen := map[string]bool{}
 	var out []check.Finding
@@ -235,6 +298,9 @@ func hostPathFindings(mounts []MountInfo) []check.Finding {
 		}
 		id := "host.mounts.hostpath_" + h.key
 		if seen[id] {
+			if h.key == "root" {
+				alsoRoot = append(alsoRoot, h.m.MountPoint)
+			}
 			continue
 		}
 		seen[id] = true
@@ -255,11 +321,19 @@ func hostPathFindings(mounts []MountInfo) []check.Finding {
 		if out[i].ID != "host.mounts.hostpath_root" {
 			continue
 		}
-		for rp, paths := range included {
-			if strings.Contains(out[i].Evidence, "-> "+rp+" ") {
-				sort.Strings(paths)
-				out[i].Evidence += "; includes host " + strings.Join(dedupe(paths), ", ")
-			}
+		// There is one host-root finding; submounts under any of its
+		// mount points belong to it.
+		var paths []string
+		for _, ps := range included {
+			paths = append(paths, ps...)
+		}
+		if len(alsoRoot) > 0 {
+			sort.Strings(alsoRoot)
+			out[i].Evidence += "; also mounted at " + strings.Join(dedupe(alsoRoot), ", ")
+		}
+		if len(paths) > 0 {
+			sort.Strings(paths)
+			out[i].Evidence += "; includes host " + strings.Join(dedupe(paths), ", ")
 		}
 	}
 	return out

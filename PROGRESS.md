@@ -461,3 +461,10 @@ Newest entries at the bottom. One entry per iteration.
 - Fix (duplicates): `-v /:/host` produced five findings (root, proc, sys, dev, var_lib_docker) because a recursive bind carries the host submounts; they are now folded into `hostpath_root` evidence. A bind-mounted docker.sock was also reported as `hostpath_run`; socket files are now left to `host.runtime_socket`. Tests `TestHostMountsHostRootFoldsSubmounts`, `TestHostMountsSkipsRuntimeSocketFile`.
 - `test/e2e/docker.sh` + CI job `e2e-docker` keep these container scenarios asserted.
 - 2026-12-10T00:43Z loop B: in progress — review: host.mounts submount folding, --scan-cidr, --expect-deny, node-local probes
+
+## 2026-12-10 — loop B (review: host.mounts host-root detection)
+
+- Fix (false positive, critical): any disk filesystem bind-mounted from its own root counted as `host.mounts.hostpath_root` ("the node's entire filesystem"). A PersistentVolume on its own block device (EBS / PD / Azure Disk CSI) looks exactly like that in mountinfo (`259:3 / /data rw - ext4 /dev/nvme1n1`), so every StatefulSet with such a PVC got a critical finding. A root-"/" disk mount now counts as the host root only when its device also carries node paths (the kubelet/runtime files behind `/etc/hosts`, or another hostPath) or the mounted tree has `etc` and `usr` directories (stat only). `MountInfo` now carries the `major:minor` device.
+- Fix (false positive, high): Docker and Podman named volumes (`/var/lib/docker/volumes/<name>/_data`, `/var/lib/containers/storage/volumes/<name>/_data`) were reported as `hostpath_var_lib_docker` ("runtime state of every container"). They are data volumes now; the volumes directory itself still counts.
+- Fix: with the host root mounted at two places, submounts under the second mount point were silently dropped from the evidence; the one `hostpath_root` finding now lists all its mount points and every folded submount.
+- Tests: `TestHostMountsIgnoresDataVolumes`, `TestHostMountsHostRootTwice` (both fail before the fix), `TestHostMountsHostRootByDevice`, `TestIsNamedVolume`; `TestHostMountsPrivileged` fixture now has an OS tree under `/host`.
