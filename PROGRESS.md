@@ -1310,3 +1310,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeTemporalUI` (full, read-only UI, cut list), `TestProbeTemporalUILookalikes` (9 cases; also asserts the namespaces call is only made after the settings check passes); fuzz list and seed; request-safety test covers it (≤ 2 GETs). First run caught a `strings.Trim` that ate "(s)" in the evidence. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T06:39Z loop A: done (gap: Temporal Web UI).
 - 2026-12-10T06:40Z loop A: in progress — gap: kube-state-metrics readable without authentication (every Secret name cluster-wide; Secret values when last-applied annotations are allowlisted)
+
+## 2026-12-10 — loop A (gap: kube-state-metrics)
+
+- Gap (false negative): kube-state-metrics (in nearly every cluster with Prometheus) serves `/metrics` without authentication unless kube-rbac-proxy is in front: every Secret's name/namespace/type and every pod's node, ServiceAccount and images, cluster-wide. When `--metric-annotations-allowlist` includes Secrets' `kubectl.kubernetes.io/last-applied-configuration`, the label value is the whole Secret, data included. New probe `kube-state-metrics` (8080): streams up to 8 MiB, counts `kube_secret_info`/`kube_pod_info`/`kube_namespace_created` series (HELP/TYPE lines alone do not match); medium with Secrets, low without, critical when a non-empty last-applied annotation label is exported; other allowlisted Secret labels/annotations add a note. No names or label values are kept.
+- Test: `TestProbeKubeStateMetrics` (base page, allowlisted labels, last-applied with data — values must not reach evidence, empty last-applied stays medium, secrets collector off → low), `TestProbeKubeStateMetricsLookalikes` (5), `TestScanKSMCut`; fuzz list and seed; request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T06:41Z loop A: done (gap: kube-state-metrics).

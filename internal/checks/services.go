@@ -128,6 +128,7 @@ var probes = []probe{
 	{"kubelet-healthz", []int{10248}, probeKubeletHealthz},
 	{"node-exporter", []int{9100}, probeNodeExporter},
 	{"cadvisor", []int{8080, 4194}, probeCAdvisor},
+	{"kube-state-metrics", []int{8080}, probeKubeStateMetrics},
 	{"runtime-metrics", []int{1338, 9537, 9323}, probeRuntimeMetrics},
 }
 
