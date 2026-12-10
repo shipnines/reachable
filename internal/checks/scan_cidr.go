@@ -170,7 +170,9 @@ func ScanTargets(env *check.Env) ([]Target, error) {
 //     probes of one target are capped by targetProbeBudget);
 //   - with a ServiceAccount, API discovery (a few requests) and up to
 //     maxAPITargets more targets;
-//   - an opt-in scan: mostly closed ports, about 2 × Timeout per round.
+//   - an opt-in scan: mostly closed ports, about 2 × Timeout per round;
+//   - interception canaries: a Timeout per round of canary dials, two per
+//     distinct port (any port for API targets).
 //
 // It is an upper bound: the check returns as soon as probing is done, and
 // --max-duration still caps the whole run.
@@ -181,17 +183,30 @@ func (UnauthServices) Budget(env *check.Env) time.Duration {
 	}
 	rounds := func(n int) time.Duration { return time.Duration((n + conc - 1) / conc) }
 	var d time.Duration
-	if n := len(DiscoverTargets(env)); n > 0 {
+	ports := map[string]bool{}
+	known := DiscoverTargets(env)
+	if n := len(known); n > 0 {
 		d += rounds(n) * 3 * env.Timeout
 	}
+	canaries := 0
 	if env.Context != nil && env.Context.ServiceAccountPath != "" && env.Context.APIServer != "" {
 		d += 6*env.Timeout + rounds(maxAPITargets)*3*env.Timeout
+		canaries += len(interceptCanariesV4) * maxAPITargets // any port each
 	}
-	if ts, err := ScanTargets(env); err == nil && len(ts) > 0 {
+	ts, err := ScanTargets(env)
+	if err == nil && len(ts) > 0 {
 		d += rounds(len(ts))*2*env.Timeout + 4*env.Timeout
 	}
+	for _, t := range append(known, ts...) {
+		if _, port, err := net.SplitHostPort(t.Addr); err == nil {
+			ports[port] = true
+		}
+	}
+	canaries += len(interceptCanariesV4) * len(ports)
 	if d > 0 {
-		d += 4 * env.Timeout // interception canaries for the open ports
+		// Interception canaries: one unrouted dial (usually a full
+		// Timeout) per canary address and distinct open port.
+		d += max(rounds(canaries)*env.Timeout, 4*env.Timeout)
 	}
 	if d > maxScanBudget {
 		d = maxScanBudget

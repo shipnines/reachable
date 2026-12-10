@@ -2,6 +2,7 @@ package checks
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"strconv"
 	"strings"
@@ -213,5 +214,24 @@ func TestParseScanCIDRs(t *testing.T) {
 		if strings.Join(s, " ") != strings.Join(c.want, " ") {
 			t.Errorf("%v: got %v, want %v", c.in, s, c.want)
 		}
+	}
+}
+
+// The canary step dials two unrouted addresses per distinct open port,
+// each usually waiting a full Timeout; the budget must cover that after
+// slow probing, not a fixed 4 × Timeout.
+func TestUnauthServicesBudgetCoversCanaries(t *testing.T) {
+	env := testEnv(t)
+	env.Timeout = time.Second
+	env.Concurrency = 16
+	var ts []string
+	for p := 20000; p < 20040; p++ {
+		ts = append(ts, fmt.Sprintf("10.1.2.3:%d", p))
+	}
+	env.Targets = ts
+	probing := time.Duration((40+15)/16) * 3 * time.Second
+	canaries := time.Duration((2*40+15)/16) * time.Second
+	if b := (UnauthServices{}).Budget(env); b < probing+canaries {
+		t.Fatalf("budget %v, want >= %v", b, probing+canaries)
 	}
 }

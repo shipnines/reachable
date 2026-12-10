@@ -1052,3 +1052,9 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: `TestProbeRedisInsight` (only `GET /api/info` sent, six look-alikes), fuzz seed with control characters; mutation-checked. Catalog, docs/checks.md, README, CHANGELOG updated.
 - 2026-12-10T04:50Z loop A: done (RedisInsight).
 - 2026-12-10T04:51Z loop A: in progress — gap: Netdata agent without authentication
+
+## 2026-12-10 — loop B (review: canary budget)
+
+- Bug: `UnauthServices.Budget` gave the interception-canary step a fixed 4 × Timeout, but it dials two unrouted addresses per distinct open port (each usually waiting a full Timeout) in rounds of Concurrency. With 40 targets on distinct ports that are slow to answer, probing (3 rounds × 3 T) plus canaries (5 rounds × T) needs 14 T against a 13 T budget; the cut canary dials then read as "not intercepted", so mesh-intercepted ports could be listed as reachable and the check ended as "did not finish within its budget". The canary term is now rounds(2 × distinct ports of known and scan targets, plus 2 × maxAPITargets with a ServiceAccount) × Timeout, at least the old 4 × Timeout; still capped by maxScanBudget and --max-duration.
+- Test: `TestUnauthServicesBudgetCoversCanaries` (40 distinct ports, Concurrency 16); fails before (13 s < 14 s).
+- 2026-12-10T04:51Z loop B: done (canary budget).
