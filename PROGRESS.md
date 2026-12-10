@@ -1119,3 +1119,4 @@ Newest entries at the bottom. One entry per iteration.
 - Reviewed without changes: Jenkins (`_class` + `hudson`), Kubernetes dashboard (`tokenPresent`), Kibana (version number + status object), Envoy (`command_line_options`), istiod (JSON array with `hostname`) — specific enough, and substring markers survive a cut reply.
 - Tests: `TestProbeGrafanaShapes` (empty + health, one entry; five look-alikes incl. empty without/with another health reply; mutation-checked); table, count and TLS-fallback fixtures given real data source fields. CHANGELOG updated.
 - 2026-12-10T05:14Z loop C: done (loose body matchers).
+- 2026-12-10T05:14Z loop C: in progress — review: Kafka UI and Kong Admin detection gaps (empty cluster list, Kong without /endpoints)
