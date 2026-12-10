@@ -122,7 +122,8 @@ func FuzzHTTPProbeBodies(f *testing.F) {
 		`{"appVersion":"2.0\n\u001b","osPlatform":"linux","buildType":"x","encryptionStrategies":[]}`,
 		`{"version":"v1\n","mirrored_hosts":["a"],"alarms":{"normal":1}}`,
 		`{"num_cores":8,"memory_capacity":1,"machine_id":"a\n"}`,
-		`{"type":"Scheduler\n","id":"x","address":"tcp\n://127.0.0.1:1","n_workers":2}`} {
+		`{"type":"Scheduler\n","id":"x","address":"tcp\n://127.0.0.1:1","n_workers":2}`,
+		`{"kind":"KafkaClusterList","data":[{"kind":"KafkaCluster","cluster_id":"a\n"}]}`, `{"compatibilityLevel":"FULL\n"}`} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, body string) {
@@ -135,7 +136,7 @@ func FuzzHTTPProbeBodies(f *testing.F) {
 		for _, p := range probes {
 			switch p.name {
 			case "kubelet-healthz", "kubelet-readonly": // plain HTTP; the kubelet API (10250) needs TLS and stays out
-			case "qdrant", "kong-admin", "weaviate", "chroma", "kafka-ui", "meilisearch", "redisinsight", "netdata", "cadvisor", "dask":
+			case "qdrant", "kong-admin", "weaviate", "chroma", "kafka-ui", "meilisearch", "redisinsight", "netdata", "cadvisor", "dask", "kafka-rest", "schema-registry":
 			case "ollama", "openai-api", "jupyter", "mlflow", "s3", "clickhouse", "influxdb", "envoy-admin", "istiod-debug",
 				"traefik-api", "haproxy-stats", "spring-actuator", "linkerd-admin", "docker-registry", "harbor", "nexus",
 				"airflow", "tekton-dashboard", "grafana", "jenkins", "kibana", "argocd", "k8s-dashboard", "prometheus",

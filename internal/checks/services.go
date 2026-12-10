@@ -52,6 +52,8 @@ var probes = []probe{
 	{"consul", []int{8500}, probeConsul},
 	{"docker-api", []int{2375}, probeDockerAPI},
 	{"kafka-connect", []int{8083}, probeKafkaConnect},
+	{"kafka-rest", []int{8082}, probeKafkaREST},
+	{"schema-registry", []int{8081}, probeSchemaRegistry},
 	{"kafka-ui", []int{8080}, probeKafkaUI},
 	// Helm charts usually expose these UIs on 80/443, so those ports get
 	// the dashboard probes too (one GET each, strict body markers).

@@ -1296,3 +1296,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeActiveMQ` (13 frames incl. big-string encoding, unknown map type, version with a newline), `TestProbeActiveMQLookalikes` (8 banners: wrong magic/command, HTTP, MySQL, short, oversized, truncated, empty), `TestActiveMQVulnerable` (18 versions on every boundary), `FuzzWireFormatInfo` (fuzzed 15 s locally). README row, catalog, docs/checks.md, CHANGELOG updated. Also fixed a missing comma in the catalog text from the Dask entry.
 - 2026-12-10T06:33Z loop A: done (gap: ActiveMQ OpenWire).
 - 2026-12-10T06:35Z loop A: in progress — gap: Confluent Kafka REST Proxy (8082, produce/consume any topic) and Schema Registry (8081) without authentication
+
+## 2026-12-10 — loop A (gap: Kafka REST Proxy and Schema Registry)
+
+- Gap (false negative): the Confluent platform's HTTP front ends were not probed; both have no authentication unless a security extension or proxy is added. New probes `kafka-rest` (8082, `GET /v3/clusters`; `kind: KafkaClusterList` and every element a `KafkaCluster` with an ID → high: reads/produces with the proxy's Kafka principal; cluster count only, IDs not recorded) and `schema-registry` (8081, `GET /config`; compatibilityLevel must be one of the seven documented values → medium: schema writes, compatibility NONE, subject deletion). No topics or subjects are listed.
+- Test: `TestProbeKafkaREST` (real-shaped v3 reply, ID must not leak, 8 look-alikes, 401), `TestProbeSchemaRegistry` (3 accepted replies incl. newer extra fields, 8 look-alikes, 401); fuzz list and seeds; request-safety test covers both. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T06:37Z loop A: done (gap: Kafka REST Proxy / Schema Registry).
