@@ -1419,3 +1419,10 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeMimir` (open, empty, cut list, multi-tenant; request counts; no tenant/credential header; label names must not leak), `TestProbeMimirLookalikes` (15 cases incl. prefixed Prometheus build info, Loki build info, error status, non-string labels, short broken reply); fuzz list and seed (fuzzed 8 s); request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T07:09Z loop C: done (gap: Grafana Mimir / Cortex).
 - 2026-12-10T07:10Z loop C: in progress — gap: single-node VictoriaMetrics without authentication (8428; every metric readable, import/delete series)
+
+
+## 2026-12-10 — loop B (gap: ZooKeeper AdminServer)
+
+- Gap (false negative): only ZooKeeper's client port was probed. The AdminServer (Jetty, 8080, on by default since 3.5) answers the monitoring commands over HTTP without authentication even when the four-letter-word whitelist is closed: configuration and quorum peers, JVM environment, client addresses, session/ephemeral dumps, watches. New probe `zookeeper-admin`: `GET /commands/srvr`; `command: srvr`, `error: null`, a `server_stats` object, a non-negative `node_count` and a dotted version prefix → low (version and znode count only). `envi`/`environment`, `dump`, `conf`/`configuration`, `set_trace_mask`, `snapshot`, `restore` added to the request guard.
+- Test: `TestProbeZooKeeperAdmin` (build hash must not leak), `TestProbeZooKeeperAdminLookalikes` (11 bodies; 401/403/404), `TestZKVersion` (first run caught a 19-digit string cut to 16 instead of rejected), `FuzzZKVersion`; fuzz list and seed (fuzzed); request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T07:09Z loop B: done (gap: ZooKeeper AdminServer).

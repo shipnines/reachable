@@ -130,7 +130,7 @@ func FuzzHTTPProbeBodies(f *testing.F) {
 		`{"dagster_webserver_version":"1.9.3\n","dagster_version":"1.9.3","dagster_graphql_version":"1.9.3"}`,
 		`["standalone\n","b"]`,
 		`{"type":"collection","resourceType":"volume","data":[{"type":"volume","name":"a\n"}]}`, `{"tagNames":["a\n"]}`,
-		`{"task-types":["a\n"]}`, `<title>Home - Mongo Express</title><a href="/db/a\n/">`, `{"data":{"versionCli":"1.0\n","userManagement":{"showSetupOnFirstLoad":true}}}`, `[{"id":"a\n","name":"b","attempts":[{}]}]`, `{"about":{"title":"NiFi","version":"1.0\n","uri":"x/nifi-api/"}}`, `{"ExecutorState":{"state":"A_B\n"},"version":1}`, `{"status":"success","data":["a\n"]}`} {
+		`{"task-types":["a\n"]}`, `<title>Home - Mongo Express</title><a href="/db/a\n/">`, `{"data":{"versionCli":"1.0\n","userManagement":{"showSetupOnFirstLoad":true}}}`, `[{"id":"a\n","name":"b","attempts":[{}]}]`, `{"about":{"title":"NiFi","version":"1.0\n","uri":"x/nifi-api/"}}`, `{"ExecutorState":{"state":"A_B\n"},"version":1}`, `{"status":"success","data":["a\n"]}`, `{"command":"srvr","error":null,"version":"3.8\n","node_count":1,"server_stats":{}}`} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, body string) {
@@ -143,7 +143,7 @@ func FuzzHTTPProbeBodies(f *testing.F) {
 		for _, p := range probes {
 			switch p.name {
 			case "kubelet-healthz", "kubelet-readonly": // plain HTTP; the kubelet API (10250) needs TLS and stays out
-			case "qdrant", "mimir", "kong-admin", "weaviate", "chroma", "kafka-ui", "meilisearch", "redisinsight", "netdata", "cadvisor", "dask", "kafka-rest", "schema-registry", "temporal-ui", "kube-state-metrics", "dagster", "pulsar-admin", "longhorn", "tempo", "flower", "mongo-express", "n8n", "spark-ui", "nifi", "cruise-control":
+			case "qdrant", "mimir", "kong-admin", "weaviate", "chroma", "kafka-ui", "meilisearch", "redisinsight", "netdata", "cadvisor", "dask", "kafka-rest", "schema-registry", "temporal-ui", "kube-state-metrics", "dagster", "pulsar-admin", "longhorn", "tempo", "flower", "mongo-express", "n8n", "spark-ui", "nifi", "cruise-control", "zookeeper-admin":
 			case "ollama", "openai-api", "jupyter", "mlflow", "s3", "clickhouse", "influxdb", "envoy-admin", "istiod-debug",
 				"traefik-api", "haproxy-stats", "spring-actuator", "linkerd-admin", "docker-registry", "harbor", "nexus",
 				"airflow", "tekton-dashboard", "grafana", "jenkins", "kibana", "argocd", "k8s-dashboard", "prometheus",
@@ -220,6 +220,17 @@ func FuzzSentinelInfo(f *testing.F) {
 		n, _ := readSentinelInfo(bufio.NewReader(strings.NewReader(data)))
 		if n < -1 {
 			t.Fatalf("count %d", n)
+		}
+	})
+}
+
+func FuzzZKVersion(f *testing.F) {
+	f.Add("3.8.4-9316c2a7, built on x")
+	f.Add("1234567890123456789")
+	f.Fuzz(func(t *testing.T, s string) {
+		v := zkVersion(s)
+		if len(v) > 16 || strings.ContainsAny(v, "-\n ") {
+			t.Fatalf("zkVersion(%q) = %q", s, v)
 		}
 	})
 }

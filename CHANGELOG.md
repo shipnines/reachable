@@ -74,6 +74,7 @@ public interface.
 
 ### Added
 
+- `network.unauth_services.zookeeper_admin` (low, port 8080): ZooKeeper AdminServer (`/commands/srvr`; version and znode count) answering without authentication — on by default since 3.5 and open even where four-letter words are disabled on the client port; configuration, environment, client and session dumps are readable. `envi`, `dump`, `conf` and the write commands are never requested.
 - Attack paths: `network.unauth_services.nifi` and `n8n_uninitialized` join "Run commands in other pods"; `kafka_rest` and `pulsar_admin` join "Dump an unauthenticated data store" (with egress).
 - `network.unauth_services.cruise_control` (high, port 9090): Kafka Cruise Control REST API (`/kafkacruisecontrol/state?substates=executor`, executor state only) answering without authentication — anyone can rebalance, remove/demote/add brokers and stop executions.
 - `network.unauth_services.nifi` (critical, ports 8080/8443): Apache NiFi `/nifi-api/flow/about` answering without credentials — an unsecured instance (plain HTTP, the default before 1.14) or anonymous access. Anyone can start an ExecuteProcess/ExecuteScript processor (commands on every node) and read all flowing data. Version only; NiFi Registry is not matched.

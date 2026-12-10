@@ -50,6 +50,7 @@ var probes = []probe{
 	{"kafka", []int{9092}, probeKafka},
 	{"activemq", []int{61616}, probeActiveMQ},
 	{"zookeeper", []int{2181}, probeZooKeeper},
+	{"zookeeper-admin", []int{8080}, probeZooKeeperAdmin},
 	{"rabbitmq", []int{15672}, probeRabbitMQ},
 	{"consul", []int{8500}, probeConsul},
 	{"docker-api", []int{2375}, probeDockerAPI},
