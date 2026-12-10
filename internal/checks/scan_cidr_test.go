@@ -173,3 +173,42 @@ func TestUnauthServicesBudgetForKnownTargets(t *testing.T) {
 		t.Fatalf("API discovery budget = %v, want >= %v", b, want)
 	}
 }
+
+// The /22 limit counts distinct addresses: duplicates and ranges inside
+// another range add nothing; disjoint ranges add up.
+func TestParseScanCIDRs(t *testing.T) {
+	cases := []struct {
+		in      []string
+		want    []string
+		wantErr bool
+	}{
+		{in: []string{"10.0.0.0/24", "10.0.0.0/24"}, want: []string{"10.0.0.0/24"}},
+		{in: []string{"10.0.0.0/22", "10.0.1.0/24"}, want: []string{"10.0.0.0/22"}},
+		{in: []string{"10.0.1.0/24", "10.0.0.0/22"}, want: []string{"10.0.0.0/22"}},
+		{in: []string{"10.0.0.7/24", "10.0.0.0/24"}, want: []string{"10.0.0.0/24"}},
+		{in: []string{"10.0.0.0/23", "10.0.2.0/23"}, want: []string{"10.0.0.0/23", "10.0.2.0/23"}},
+		{in: []string{"10.0.0.0/23", "10.0.2.0/23", "10.0.4.0/30"}, wantErr: true},
+		{in: []string{"10.0.0.0/22", "fd00::/118"}, wantErr: true},
+		{in: []string{"10.0.0.0/21"}, wantErr: true},
+	}
+	for _, c := range cases {
+		got, err := ParseScanCIDRs(c.in)
+		if c.wantErr {
+			if err == nil {
+				t.Errorf("%v: expected error, got %v", c.in, got)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%v: %v", c.in, err)
+			continue
+		}
+		var s []string
+		for _, p := range got {
+			s = append(s, p.String())
+		}
+		if strings.Join(s, " ") != strings.Join(c.want, " ") {
+			t.Errorf("%v: got %v, want %v", c.in, s, c.want)
+		}
+	}
+}

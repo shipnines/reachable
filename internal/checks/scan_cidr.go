@@ -38,23 +38,34 @@ func ParseScanCIDR(s string) (netip.Prefix, error) {
 	return p, nil
 }
 
-// ParsePorts parses a comma-separated --ports value.
 // ParseScanCIDRs validates every --scan-cidr range and the total: the
 // /22 limit applies to the whole scan, so several ranges together may not
-// exceed MaxScanAddresses either. Duplicate ranges are dropped.
+// exceed MaxScanAddresses either. Duplicate ranges and ranges inside
+// another given range are dropped, so the total counts distinct addresses.
 func ParseScanCIDRs(list []string) ([]netip.Prefix, error) {
-	var out []netip.Prefix
-	seen := map[netip.Prefix]bool{}
-	total := 0
+	var all []netip.Prefix
 	for _, s := range list {
 		p, err := ParseScanCIDR(s)
 		if err != nil {
 			return nil, err
 		}
-		if seen[p] {
+		all = append(all, p)
+	}
+	var out []netip.Prefix
+	total := 0
+	for i, p := range all {
+		covered := false
+		for j, q := range all {
+			// Two CIDRs overlap only when one contains the other. Keep
+			// the larger one; of equal ones, the first.
+			if i != j && q.Overlaps(p) && (q.Bits() < p.Bits() || (q.Bits() == p.Bits() && j < i)) {
+				covered = true
+				break
+			}
+		}
+		if covered {
 			continue
 		}
-		seen[p] = true
 		total += 1 << (p.Addr().BitLen() - p.Bits())
 		if total > MaxScanAddresses {
 			return nil, fmt.Errorf("--scan-cidr: ranges add up to more than %d addresses; scan them in separate runs", MaxScanAddresses)
@@ -64,6 +75,7 @@ func ParseScanCIDRs(list []string) ([]netip.Prefix, error) {
 	return out, nil
 }
 
+// ParsePorts parses a comma-separated --ports value.
 func ParsePorts(s string) ([]int, error) {
 	var out []int
 	for _, f := range strings.Split(s, ",") {

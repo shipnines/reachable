@@ -468,3 +468,10 @@ Newest entries at the bottom. One entry per iteration.
 - Fix (false positive, high): Docker and Podman named volumes (`/var/lib/docker/volumes/<name>/_data`, `/var/lib/containers/storage/volumes/<name>/_data`) were reported as `hostpath_var_lib_docker` ("runtime state of every container"). They are data volumes now; the volumes directory itself still counts.
 - Fix: with the host root mounted at two places, submounts under the second mount point were silently dropped from the evidence; the one `hostpath_root` finding now lists all its mount points and every folded submount.
 - Tests: `TestHostMountsIgnoresDataVolumes`, `TestHostMountsHostRootTwice` (both fail before the fix), `TestHostMountsHostRootByDevice`, `TestIsNamedVolume`; `TestHostMountsPrivileged` fixture now has an OS tree under `/host`.
+
+## 2026-12-10 — loop B (review: --scan-cidr, --expect-deny, node-local probes)
+
+- Fix: the `--scan-cidr` total limit counted overlapping ranges twice, so `10.0.0.0/22` plus `10.0.1.0/24` (1024 distinct addresses) was refused. Ranges inside another given range are now dropped before counting (targets were already de-duplicated by `mergeTargets`, so only the limit was wrong). `ParseScanCIDRs` had no test; `TestParseScanCIDRs` covers duplicates, containment in either order, unaligned input, disjoint ranges adding up, mixed IPv4/IPv6 totals and the /22 refusal.
+- Doc comments: `ParsePorts` and `runtimeMetricMarkers` comments sat above the wrong declarations.
+- Reviewed without changes: `network.expect_deny` (per-port canary dedupe, interception downgrade, budget is an upper bound, DNS errors → unresolved), node-local probes (GET-only, metrics streamed with an 8 MiB cap, kubelet healthz requires body `ok`).
+- 2026-12-10T00:47Z loop B: review pass finished; 4 fixes this session (2 false positives in host.mounts, 1 host-root evidence gap, 1 scan-cidr limit), all with tests.

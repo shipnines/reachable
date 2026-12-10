@@ -79,7 +79,6 @@ func probeNodeExporter(ctx context.Context, env *check.Env, addr string) (*check
 	}, nil
 }
 
-// runtimeMetricMarkers identify container runtime metrics.
 // nodeExporterMarkers are node-exporter metric families; node_boot_time
 // and node_cpu sort near the top, the build info further down.
 var nodeExporterMarkers = []string{"node_exporter_build_info", "node_uname_info", "node_boot_time_seconds", "node_cpu_seconds_total"}
@@ -119,6 +118,7 @@ func metricsContain(ctx context.Context, env *check.Env, url string, markers []s
 	return resp.StatusCode, false, nil
 }
 
+// runtimeMetricMarkers identify container runtime metrics.
 var runtimeMetricMarkers = []string{"containerd_", "container_runtime_crio", "crio_", "engine_daemon_"}
 
 func probeRuntimeMetrics(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
