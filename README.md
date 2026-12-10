@@ -135,7 +135,9 @@ selects the copied labels never sends it traffic.
 collect their reports. `reachable merge` combines them into one report:
 findings grouped by namespace/pod (worst first) and a reachability matrix of
 which namespace reaches which endpoint, with connected `--expect-deny`
-targets marked "should be denied".
+targets marked "should be denied". Sources whose checks failed (for example
+on `--max-duration`) list those checks, so an incomplete scan never reads as
+clean. Only scan reports are accepted as input, not an earlier merge output.
 
 ```sh
 helm install reachable deploy/helm/reachable --set mode=fleet --set 'namespaces={shop,payments,batch}'

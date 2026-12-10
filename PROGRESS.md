@@ -706,3 +706,10 @@ Newest entries at the bottom. One entry per iteration.
 - 2026-12-10T02:45Z loop A: done (api_anonymous namespace grants).
 - Polish: Spark REST evidence shows the numeric status ("-> 200 from Spark 3.5.1") instead of the status text. 2026-12-10T02:46Z loop A.
 - 2026-12-10T02:46Z loop A: in progress — gap: Selenium Grid probe (SeleniumGreed-style RCE)
+
+## 2026-12-10 — loop B (review: reachable merge)
+
+- Bug (false clean): `reachable merge` summarised each source only by its findings, so a pod whose checks failed (`--max-duration` budget, API errors) showed "0 findings / —" exactly like a clean pod, and its missing matrix rows looked like blocked paths. `Source` now has `failed_checks`; the Markdown sources table has a "Failed checks" column plus a warning line, and incomplete sources sort between sources with findings and clean ones. `TestMergeShowsFailedChecks`.
+- Bug: `ReadReport` (used by `merge` and `--baseline`) accepted any JSON with `"tool": "reachable"`, including a merged report, which has no `results` and so read as an empty, clean scan (merge-of-merge silently dropped everything; as a baseline every finding became "new"). Documents with a `kind` are now refused with an explanation. `TestReadReportRefusesMergedReport`.
+- Reviewed without changes: matrix edge dedupe and expect_deny precedence (grid and list modes), legacy evidence target parsing, Markdown sanitising of remote strings, `--out` close error handling.
+- 2026-12-10T02:45Z loop B: done (merge review).

@@ -19,6 +19,9 @@ type Source struct {
 	GeneratedAt time.Time      `json:"generated_at"`
 	Worst       check.Severity `json:"worst"`
 	Total       int            `json:"total"`
+	// Failed lists the checks that ended with an error in this source's
+	// scan. A source with failed checks and no findings is not clean.
+	Failed []string `json:"failed_checks,omitempty"`
 }
 
 // Label is "namespace/pod" (with placeholders for unknown parts).
@@ -51,7 +54,8 @@ type Merged struct {
 	Matrix      []Edge           `json:"matrix"`
 }
 
-// Merge combines reports. Sources are ordered worst first, then by label;
+// Merge combines reports. Sources are ordered worst first (with findings,
+// then with failed checks, then clean), then by label;
 // findings by source order, then worst first.
 func Merge(reports []*Report, now time.Time) *Merged {
 	type item struct {
@@ -70,6 +74,11 @@ func Merge(reports []*Report, now time.Time) *Merged {
 				s.Worst = f.Severity
 			}
 		}
+		for _, res := range r.Results {
+			if res.Status == check.StatusError {
+				s.Failed = append(s.Failed, res.Check)
+			}
+		}
 		items = append(items, item{s, r})
 	}
 	sort.SliceStable(items, func(i, j int) bool {
@@ -79,6 +88,10 @@ func Merge(reports []*Report, now time.Time) *Merged {
 		}
 		if a.Worst != b.Worst {
 			return a.Worst > b.Worst
+		}
+		// An incomplete scan is not as good as a clean one.
+		if (len(a.Failed) > 0) != (len(b.Failed) > 0) {
+			return len(a.Failed) > 0
 		}
 		return a.Label() < b.Label()
 	})
@@ -165,15 +178,24 @@ func (m *Merged) WriteMarkdown(w io.Writer) error {
 	p("# reachable cluster report\n\n")
 	p("_Merged %d report(s) on %s_\n\n", len(m.Sources), m.GeneratedAt.Format(time.RFC3339))
 
-	p("## Sources\n\n| Namespace / pod | Findings | Worst | Scanned |\n|---|---|---|---|\n")
+	p("## Sources\n\n| Namespace / pod | Findings | Worst | Failed checks | Scanned |\n|---|---|---|---|---|\n")
+	incomplete := 0
 	for _, s := range m.Sources {
 		worst := "—"
 		if s.Total > 0 {
 			worst = strings.ToUpper(s.Worst.String())
 		}
-		p("| %s | %d | %s | %s |\n", cell(s.Label()), s.Total, worst, s.GeneratedAt.UTC().Format(time.RFC3339))
+		failed := "—"
+		if len(s.Failed) > 0 {
+			incomplete++
+			failed = cell(strings.Join(s.Failed, ", "))
+		}
+		p("| %s | %d | %s | %s | %s |\n", cell(s.Label()), s.Total, worst, failed, s.GeneratedAt.UTC().Format(time.RFC3339))
 	}
 	p("\n")
+	if incomplete > 0 {
+		p("**%d source(s) did not finish every check**: a source with failed checks may have more findings than shown, and its missing matrix rows do not mean the path is blocked.\n\n", incomplete)
+	}
 
 	p("## Findings by source\n\n")
 	if len(m.Findings) == 0 {

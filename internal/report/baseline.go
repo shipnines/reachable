@@ -30,13 +30,23 @@ type BaselineSummary struct {
 
 // ReadReport parses a JSON report written by WriteJSON.
 func ReadReport(r io.Reader) (*Report, error) {
-	var rep Report
-	if err := json.NewDecoder(r).Decode(&rep); err != nil {
+	var raw struct {
+		Report
+		// Kind is set on other reachable documents, such as the output of
+		// `reachable merge` ("merge"). Those carry no check results, so
+		// reading one as a scan report would silently look clean.
+		Kind string `json:"kind"`
+	}
+	if err := json.NewDecoder(r).Decode(&raw); err != nil {
 		return nil, fmt.Errorf("baseline: %w", err)
 	}
-	if rep.Tool != "reachable" {
+	if raw.Tool != "reachable" {
 		return nil, fmt.Errorf("baseline: not a reachable JSON report")
 	}
+	if raw.Kind != "" {
+		return nil, fmt.Errorf("baseline: this is a reachable %q document, not a scan report (reachable scan --format json)", raw.Kind)
+	}
+	rep := raw.Report
 	return &rep, nil
 }
 

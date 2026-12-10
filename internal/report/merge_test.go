@@ -101,3 +101,54 @@ func TestMergeSanitizes(t *testing.T) {
 		}
 	}
 }
+
+// A pod whose checks failed has no findings, but it is not clean: the
+// merged report must say which checks did not finish.
+func TestMergeShowsFailedChecks(t *testing.T) {
+	clean := podReport("a", "clean")
+	broken := New("v0.2", &check.Context{Namespace: "z", Hostname: "broken"}, []check.Result{
+		{Check: "network.unauth_services", Status: check.StatusError, Note: "budget exceeded"},
+		{Check: "cloud.metadata", Status: check.StatusError},
+		{Check: "host.privileges", Status: check.StatusOK},
+	}, time.Unix(100, 0))
+	m := Merge([]*Report{clean, broken}, time.Unix(200, 0))
+	if m.Sources[0].Label() != "z/broken" || strings.Join(m.Sources[0].Failed, ",") != "network.unauth_services,cloud.metadata" {
+		t.Fatalf("sources %+v (incomplete before clean)", m.Sources)
+	}
+	if len(m.Sources[1].Failed) != 0 {
+		t.Errorf("clean source has failed checks %+v", m.Sources[1])
+	}
+	var md bytes.Buffer
+	if err := m.WriteMarkdown(&md); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"| z/broken | 0 | — | network.unauth_services, cloud.metadata |", "| a/clean | 0 | — | — |", "**1 source(s) did not finish every check**"} {
+		if !strings.Contains(md.String(), s) {
+			t.Errorf("markdown missing %q:\n%s", s, md.String())
+		}
+	}
+	var js bytes.Buffer
+	if err := m.WriteJSON(&js); err != nil || !strings.Contains(js.String(), `"failed_checks": [`) {
+		t.Fatalf("json %v:\n%s", err, js.String())
+	}
+}
+
+// A merged report fed back into merge (or used as --baseline) has no check
+// results; it must be refused instead of reading as an empty, clean scan.
+func TestReadReportRefusesMergedReport(t *testing.T) {
+	var js bytes.Buffer
+	if err := Merge([]*Report{podReport("a", "p", check.Finding{ID: "x.y", Severity: check.High})}, time.Unix(0, 0)).WriteJSON(&js); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadReport(&js); err == nil || !strings.Contains(err.Error(), `"merge"`) {
+		t.Fatalf("merged report accepted as a scan report: %v", err)
+	}
+	var scan bytes.Buffer
+	if err := podReport("a", "p", check.Finding{ID: "x.y", Severity: check.High}).WriteJSON(&scan); err != nil {
+		t.Fatal(err)
+	}
+	r, err := ReadReport(&scan)
+	if err != nil || len(r.Findings()) != 1 {
+		t.Fatalf("scan report: %v %+v", err, r)
+	}
+}
