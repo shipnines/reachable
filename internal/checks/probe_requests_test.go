@@ -27,6 +27,11 @@ var forbiddenProbePaths = []string{
 	"/flushall", "/shutdown", "/quitquitquit", "/healthcheck/fail", "/logging", "/cpuprofiler",
 	"/v1/sys/seal", "/v1/sys/unseal", "/v1/auth/", "/scriptText", "/script", "/v1/submissions/create",
 	"/api/jobs/submit", "/v3/kv/put", "/v3/kv/deleterange", "/v3/auth/", "/kill", "/restart",
+	// Probes added since: their state-changing or secret-bearing neighbours.
+	"/status/config", "/admin/tsdb", "/-/reload", "/-/quit", "/api/v2/status", "/silences", "/metrics/job",
+	"/loki/api/v1/query", "/loki/api/v1/tail", "/status/properties", "/druid/v2", "/connectors", "/jars",
+	"/api/notebook", "/run", "/validate/code", "/auto_login", "/prompt", "/manager/", "/upload", "/admin/init",
+	"/exec", "/create_deployment_flow_run", "/promote", "/terminal",
 }
 
 // Every HTTP probe, against a server that answers whatever it is asked,
