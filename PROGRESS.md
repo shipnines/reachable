@@ -1235,3 +1235,4 @@ Newest entries at the bottom. One entry per iteration.
 - Attack path `container_escape_node_secrets` now takes `host.runtime_socket.>=critical` so the medium form does not chain; catalog minimum for `host.runtime_socket` is medium.
 - Test: `TestRuntimeSocketHostBus` (7 cases + `/etc/ssl/private` negative); `TestAttackPathPrefixPatterns` gives the docker socket its real critical severity and checks a medium bus socket does not chain; userns condition mutation-checked. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T06:17Z loop C: done (gap: host D-Bus / systemd socket).
+- 2026-12-10T06:19Z loop C: in progress — gap: secrets.files misses build-tool registry credentials (Maven, Gradle, Cargo, RubyGems, Yarn, Composer, NuGet), GitLab CLI and AWS CLI/SSO token caches
