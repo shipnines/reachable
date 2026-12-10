@@ -34,6 +34,9 @@ func TestProbeAIServices(t *testing.T) {
 		{"zeppelin", probeZeppelin, "/api/security/ticket", `{"status":"OK","message":"","body":{"principal":"anonymous","ticket":"secret-ticket","roles":"[]"}}`, "network.unauth_services.zeppelin", check.Critical, "secret-ticket", "principal \"anonymous\""},
 		{"comfyui", probeComfyUI, "/system_stats", `{"system":{"os":"posix","ram_total":67108864,"ram_free":1,"comfyui_version":"0.3.40","python_version":"3.12.3 (main) [GCC 13.2.0]","pytorch_version":"2.7.0+cu128","embedded_python":false,"argv":["main.py","--listen","0.0.0.0","--secret-arg"]},"devices":[{"name":"cuda:0 secret-gpu-name","type":"cuda","index":0,"vram_total":1,"vram_free":1}]}`, "network.unauth_services.comfyui", check.High, "secret-", "(ComfyUI 0.3.40, 1 device(s);"},
 		{"comfyui old", probeComfyUI, "/system_stats", `{"system":{"os":"nt","python_version":"3.10.9","embedded_python":true},"devices":[]}`, "network.unauth_services.comfyui", check.High, "", "(ComfyUI, 0 device(s);"},
+		{"langflow vulnerable", probeLangflow, "/api/v1/version", `{"version":"1.2.0","main_version":"1.2.0","package":"Langflow"}`, "network.unauth_services.langflow_rce", check.Critical, "", "Langflow 1.2.0 (version-based"},
+		{"langflow base", probeLangflow, "/api/v1/version", `{"version":"0.0.99","main_version":"1.0.19.post2","package":"Langflow Base"}`, "network.unauth_services.langflow_rce", check.Critical, "", "Langflow 1.0.19.post2"},
+		{"langflow fixed", probeLangflow, "/api/v1/version", `{"version":"1.4.2","main_version":"1.4.2","package":"Langflow"}`, "network.unauth_services.langflow", check.Info, "", "Langflow 1.4.2 (login requirement not tested"},
 		{"kubeflow pipelines", probeKubeflowPipelines, "/apis/v1beta1/healthz", `{"commit_sha":"secret-sha","tag_name":"2.2.0","multi_user":false,"pipeline_store":"database"}`, "network.unauth_services.kubeflow_pipelines", check.Critical, "secret-sha", "Pipelines 2.2.0, multi_user=false"},
 	}
 	for _, tc := range cases {
@@ -170,6 +173,9 @@ func TestProbeAIServicesShapes(t *testing.T) {
 		{"comfyui no embedded flag", probeComfyUI, "/system_stats", `{"system":{"os":"posix","python_version":"3.12"},"devices":[]}`},
 		{"other system stats", probeComfyUI, "/system_stats", `{"cpu":1,"memory":2}`},
 		{"comfyui null", probeComfyUI, "/system_stats", `null`},
+		{"langflow other package", probeLangflow, "/api/v1/version", `{"version":"1.2.0","main_version":"1.2.0","package":"flowise"}`},
+		{"langflow no main version", probeLangflow, "/api/v1/version", `{"version":"1.2.0","package":"Langflow"}`},
+		{"other version reply", probeLangflow, "/api/v1/version", `{"version":"1.2.0"}`},
 		{"short broken list", probeJupyter, "/api/kernels", `[{"id":"k1","name":"python3"},{"id":`},
 	}
 	for _, tc := range cases {
@@ -251,6 +257,17 @@ func TestJSONList(t *testing.T) {
 			if !(tc.ok == false && ok == false) {
 				t.Errorf("jsonList(%q, %q) = %d, %v, %v; want %d, %v, %v", tc.body, tc.key, len(elems), complete, ok, tc.n, tc.complete, tc.ok)
 			}
+		}
+	}
+}
+
+func TestLangflowBefore13(t *testing.T) {
+	for v, want := range map[string]bool{
+		"1.2.0": true, "1.0.19.post2": true, "0.6.19": true, "1.3.0": false, "1.3": false, "1.10.1": false,
+		"2.0.0": false, "1.2rc1": true, "": false, "1": false, "x.y": false, "-1.2.0": false,
+	} {
+		if got := langflowBefore13(v); got != want {
+			t.Errorf("langflowBefore13(%q) = %v, want %v", v, got, want)
 		}
 	}
 }

@@ -67,6 +67,7 @@ var probes = []probe{
 	{"weave-scope", []int{4040}, probeWeaveScope},
 	{"zeppelin", []int{8080}, probeZeppelin},
 	{"comfyui", []int{8188}, probeComfyUI},
+	{"langflow", []int{7860}, probeLangflow},
 	{"ray", []int{8265}, probeRay},
 	{"mlflow", []int{5000}, probeMLflow},
 	// Storage, analytics and messaging.

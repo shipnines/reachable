@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/rsk0-app/reachable/internal/check"
@@ -247,4 +248,66 @@ func probeComfyUI(ctx context.Context, env *check.Env, addr string) (*check.Find
 		Evidence:    fmt.Sprintf("%s -> 200 without credentials (ComfyUI%s, %d device(s); command line and device names not recorded; nothing queued)", url, version, len(st.Devices)),
 		Remediation: "Put ComfyUI behind an authenticating proxy, bind it to localhost (no --listen 0.0.0.0) where it is used by one person, keep ComfyUI-Manager at security_level normal or stricter, and restrict port 8188 with NetworkPolicy.",
 	}, nil
+}
+
+// probeLangflow asks a Langflow server for its version, which it reports
+// without authentication. Releases before 1.3.0 let anyone run Python on
+// the server through the code validation endpoint (CVE-2025-3248, exploited
+// in the wild); that endpoint is never called. Newer releases are reported
+// as info only: whether they need a login (AUTO_LOGIN) cannot be told
+// without fetching a session token, which is never done.
+func probeLangflow(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/api/v1/version", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	var v struct {
+		Version     string `json:"version"`
+		MainVersion string `json:"main_version"`
+		Package     string `json:"package"`
+	}
+	if json.Unmarshal([]byte(body), &v) != nil || v.Version == "" || v.MainVersion == "" ||
+		!strings.HasPrefix(strings.ToLower(v.Package), "langflow") {
+		return nil, nil
+	}
+	version := truncate(v.MainVersion, 20)
+	if langflowBefore13(v.MainVersion) {
+		return &check.Finding{
+			ID:       "network.unauth_services.langflow_rce",
+			Severity: check.Critical,
+			Title:    "Langflow version allows unauthenticated code execution (CVE-2025-3248)",
+			Impact: "Langflow before 1.3.0 runs Python sent to its code validation endpoint without authentication: anyone who reaches it " +
+				"executes code on the server with its API keys for LLM providers, vector stores and databases (exploited in the wild).",
+			Evidence:    url + " -> 200, Langflow " + version + " (version-based; the vulnerable endpoint was not called)",
+			Remediation: "Upgrade Langflow to 1.3.0 or later, turn AUTO_LOGIN off and require API keys, rotate the credentials stored in its flows, and restrict port 7860 with NetworkPolicy.",
+		}, nil
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.langflow",
+		Severity: check.Info,
+		Title:    "Langflow server is reachable",
+		Impact: "Langflow runs flows that call code and LLM providers with stored API keys; with AUTO_LOGIN on (its default in many " +
+			"releases) anyone who reaches it is logged in as a superuser and can edit and run flows.",
+		Evidence:    url + " -> 200, Langflow " + version + " (login requirement not tested; no token fetched)",
+		Remediation: "Set LANGFLOW_AUTO_LOGIN=false with a superuser password, require API keys for the API, and restrict port 7860 with NetworkPolicy to the clients that need it.",
+	}, nil
+}
+
+// langflowBefore13 reports whether a Langflow version such as "1.2.0" or
+// "1.0.19.post2" is older than 1.3.0. Unparseable versions are not.
+func langflowBefore13(v string) bool {
+	parts := strings.SplitN(v, ".", 3)
+	if len(parts) < 2 {
+		return false
+	}
+	major, err1 := strconv.Atoi(parts[0])
+	digits := parts[1]
+	if i := strings.IndexFunc(digits, func(r rune) bool { return r < '0' || r > '9' }); i >= 0 {
+		digits = digits[:i] // "2rc1" -> "2"
+	}
+	minor, err2 := strconv.Atoi(digits)
+	if err1 != nil || err2 != nil || major < 0 || minor < 0 {
+		return false
+	}
+	return major < 1 || (major == 1 && minor < 3)
 }

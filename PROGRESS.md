@@ -933,3 +933,9 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: AI table cases (current and pre-`comfyui_version` reply; argv/GPU name must not leak), five look-alikes, fuzz target seed. Catalog, docs/checks.md, README, CHANGELOG updated (CHANGELOG also lists this session's two fixes).
 - 2026-12-10T04:15Z loop C: done (ComfyUI).
 - 2026-12-10T04:15Z loop C: in progress — gap: Langflow before 1.3.0 (CVE-2025-3248 unauthenticated code execution)
+
+## 2026-12-10 — loop C (gap: Langflow)
+
+- Gap: Langflow before 1.3.0 runs Python posted to `/api/v1/validate/code` without authentication (CVE-2025-3248, in CISA KEV). New probe `langflow` (7860): one `GET /api/v1/version` (`version`, `main_version`, `package` starting with "Langflow"); `main_version` < 1.3.0 → critical `langflow_rce` (version-based wording, endpoint never called), otherwise info `langflow` (AUTO_LOGIN not tested: that would fetch a session token). `langflow_rce` joins `exec_into_other_pods`.
+- Tests: AI table cases (1.2.0, Langflow Base 1.0.19.post2, 1.4.2), three look-alikes, `TestLangflowBefore13` (12 versions incl. rc and unparseable), fuzz seed. Catalog, docs/checks.md, README, CHANGELOG updated.
+- 2026-12-10T04:17Z loop C: done (Langflow).

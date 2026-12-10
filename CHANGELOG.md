@@ -58,6 +58,7 @@ public interface.
 
 ### Added
 
+- `network.unauth_services.langflow_rce` (critical) / `network.unauth_services.langflow` (info), port 7860: Langflow `/api/v1/version` without authentication; before 1.3.0 the code validation endpoint runs Python for anyone (CVE-2025-3248, exploited in the wild), reported version-based without calling it. Newer releases are info only: no session token is fetched to test AUTO_LOGIN. The critical finding joins `exec_into_other_pods`.
 - `network.unauth_services.comfyui` (high, port 8188): ComfyUI answering `/system_stats` without authentication (workflows on its GPUs, file upload, every image readable; ComfyUI-Manager node installs or code-evaluating custom nodes turn that into code execution). Version and device count only; command line and device names not recorded, nothing queued.
 - `k8s.rbac.secret_token_mint` (critical): create plus get/list/watch on Secrets lets the pod create a `kubernetes.io/service-account-token` Secret for any ServiceAccount in scope and read back the non-expiring token the controller fills in. Either permission alone is not reported (read alone stays `secrets_read`); limited by resourceNames → medium. Part of `token_to_cluster_admin`. A `*` verb on secrets is now rated critical by `k8s.rbac.wildcard` for the same reason.
 - `network.unauth_services.prometheus` is high instead of medium when `/api/v1/status/flags` shows `--web.enable-admin-api` (delete series, snapshots) or `--web.enable-lifecycle` (reload, shut down); the evidence names which. One extra GET of flag values.

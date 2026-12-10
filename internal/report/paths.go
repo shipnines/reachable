@@ -124,6 +124,7 @@ var (
 		"network.unauth_services.weave_scope",
 		"network.unauth_services.zeppelin",
 		"network.unauth_services.prefect",
+		"network.unauth_services.langflow_rce",
 	}
 	openDataStores = []string{
 		"network.unauth_services.redis",
