@@ -1519,3 +1519,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test gap: `FuzzHTTPProbeBodies` picked its probes from a hand-kept switch; a new HTTP probe left off it was silently never fuzzed. The list now lives in `fuzzedHTTPProbe`, and `TestFuzzCoversHTTPProbes` runs every probe against a plain-HTTP server answering `{}` and fails for any probe that sent a request but is not on the list (at least 40 HTTP probes must be seen, so a broken server cannot pass vacuously). Verified it fails when a listed probe is removed; all current HTTP probes are covered.
 - 2026-12-10T07:31Z loop C: done (review: fuzz coverage of HTTP probes).
 - 2026-12-10T07:33Z loop C: in progress — gap: Grafana Alloy HTTP server reachable (12345; pipeline UI, support bundle, pprof, config reload — no authentication)
+
+## 2026-12-10 — loop C (gap: Grafana Alloy)
+
+- Gap (false negative): Grafana Alloy (12345; the Helm chart binds it to 0.0.0.0) was not probed. Its HTTP server has no authentication: pipeline UI with component arguments and endpoints, `/-/support` bundle, pprof, live debugging and `/-/reload`. New probe `alloy`: one `GET /-/ready`; exactly "Alloy is ready." with 200 → medium `network.unauth_services.alloy`. Support, pprof, GraphQL and live-debug paths added to the request guard.
+- Test: `TestProbeAlloy` (with/without newline; Prometheus and Grafana Agent readiness texts, suffix, 503/401/404 stay silent); on the fuzz list (enforced by `TestFuzzCoversHTTPProbes`); request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T07:34Z loop C: done (gap: Grafana Alloy).
