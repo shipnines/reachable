@@ -89,7 +89,15 @@ func (r *Report) ApplyBaseline(base *Report) {
 
 	var baseFindings []check.Finding
 	for _, res := range base.Results {
-		baseFindings = append(baseFindings, res.Findings...)
+		for _, f := range res.Findings {
+			// The runner fills Finding.Check, but a baseline written by
+			// other tooling may only name the check on its result; without
+			// it every finding would count as not re-checked.
+			if f.Check == "" {
+				f.Check = res.Check
+			}
+			baseFindings = append(baseFindings, f)
+		}
 	}
 	baseKeys := occurrenceKeys(baseFindings)
 	inBase := make(map[string]bool, len(baseKeys))

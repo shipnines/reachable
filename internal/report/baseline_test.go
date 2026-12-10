@@ -134,3 +134,18 @@ func TestNoBaselineNoDiffFields(t *testing.T) {
 		t.Fatal("markdown mentions baseline without one")
 	}
 }
+
+// A baseline whose findings lack "check" (written by other tooling) still
+// pairs with the check that ran: gone findings are fixed, not "not
+// re-checked".
+func TestBaselineFindingWithoutCheckField(t *testing.T) {
+	base, err := ReadReport(strings.NewReader(`{"tool":"reachable","results":[{"check":"host.privileges","status":"findings","findings":[{"id":"host.privileges.root","severity":"medium"}]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cur := New("v", nil, []check.Result{{Check: "host.privileges", Status: check.StatusOK}}, time.Unix(0, 0))
+	cur.ApplyBaseline(base)
+	if cur.Baseline.Fixed != 1 || cur.Baseline.NotRechecked != 0 {
+		t.Fatalf("summary %+v", cur.Baseline)
+	}
+}
