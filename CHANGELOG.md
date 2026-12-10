@@ -9,6 +9,7 @@ public interface.
 
 ### Fixed
 
+- `k8s.rbac`: a rule that grants only `create` on a top-level resource with `resourceNames` grants nothing (Kubernetes cannot authorize create by name), but was reported as medium `pods_create`, `workloads_create`, `rolebindings_create`, `admission_webhooks` or `secret_token_mint`. It is now ignored; named subresource creates (`pods/exec`, `serviceaccounts/token`) still count.
 - `host.privileges` reads `/proc/self/uid_map`: in a user namespace (Kubernetes `hostUsers: false`, rootless Docker/Podman) UID 0 is an unprivileged host UID and capabilities cover only namespaced resources, so `root` is low and capability/privileged findings are capped at medium, with the host UID in the evidence. Same finding IDs. A user-namespaced "privileged" container no longer forms the node-escape attack path.
 - `reachable job --from` copies `hostUsers` and `hostAliases`: a workload in a user namespace (`hostUsers: false`) was mirrored as a host-user pod, so host checks over-reported, and names pinned in `hostAliases` resolved differently in the mirror.
 - Helm chart: container args are rendered as quoted strings; numeric `extraArgs` such as `[--concurrency, 4]` produced an integer that Kubernetes rejects in `args`.

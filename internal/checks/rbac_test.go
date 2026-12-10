@@ -525,6 +525,8 @@ func TestRBACSecretTokenMint(t *testing.T) {
 		{"create only", []string{create}, false, 0},
 		{"read only", []string{read}, false, 0},
 		{"read named", []string{create, readNamed}, true, check.Medium},
+		// create cannot be limited by name: a named create rule grants nothing.
+		{"create named", []string{`{"verbs":["create"],"apiGroups":[""],"resources":["secrets"],"resourceNames":["app-config"]}`, read}, false, 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -537,6 +539,41 @@ func TestRBACSecretTokenMint(t *testing.T) {
 			}
 			if (got != nil) != tc.want {
 				t.Fatalf("secret_token_mint = %v, want %v (%v)", got != nil, tc.want, findingIDs(fs))
+			}
+			if got != nil && got.Severity != tc.sev {
+				t.Fatalf("severity %v, want %v", got.Severity, tc.sev)
+			}
+		})
+	}
+}
+
+// RBAC cannot restrict create by resourceNames, so such a rule grants no
+// create at all; subresource creates on a named parent do honour it.
+func TestRBACNamedCreateGrantsNothing(t *testing.T) {
+	cases := []struct {
+		name, rule, id string
+		want           bool
+		sev            check.Severity
+	}{
+		{"create pod named", `{"verbs":["create"],"apiGroups":[""],"resources":["pods"],"resourceNames":["x"]}`, "k8s.rbac.pods_create", false, 0},
+		{"create rolebinding named", `{"verbs":["create"],"apiGroups":["rbac.authorization.k8s.io"],"resources":["rolebindings"],"resourceNames":["x"]}`, "k8s.rbac.rolebindings_create", false, 0},
+		{"create deployment named", `{"verbs":["create"],"apiGroups":["apps"],"resources":["deployments"],"resourceNames":["x"]}`, "k8s.rbac.workloads_create", false, 0},
+		{"create and patch deployment named", `{"verbs":["create","patch"],"apiGroups":["apps"],"resources":["deployments"],"resourceNames":["x"]}`, "k8s.rbac.workloads_create", true, check.Medium},
+		{"all verbs on named rolebinding", `{"verbs":["*"],"apiGroups":["rbac.authorization.k8s.io"],"resources":["rolebindings"],"resourceNames":["x"]}`, "k8s.rbac.rolebindings_create", true, check.Medium},
+		{"exec named pod", `{"verbs":["create"],"apiGroups":[""],"resources":["pods/exec"],"resourceNames":["x"]}`, "k8s.rbac.pods_exec", true, check.Medium},
+		{"create pod unnamed", `{"verbs":["create"],"apiGroups":[""],"resources":["pods"]}`, "k8s.rbac.pods_create", true, check.Critical},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := analyzeRules(&RulesReview{Namespace: "app", ResourceRules: mustRules(t, tc.rule)})
+			var got *check.Finding
+			for i := range fs {
+				if fs[i].ID == tc.id {
+					got = &fs[i]
+				}
+			}
+			if (got != nil) != tc.want {
+				t.Fatalf("%s = %v, want %v (%v)", tc.id, got != nil, tc.want, findingIDs(fs))
 			}
 			if got != nil && got.Severity != tc.sev {
 				t.Fatalf("severity %v, want %v", got.Severity, tc.sev)

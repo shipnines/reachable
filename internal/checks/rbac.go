@@ -448,6 +448,13 @@ func (d rbacRule) matches(rule ResourceRule) bool {
 	if !anyVerb(rule.Verbs, d.verbs) {
 		return false
 	}
+	// RBAC cannot restrict create of an object by name (the name is not
+	// known when the request is authorized), so a create-only rule with
+	// resourceNames grants nothing. Subresources (pods/exec,
+	// serviceaccounts/token) are created on a named parent and do honour it.
+	if len(rule.ResourceNames) > 0 && !d.hasSubresource() && onlyCreate(rule.Verbs, d.verbs) {
+		return false
+	}
 	if len(d.groupResources) > 0 {
 		for _, gr := range d.groupResources {
 			if (contains(rule.APIGroups, "*") || contains(rule.APIGroups, gr.group)) && resourceMatches(rule.Resources, gr.resource) {
@@ -465,6 +472,31 @@ func (d rbacRule) matches(rule ResourceRule) bool {
 		}
 	}
 	return false
+}
+
+func (d rbacRule) hasSubresource() bool {
+	for _, r := range d.resources {
+		if strings.Contains(r, "/") {
+			return true
+		}
+	}
+	for _, gr := range d.groupResources {
+		if strings.Contains(gr.resource, "/") {
+			return true
+		}
+	}
+	return false
+}
+
+// onlyCreate reports whether "create" is the only verb in want that have
+// grants.
+func onlyCreate(have, want []string) bool {
+	for _, w := range want {
+		if w != "create" && (contains(have, "*") || contains(have, w)) {
+			return false
+		}
+	}
+	return true
 }
 
 func anyVerb(have, want []string) bool {
