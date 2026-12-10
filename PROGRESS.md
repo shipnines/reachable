@@ -1339,3 +1339,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeLonghorn` (two volumes — names/namespaces must not leak, empty list, cut list), `TestProbeLonghornLookalikes` (9 bodies incl. other resource types, a Rancher error object and a short broken list, plus 401); fuzz list and seed; request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T06:48Z loop A: done (gap: Longhorn).
 - 2026-12-10T06:50Z loop A: in progress — gap: Jupyter Kernel/Enterprise Gateway missed (kernel listing off by default → 403 on /api/kernels, kernel creation still open without a token)
+
+## 2026-12-10 — loop B (gap: Redis Sentinel)
+
+- Gap (false negative): Redis Sentinel (26379) was not probed. Sentinels run without a password unless `sentinel requirepass` is set, and an open Sentinel accepts SENTINEL MONITOR/SET/REMOVE/FAILOVER: pointing a master name at an attacker's server sends every client that discovers Redis through Sentinel there, AUTH password included. New probe `redis-sentinel`: sends `INFO sentinel` (read-only), parses the RESP bulk reply (capped at 16 KiB) and requires `sentinel_masters:` inside the `# Sentinel` section → high, low with 0 masters. Master names and addresses are never recorded.
+- Test: `TestProbeRedisSentinel` (1/3/0 masters; names/addresses must not reach evidence), `TestProbeRedisSentinelLookalikes` (13 replies: -NOAUTH, -NOPERM, plain Redis empty section, other section, truncated/huge bulk, HTTP, PONG, memcached), `FuzzSentinelInfo` (fuzzed 10 s locally); TCP request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T06:50Z loop B: done (gap: Redis Sentinel).

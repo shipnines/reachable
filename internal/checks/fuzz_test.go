@@ -1,6 +1,7 @@
 package checks
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -205,6 +206,19 @@ func FuzzEtcdRangeCount(f *testing.F) {
 	f.Fuzz(func(t *testing.T, body string) {
 		if n, ok := etcdRangeCount(body); ok && n < 0 {
 			t.Fatalf("negative count %d accepted", n)
+		}
+	})
+}
+
+func FuzzSentinelInfo(f *testing.F) {
+	f.Add("$40\r\n# Sentinel\r\nsentinel_masters:1\r\nsentinel_tilt:0\r\n\r\n")
+	f.Add("-NOAUTH Authentication required.\r\n")
+	f.Add("$-1\r\n")
+	f.Add("$99999999999999999999\r\n")
+	f.Fuzz(func(t *testing.T, data string) {
+		n, _ := readSentinelInfo(bufio.NewReader(strings.NewReader(data)))
+		if n < -1 {
+			t.Fatalf("count %d", n)
 		}
 	})
 }

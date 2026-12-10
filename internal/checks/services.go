@@ -36,6 +36,7 @@ type probe struct {
 
 var probes = []probe{
 	{"redis", []int{6379}, probeRedis},
+	{"redis-sentinel", []int{26379}, probeRedisSentinel},
 	{"memcached", []int{11211}, probeMemcached},
 	{"elasticsearch", []int{9200}, probeElasticsearch},
 	{"etcd", []int{2379}, probeEtcd},
