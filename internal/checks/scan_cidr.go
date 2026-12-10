@@ -183,7 +183,7 @@ func (UnauthServices) Budget(env *check.Env) time.Duration {
 	}
 	rounds := func(n int) time.Duration { return time.Duration((n + conc - 1) / conc) }
 	var d time.Duration
-	ports := map[string]bool{}
+	canaryAddrs := map[string]bool{}
 	known := DiscoverTargets(env)
 	if n := len(known); n > 0 {
 		d += rounds(n) * 3 * env.Timeout
@@ -197,12 +197,14 @@ func (UnauthServices) Budget(env *check.Env) time.Duration {
 	if err == nil && len(ts) > 0 {
 		d += rounds(len(ts))*2*env.Timeout + 4*env.Timeout
 	}
+	// One canary job per canary address and port, as interceptedTargets
+	// de-duplicates them (two IPv4 canaries, one IPv6).
 	for _, t := range append(known, ts...) {
-		if _, port, err := net.SplitHostPort(t.Addr); err == nil {
-			ports[port] = true
+		for _, c := range canariesFor(t.Addr) {
+			canaryAddrs[c] = true
 		}
 	}
-	canaries += len(interceptCanariesV4) * len(ports)
+	canaries += len(canaryAddrs)
 	if d > 0 {
 		// Interception canaries: one unrouted dial (usually a full
 		// Timeout) per canary address and distinct open port.

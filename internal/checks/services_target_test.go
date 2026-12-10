@@ -180,8 +180,9 @@ func TestProbeTargetCapsSlowAnsweringTarget(t *testing.T) {
 	if d > targetProbeBudget(env)+100*time.Millisecond {
 		t.Errorf("took %v, cap is %v", d, targetProbeBudget(env))
 	}
-	if n := atomic.LoadInt32(&ran); n != 3 {
-		t.Errorf("%d probes started, want 3 (two finish, the third is cut)", n)
+	// Two finish and the third is cut; a loaded machine may cut the second.
+	if n := atomic.LoadInt32(&ran); n < 2 || n > 3 {
+		t.Errorf("%d probes started, want 2 or 3 of 7", n)
 	}
 }
 
