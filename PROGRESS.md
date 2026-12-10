@@ -446,3 +446,9 @@ Newest entries at the bottom. One entry per iteration.
 - Reviewed without changes: serve (scan loop, metrics, partial-scan handling), merge (fixed findings stay out of the matrix), storage/CI-CD/admin/AI probes (GET-only, bodies reduced to counts, no secret-bearing endpoints requested). Noted, not changed: Argo Workflows lists workflows cluster-wide, so a server-mode SA with only namespaced rights gives 403 and the probe stays silent (false negative); Airflow 3 moved its API to `/api/v2`.
 - 2026-12-10T00:26Z loop A: review pass finished; 3 fixes above, all with tests.
 - 2026-12-10T00:26Z loop A: in progress — review: host.sandbox, host.cgroup_escape, host.kernel, --fix snippets
+
+## 2026-12-10 — loop A (review: host.sandbox, host.cgroup_escape, host.kernel, --fix)
+
+- Test gap closed: `--fix` triggers were not tied to the check catalog (attack-path patterns were). `TestFixTriggersExist` now fails when a fix rule's trigger matches no documented finding ID; the catalog matcher is shared with `TestAttackPathPatternsExist`. All current triggers match.
+- Reviewed without changes: host.sandbox (AppArmor/SELinux label parsing, NoNewPrivs uses the effective UID), host.cgroup_escape (ro mount and super-option handling, access(2) only, never opens for writing), host.kernel (unknown-sublevel handling, Ubuntu/Debian upstream version sources, range logic), `--fix` snippets (IMDS block suppressed next to default-deny egress). Noted, not changed: CVE-2023-0386 has no stable entries, so patched 6.1.y/5.15.y kernels with a known sublevel are reported (documented over-report); `--fix` has no snippet for runtime-socket or sensitive hostPath findings.
+- 2026-12-10T00:27Z loop A: review pass finished; 1 test added.
