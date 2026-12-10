@@ -67,6 +67,10 @@ public interface.
 - Fuzz tests for the parsers of remote data (BSON, Kafka, CQL, mountinfo,
   kernel versions, HTTP probe bodies); a non-blocking `govulncheck` CI job;
   a threat model in SECURITY.md.
+- `reachable job --from FILE|-`: prints a Job that mirrors a workload's
+  reachability settings (namespace, ServiceAccount, labels, placement, host
+  namespaces, securityContext, first container's volumes, env names) and
+  runs reachable; never-ready readiness probe keeps it out of Services.
 - Demo lab: `make lab` runs reachable next to misconfigured Redis,
   PostgreSQL, MongoDB, Grafana and an Ollama mock (`lab/docker-compose.yml`)
   and checks `lab/expected.json`; a CI job runs it.

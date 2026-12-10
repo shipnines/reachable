@@ -273,3 +273,19 @@ func TestScanNotify(t *testing.T) {
 		t.Errorf("payload %s", body)
 	}
 }
+
+func TestJobFromCLI(t *testing.T) {
+	var out, errb bytes.Buffer
+	in := strings.NewReader(`{"kind":"Pod","metadata":{"name":"p","namespace":"ns","labels":{"app":"p"}},"spec":{"containers":[{"name":"c","env":[{"name":"SECRET","value":"v4lue"}]}]}}`)
+	if code := mirrorJob([]string{"--from", "-", "--", "--only", "network"}, in, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	if !strings.Contains(out.String(), `"kind": "Job"`) || strings.Contains(out.String(), "v4lue") || !strings.Contains(out.String(), `"--only"`) {
+		t.Fatalf("output:\n%s", out.String())
+	}
+	for _, args := range [][]string{{}, {"--from", "/nonexistent.json"}} {
+		if code := mirrorJob(args, strings.NewReader(""), &out, &errb); code != 64 {
+			t.Errorf("%v: exit %d, want 64", args, code)
+		}
+	}
+}

@@ -1,0 +1,6 @@
+{"apiVersion":"apps/v1","kind":"DaemonSet","metadata":{"name":"node-agent","namespace":"monitoring"},
+ "spec":{"template":{"metadata":{"labels":{"app":"node-agent","controller-revision-hash":"abc","pod-template-generation":"3"}},
+  "spec":{"hostNetwork":true,"hostPID":true,"dnsPolicy":"ClusterFirstWithHostNet",
+   "volumes":[{"name":"root","hostPath":{"path":"/"}},{"name":"sock","hostPath":{"path":"/var/run/docker.sock"}}],
+   "containers":[{"name":"agent","image":"agent:1","securityContext":{"privileged":true},
+     "volumeMounts":[{"name":"root","mountPath":"/host","readOnly":true},{"name":"sock","mountPath":"/var/run/docker.sock"}]}]}}}}

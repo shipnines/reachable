@@ -109,6 +109,26 @@ install/upgrade (`mode=job`), and writes the JSON report to the pod log, or
 as a long-running `reachable serve` Deployment with metrics
 (`mode=deployment`, see below).
 
+### Scan as a real workload (`reachable job --from`)
+
+What a pod can reach depends on its namespace, ServiceAccount, labels
+(NetworkPolicy selection), node pool, host namespaces and mounts.
+`reachable job --from` prints a Job that copies exactly those from a
+Deployment, StatefulSet, DaemonSet, ReplicaSet or Pod, and runs reachable
+in place of the app:
+
+```sh
+kubectl get deploy/api -n shop -o json | reachable job --from - | kubectl apply -f -
+kubectl -n shop logs job/reachable-mirror-api > api.json
+```
+
+Env variables keep their names but get a placeholder value (`--copy-env`
+copies Secret/ConfigMap references, never literal values). Only the first
+container's volumes are copied, PersistentVolumeClaims are dropped, and
+cloud-identity webhook env/volumes are left for the webhook to inject. The
+mirror pod has a readiness probe that never passes, so a Service that
+selects the copied labels never sends it traffic.
+
 ### Cluster view (`reachable merge`)
 
 `mode=fleet` runs one Job per namespace in `namespaces` and prints how to

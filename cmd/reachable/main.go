@@ -18,6 +18,7 @@ import (
 
 	"github.com/rsk0-app/reachable/internal/check"
 	"github.com/rsk0-app/reachable/internal/checks"
+	"github.com/rsk0-app/reachable/internal/mirror"
 	"github.com/rsk0-app/reachable/internal/notify"
 	"github.com/rsk0-app/reachable/internal/report"
 	"github.com/rsk0-app/reachable/internal/serve"
@@ -36,6 +37,8 @@ Usage:
   reachable merge [--format md|json] [--out FILE] REPORT.json...
                                combine JSON reports from several pods into a cluster report
   reachable explain ID         what a check or finding means, why it matters, how to fix it
+  reachable job --from FILE|- [--image IMG] [--copy-env] [-- SCAN ARGS]
+                               print a Job that runs reachable like a given workload (kubectl get ... -o json)
   reachable version
 
 Flags:
@@ -64,6 +67,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return serveCmd(args, stderr)
 	case "merge":
 		return merge(args, stdout, stderr)
+	case "job":
+		return mirrorJob(args, os.Stdin, stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "unknown command %q\n\n%s", cmd, usage)
 		return 64
@@ -223,6 +228,49 @@ func (s *scanner) run(ctx context.Context) *report.Report {
 	}
 	results := check.Run(ctx, env, s.selected)
 	return report.New(version, env.Context, results, time.Now())
+}
+
+func mirrorJob(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("job", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	from := fs.String("from", "", "workload manifest as JSON (Deployment, StatefulSet, DaemonSet, ReplicaSet or Pod); - for stdin")
+	defImage := "ghcr.io/rsk0-app/reachable:" + version
+	if version == "dev" {
+		defImage = "ghcr.io/rsk0-app/reachable:latest"
+	}
+	image := fs.String("image", defImage, "reachable image for the Job")
+	copyEnv := fs.Bool("copy-env", false, "copy env valueFrom/envFrom references (Secrets, ConfigMaps); literal values are never copied")
+	if err := fs.Parse(args); err != nil {
+		return 64
+	}
+	if *from == "" {
+		fmt.Fprintln(stderr, "job: --from FILE or --from - (stdin) is required")
+		return 64
+	}
+	scanArgs := []string{"scan", "--format", "json"}
+	if fs.NArg() > 0 {
+		scanArgs = append([]string{"scan"}, fs.Args()...)
+	}
+	in := stdin
+	if *from != "-" {
+		f, err := os.Open(*from)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 64
+		}
+		defer f.Close()
+		in = f
+	}
+	job, err := mirror.Build(in, mirror.Options{Image: *image, Args: scanArgs, CopyEnv: *copyEnv})
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 64
+	}
+	if err := mirror.Write(stdout, job); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	return 0
 }
 
 func merge(args []string, stdout, stderr io.Writer) int {
