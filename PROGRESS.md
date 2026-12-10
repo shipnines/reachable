@@ -1150,3 +1150,4 @@ Newest entries at the bottom. One entry per iteration.
 - `DetectContext` passes its own `InKubernetes`; the exported `DetectHostNetwork` uses `env.Context` or `KUBERNETES_SERVICE_HOST`.
 - Test: `TestDetectHostNetworkLayouts` (12 layouts: Calico IPIP pod/node, all fallback tunnels, EKS, AKS, GKE, kubenet, Cilium, kind, dind pod, Docker host, k8s node with docker0 + flannel); fallback-tunnel and dind rules mutation-checked. CHANGELOG updated. Finding ID unchanged.
 - 2026-12-10T05:47Z loop B: done (review: hostNetwork detection).
+- 2026-12-10T05:48Z loop B: in progress — review: hostPID detection (systemd PID 1 in system containers)
