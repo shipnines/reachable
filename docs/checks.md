@@ -7,7 +7,7 @@ Every check is read-only: it never writes to the system, never guesses credentia
 | ID | Category | Severity | Title |
 |---|---|---|---|
 | [`host.privileges`](#hostprivileges) | host | low – critical | Process privileges |
-| [`host.runtime_socket`](#hostruntime_socket) | host | critical | Container runtime socket |
+| [`host.runtime_socket`](#hostruntime_socket) | host | medium – critical | Container runtime socket |
 | [`host.mounts`](#hostmounts) | host | high – critical | Host mounts and namespaces |
 | [`host.sandbox`](#hostsandbox) | host | low – medium | Kernel sandboxing (seccomp, AppArmor/SELinux) |
 | [`host.cgroup_escape`](#hostcgroup_escape) | host | high | cgroup v1 release_agent escape |
@@ -44,9 +44,9 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 ## host.runtime_socket
 
-**Container runtime socket** · category `host` · severity critical
+**Container runtime socket** · category `host` · severity medium – critical
 
-**What it does.** Looks for container runtime sockets (Docker incl. its embedded containerd, containerd, CRI-O, Podman, cri-dockerd, dockershim, balena-engine, LXD, and the NRI plugin socket) at their well-known paths, and at non-standard mount points found in /proc/self/mountinfo (a bind-mounted socket file, or a host /run mounted elsewhere). The socket is only stat'ed, never spoken to.
+**What it does.** Looks for container runtime sockets (Docker incl. its embedded containerd, containerd, CRI-O, Podman, cri-dockerd, dockershim, balena-engine, LXD, and the NRI plugin socket) at their well-known paths, and at non-standard mount points found in /proc/self/mountinfo (a bind-mounted socket file, or a host /run mounted elsewhere). Also the node's D-Bus system bus and systemd private socket: critical for a root process (systemd runs a transient unit on the node for it), medium otherwise. The socket is only stat'ed, never spoken to.
 
 **Findings:** `host.runtime_socket.<socket path>`
 

@@ -43,10 +43,11 @@ var docs = map[string]Doc{
 			"and `capabilities.drop: [ALL]`, adding back only what the workload needs. Enforce with Pod Security Admission `restricted`.",
 	},
 	"host.runtime_socket": {
-		Min: check.Critical, Max: check.Critical,
+		Min: check.Medium, Max: check.Critical,
 		Does: "Looks for container runtime sockets (Docker incl. its embedded containerd, containerd, CRI-O, Podman, cri-dockerd, dockershim, balena-engine, LXD, and the NRI plugin socket) at their well-known paths, and at " +
 			"non-standard mount points found in /proc/self/mountinfo (a bind-mounted socket file, or a host /run mounted elsewhere). " +
-			"The socket is only stat'ed, never spoken to.",
+			"Also the node's D-Bus system bus and systemd private socket: critical for a root process (systemd runs a transient unit " +
+			"on the node for it), medium otherwise. The socket is only stat'ed, never spoken to.",
 		Findings: []string{"host.runtime_socket.<socket path>"},
 		Fix:      "Remove the hostPath volume that mounts the socket. Build images with rootless builders (Kaniko, BuildKit rootless) instead of Docker-in-Docker.",
 	},

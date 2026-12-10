@@ -73,6 +73,7 @@ public interface.
 
 ### Added
 
+- `host.runtime_socket`: the node's D-Bus system bus (`/run/dbus/system_bus_socket`, mounted by node-exporter's systemd collector and other agents) and systemd's private socket are reported, also inside a host `/run` mounted elsewhere. systemd trusts UID 0 peers, so for a root process outside a user namespace this is critical (`systemd-run` on the node); otherwise medium. Only the critical form joins the node-escape attack path.
 - `host.runtime_socket`: also Docker 18.09–22.x's embedded containerd (`/run/docker/containerd/containerd.sock`), the dockershim CRI socket of Kubernetes ≤ 1.23 nodes, balena-engine, LXD (`/var/snap/lxd/common/lxd/unix.socket`, `/var/lib/lxd/unix.socket`) and the NRI plugin socket (`/var/run/nri/nri.sock`; a plugin adds host mounts, devices and OCI hooks to every new container), at their standard paths and inside a host `/run` mounted elsewhere. Critical, IDs follow `host.runtime_socket.<path>`.
 - `k8s.rbac.pods_proxy` (high; medium when limited by resourceNames): any verb on `pods/proxy` or `services/proxy` sends HTTP from the API server to pods and Services in scope, usually past NetworkPolicy, like `pods_portforward`.
 - `k8s.rbac.persistentvolumes_create` (high): Pod Security admission does not inspect PersistentVolumes, so a hostPath/local PV claimed by a pod mounts the node filesystem even where hostPath pods are forbidden (Kubernetes RBAC good-practices escalation path).

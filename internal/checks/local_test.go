@@ -401,3 +401,45 @@ func TestRuntimeSocketNRIImpact(t *testing.T) {
 		}
 	}
 }
+
+// A host D-Bus or systemd socket is a node takeover for a root process
+// (systemd-run) and an information leak otherwise.
+func TestRuntimeSocketHostBus(t *testing.T) {
+	cases := []struct {
+		name, mountinfo, file, status, uidMap string
+		id                                    string
+		sev                                   check.Severity
+	}{
+		{"system bus as root", "", "/run/dbus/system_bus_socket", "Uid:\t0\t0\t0\t0\n", "", "host.runtime_socket.run_dbus_system_bus_socket", check.Critical},
+		{"system bus non-root", "", "/var/run/dbus/system_bus_socket", "Uid:\t1000\t1000\t1000\t1000\n", "", "host.runtime_socket.var_run_dbus_system_bus_socket", check.Medium},
+		{"root in user namespace", "", "/run/dbus/system_bus_socket", "Uid:\t0\t0\t0\t0\n", "0 100000 65536\n", "host.runtime_socket.run_dbus_system_bus_socket", check.Medium},
+		{"unknown uid", "", "/run/systemd/private", "", "", "host.runtime_socket.run_systemd_private", check.Medium},
+		{"node-exporter bind mount", "120 100 0:24 /dbus/system_bus_socket /var/run/dbus/system_bus_socket ro - tmpfs tmpfs rw\n", "/var/run/dbus/system_bus_socket", "Uid:\t0\t0\t0\t0\n", "", "host.runtime_socket.var_run_dbus_system_bus_socket", check.Critical},
+		{"host run elsewhere", "121 100 0:24 / /host/run rw - tmpfs tmpfs rw\n", "/host/run/systemd/private", "Uid:\t0\t0\t0\t0\n", "", "host.runtime_socket.host_run_systemd_private", check.Critical},
+		{"renamed bus socket", "122 100 0:24 /dbus/system_bus_socket /bus rw - tmpfs tmpfs rw\n", "/bus", "Uid:\t0\t0\t0\t0\n", "", "host.runtime_socket.bus", check.Critical},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := testEnv(t)
+			writeFile(t, env, "/proc/self/mountinfo", "100 90 0:50 / / rw,relatime - overlay overlay rw\n"+tc.mountinfo)
+			writeFile(t, env, tc.file, "")
+			if tc.status != "" {
+				writeFile(t, env, "/proc/self/status", tc.status)
+			}
+			if tc.uidMap != "" {
+				writeFile(t, env, "/proc/self/uid_map", tc.uidMap)
+			}
+			fs, _ := RuntimeSocket{}.Run(context.Background(), env)
+			if len(fs) != 1 || fs[0].ID != tc.id || fs[0].Severity != tc.sev {
+				t.Fatalf("got %+v, want %s %v", fs, tc.id, tc.sev)
+			}
+		})
+	}
+	// A mounted /etc/ssl/private directory is not systemd's socket.
+	env := testEnv(t)
+	writeFile(t, env, "/proc/self/mountinfo", "100 90 0:50 / / rw - overlay overlay rw\n130 100 0:24 /etc/ssl/private /certs/private ro - ext4 /dev/sda1 rw\n")
+	writeFile(t, env, "/certs/private/tls.key", "")
+	if fs, _ := (RuntimeSocket{}).Run(context.Background(), env); len(fs) != 0 {
+		t.Fatalf("unexpected %v", findingIDs(fs))
+	}
+}

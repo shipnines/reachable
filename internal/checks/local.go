@@ -139,7 +139,74 @@ func (RuntimeSocket) Run(_ context.Context, env *check.Env) ([]check.Finding, er
 			Remediation: "Remove the hostPath mount of the runtime socket; use a dedicated, isolated build service instead.",
 		})
 	}
-	return out, nil
+	return append(out, hostBusFindings(env, seen)...), nil
+}
+
+// hostBusSockets are the node's D-Bus system bus and systemd's private
+// manager socket. systemd authorizes by the peer's UID, so a process that
+// is UID 0 in the initial user namespace can start a transient unit, i.e.
+// run any command on the node as root (systemd-run). Monitoring agents
+// (node-exporter's systemd collector) commonly mount them.
+var hostBusSockets = []string{
+	"/run/dbus/system_bus_socket",
+	"/var/run/dbus/system_bus_socket",
+	"/run/systemd/private",
+}
+
+// hostBusRel are the same sockets relative to a host /run mounted
+// elsewhere. Only system_bus_socket is distinctive enough to match a
+// bind-mounted socket file by its base name ("private" is not).
+var hostBusRel = []string{"dbus/system_bus_socket", "systemd/private"}
+
+func hostBusFindings(env *check.Env, seen map[string]bool) []check.Finding {
+	cands := append([]string{}, hostBusSockets...)
+	if mounts, err := ReadMountInfo(env); err == nil {
+		for _, m := range mounts {
+			if m.MountPoint == "/" || m.MountPoint == "" {
+				continue
+			}
+			if path.Base(m.Root) == "system_bus_socket" {
+				cands = append(cands, m.MountPoint)
+				continue
+			}
+			for _, rel := range hostBusRel {
+				cands = append(cands, path.Join(m.MountPoint, rel))
+			}
+		}
+	}
+	uid, uidKnown := procUID(env)
+	_, userNS := userNamespaceRoot(env)
+	root := uidKnown && uid == 0 && !userNS
+	var out []check.Finding
+	for _, p := range cands {
+		fi, err := os.Stat(env.Path(p))
+		if err != nil || (fi.Mode()&os.ModeSocket == 0 && !fi.Mode().IsRegular()) {
+			continue
+		}
+		key := env.Path(p)
+		if real, err := filepath.EvalSymlinks(key); err == nil {
+			key = real
+		}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		f := check.Finding{
+			ID:          "host.runtime_socket." + slug(p),
+			Severity:    check.Critical,
+			Title:       "Host D-Bus / systemd socket is mounted",
+			Impact:      "This process is root, and systemd trusts root peers on this socket: starting a transient unit (systemd-run) runs any command on the node as root.",
+			Evidence:    p + " (process UID 0, initial user namespace)",
+			Remediation: "Remove the hostPath mount of the D-Bus or systemd socket, or run the workload as non-root with allowPrivilegeEscalation: false and all capabilities dropped.",
+		}
+		if !root {
+			f.Severity = check.Medium
+			f.Impact = "systemd and other node services on this bus authorize by the caller's UID: as a non-root (or user-namespaced) process the attacker can list units and query node services, and becomes root on the node through it as soon as the container runs as UID 0."
+			f.Evidence = p + " (process is not UID 0 in the initial user namespace)"
+		}
+		out = append(out, f)
+	}
+	return out
 }
 
 // runtimeSocketRel are socket paths relative to a runtime directory such

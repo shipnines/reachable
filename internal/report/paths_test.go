@@ -80,9 +80,15 @@ func TestAttackPathsNeedEveryStep(t *testing.T) {
 }
 
 func TestAttackPathPrefixPatterns(t *testing.T) {
-	got := AttackPaths(fs("host.runtime_socket.var_run_docker_sock"))
+	sock := fs("host.runtime_socket.var_run_docker_sock")
+	sock[0].Severity = check.Critical
+	got := AttackPaths(sock)
 	if len(got) != 1 || got[0].ID != "container_escape_node_secrets" {
 		t.Fatalf("got %v", pathIDs(got))
+	}
+	// A host D-Bus socket seen by a non-root process is medium: no escape.
+	if got := AttackPaths(fs("host.runtime_socket.run_dbus_system_bus_socket")); len(got) != 0 {
+		t.Fatalf("medium socket chained: %v", pathIDs(got))
 	}
 	if matchPattern("host.runtime_socketx", "host.runtime_socket.") || !matchPattern("a.b", "a.b") || matchPattern("a.bc", "a.b") {
 		t.Fatal("matchPattern semantics")

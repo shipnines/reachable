@@ -1228,3 +1228,10 @@ Newest entries at the bottom. One entry per iteration.
 - Test: 7 new cases in `TestRuntimeSocketOtherDistributions` and `TestRuntimeSocketNRIImpact`; mutation-checked. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T06:15Z loop C: done (gap: host.runtime_socket coverage).
 - 2026-12-10T06:16Z loop C: in progress — gap: host D-Bus system bus / systemd private socket mounted into a root container (systemd runs commands on the node)
+
+## 2026-12-10 — loop C (gap: host D-Bus / systemd socket)
+
+- Gap (false negative, critical): the node's D-Bus system bus (`/run/dbus/system_bus_socket`, mounted by node-exporter's systemd collector and similar agents) and systemd's private socket were not reported. systemd authorizes by the peer's UID, so a root process outside a user namespace can start a transient unit, i.e. run any command on the node as root (`systemd-run`). Now reported under `host.runtime_socket.<path>`: critical for UID 0 in the initial user namespace, medium otherwise (non-root, user-namespaced, or UID unknown). Also found inside a host `/run` mounted elsewhere and as a bind-mounted `system_bus_socket` file; a mounted `…/private` directory is not matched.
+- Attack path `container_escape_node_secrets` now takes `host.runtime_socket.>=critical` so the medium form does not chain; catalog minimum for `host.runtime_socket` is medium.
+- Test: `TestRuntimeSocketHostBus` (7 cases + `/etc/ssl/private` negative); `TestAttackPathPrefixPatterns` gives the docker socket its real critical severity and checks a medium bus socket does not chain; userns condition mutation-checked. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T06:17Z loop C: done (gap: host D-Bus / systemd socket).

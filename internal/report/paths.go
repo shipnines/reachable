@@ -45,7 +45,8 @@ var (
 	escapeToNode = []string{
 		// Medium when only in a user namespace (hostUsers: false): no host devices.
 		"host.privileges.privileged>=high",
-		"host.runtime_socket.",
+		// Medium for a host D-Bus socket used by a non-root process.
+		"host.runtime_socket.>=critical",
 		"host.mounts.hostpath_root",
 		"host.cgroup_escape.release_agent",
 		"network.unauth_services.docker_api",
