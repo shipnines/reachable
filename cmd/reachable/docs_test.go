@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rsk0-app/reachable/internal/checks"
 )
 
 // TestChecksDocUpToDate fails when docs/checks.md no longer matches the
@@ -63,6 +65,39 @@ func TestExplainCommand(t *testing.T) {
 		errb.Reset()
 		if code := run(c.args, &out, &errb); code != c.code || errb.Len() == 0 {
 			t.Errorf("%v: exit %d (stderr %q), want %d", c.args, code, errb.String(), c.code)
+		}
+	}
+}
+
+// TestReadmeCheckTable fails when the README's check table misses a
+// registered check or lists one that no longer exists (the table is
+// written by hand; docs/checks.md is generated).
+func TestReadmeCheckTable(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	inTable := map[string]bool{}
+	for _, line := range strings.Split(string(b), "\n") {
+		if !strings.HasPrefix(line, "| `") {
+			continue
+		}
+		id, _, ok := strings.Cut(strings.TrimPrefix(line, "| `"), "`")
+		// Rows of other tables (serve endpoints) start with "/".
+		if ok && !strings.HasPrefix(id, "/") {
+			inTable[id] = true
+		}
+	}
+	registered := map[string]bool{}
+	for _, c := range checks.All() {
+		registered[c.ID()] = true
+		if !inTable[c.ID()] {
+			t.Errorf("README check table has no row for %s", c.ID())
+		}
+	}
+	for id := range inTable {
+		if !registered[id] {
+			t.Errorf("README check table lists %s, which is not a registered check", id)
 		}
 	}
 }
