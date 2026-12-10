@@ -47,14 +47,14 @@ func TestProbeN8nLookalikes(t *testing.T) {
 	}
 }
 
-func TestN8nVersion(t *testing.T) {
+func TestPlainVersion(t *testing.T) {
 	for _, v := range []string{"1.72.1", "0.236.3", "1.80.0-exp.0", "2.0.0+build"} {
-		if !n8nVersion(v) {
+		if !plainVersion(v) {
 			t.Errorf("%q rejected", v)
 		}
 	}
 	for _, v := range []string{"", "v1", "1 2", "1.2\n", strings.Repeat("1", 33), "1.2<"} {
-		if n8nVersion(v) {
+		if plainVersion(v) {
 			t.Errorf("%q accepted", v)
 		}
 	}

@@ -133,6 +133,7 @@ var probes = []probe{
 	{"druid", []int{8888, 8082, 8081}, probeDruid},
 	{"dask", []int{8787}, probeDask},
 	{"flower", []int{5555}, probeFlower},
+	{"nifi", []int{8080, 8443}, probeNiFi},
 	// Node-local services, mostly reached via 127.0.0.1 with hostNetwork.
 	{"kubelet-healthz", []int{10248}, probeKubeletHealthz},
 	{"node-exporter", []int{9100}, probeNodeExporter},
