@@ -83,7 +83,8 @@ func TestProbeNacos1xProtected(t *testing.T) {
 		{"more names than asked for", nacos1xState, 200, `{"doms":["a","b"],"count":2}`, 2},
 		{"list not JSON", nacos1xState, 200, `<html>login</html>`, 2},
 		// Not judged: no second request.
-		{"2.x state without auth_enabled", `{"function_mode":null,"standalone_mode":"standalone","version":"2.0.3"}`, 200, `{"doms":[],"count":0}`, 1},
+		{"2.0.x, auth on", `{"function_mode":null,"standalone_mode":"standalone","version":"2.0.3"}`, 403, `unknown user!`, 2},
+		{"2.1+ state without auth_enabled", `{"function_mode":null,"standalone_mode":"standalone","version":"2.2.0"}`, 200, `{"doms":[],"count":0}`, 1},
 		{"1.x-like state with extra keys", `{"function_mode":null,"standalone_mode":"standalone","version":"1.4.1","x":"y"}`, 200, `{"doms":[],"count":0}`, 1},
 		{"1.x-like state without function_mode", `{"standalone_mode":"standalone","version":"1.4.1","x":null}`, 200, `{"doms":[],"count":0}`, 1},
 	} {
@@ -97,5 +98,24 @@ func TestProbeNacos1xProtected(t *testing.T) {
 		if got := asked(); len(got) != c.wantRequests {
 			t.Errorf("%s: requests %v, want %d", c.name, got, c.wantRequests)
 		}
+	}
+}
+
+// Nacos 2.0.x has the 1.x state (auth_enabled arrived in 2.1) and pages the
+// service list before counting it (2.0.3 ServiceController.list).
+func TestProbeNacos20(t *testing.T) {
+	addr, asked := vscodeServer(t, map[string]vscodeReply{
+		nacosStatePath:              {200, "", `{"function_mode":null,"standalone_mode":"cluster","version":"2.0.3"}`},
+		"/nacos/v1/ns/service/list": {200, "", `{"doms":["order-service"],"count":1}`},
+	})
+	f, err := probeNacos(context.Background(), testEnv(t), addr)
+	if err != nil || f == nil || f.ID != "network.unauth_services.nacos" {
+		t.Fatalf("got %+v, %v", f, err)
+	}
+	if !strings.Contains(f.Evidence, "Nacos 2.0.3; service list answered") || strings.Contains(f.Evidence, "order-service") {
+		t.Errorf("evidence %q", f.Evidence)
+	}
+	if got := asked(); len(got) != 2 {
+		t.Errorf("requests %v", got)
 	}
 }

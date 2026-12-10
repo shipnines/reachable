@@ -1764,3 +1764,9 @@ Newest entries at the bottom. One entry per iteration.
 
 - GitHub Actions refuses every job on dev: "The job was not started because recent account payments have failed or your spending limit needs to be increased." Every `ci` and `integration` run since about 03:00Z failed in ~2 s with no step run; the last successful runs are around 02:56Z. Commits since then were checked only by the local gate (gofmt, vet, race tests, build); the kind integration test, helm lint, govulncheck and the Docker e2e job have not run. Needs the owner (Billing & plans); reported to the user. Loops should re-check CI once it runs again.
 - 2026-12-10T08:49Z loop A: logged (blocker: CI not running).
+
+## 2026-12-10 — loop A (gap: Nacos 2.0.x)
+
+- Gap (false negative): Nacos 2.0.x has the same three-key console state as 1.x (`auth_enabled` arrived in 2.1; checked in the 2.0.3 source), the same `AuthFilter` and the same `@Secured` READ `/nacos/v1/ns/service/list`, so it was unjudged too. The 1.x path now also takes `2.0.` versions. 2.0.x pages inside `listService` and then counts the page, so its evidence says "service list answered" instead of a count. 2.1+ without `auth_enabled` is still not judged.
+- Test: `TestProbeNacos20`; `TestProbeNacos1xProtected` gains 2.0.x with auth on (403) and 2.2 without auth_enabled (no second request). Catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T08:51Z loop A: done (gap: Nacos 2.0.x).

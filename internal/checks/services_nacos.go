@@ -19,8 +19,8 @@ import (
 // service instances. Only the version is recorded; no configuration,
 // namespace, user or service endpoint is requested.
 //
-// 1.x servers report only version, standalone_mode and function_mode. For
-// them a second request asks for the service list with a page size of one
+// 1.x and 2.0.x servers report only version, standalone_mode and
+// function_mode (auth_enabled arrived in 2.1). For them a second request asks for the service list with a page size of one
 // (GET /nacos/v1/ns/service/list, @Secured READ in 1.2+, before which there
 // was no authentication at all): Nacos's AuthFilter passes it only with
 // authentication off and answers 403 otherwise. The reply holds at most one
@@ -61,11 +61,12 @@ const nacosRemediation = "Set nacos.core.auth.enabled=true with a non-default na
 
 const nacosStatePath = "/nacos/v1/console/server/state"
 
-// probeNacos1x judges a 1.x server, whose state has exactly version,
+// probeNacos1x judges a 1.x or 2.0.x server, whose state has exactly version,
 // standalone_mode and function_mode, by whether its service list answers
 // without a token.
 func probeNacos1x(ctx context.Context, env *check.Env, stateURL, version string, st map[string]json.RawMessage) (*check.Finding, error) {
-	if !strings.HasPrefix(version, "1.") || len(st) != 3 || st["function_mode"] == nil {
+	v20 := strings.HasPrefix(version, "2.0.")
+	if !(strings.HasPrefix(version, "1.") || v20) || len(st) != 3 || st["function_mode"] == nil {
 		return nil, nil
 	}
 	url := strings.TrimSuffix(stateURL, nacosStatePath) + "/nacos/v1/ns/service/list?pageNo=1&pageSize=1"
@@ -80,6 +81,12 @@ func probeNacos1x(ctx context.Context, env *check.Env, stateURL, version string,
 	if json.Unmarshal([]byte(body), &list) != nil || list.Count == nil || *list.Count < 0 || list.Doms == nil || len(list.Doms) > 1 {
 		return nil, nil
 	}
+	// 1.x counts every service of the group; 2.0.x pages first and
+	// counts the page.
+	services := fmt.Sprintf("%d service(s) in the public namespace's DEFAULT_GROUP", *list.Count)
+	if v20 {
+		services = "service list answered"
+	}
 	return &check.Finding{
 		ID:       "network.unauth_services.nacos",
 		Severity: check.High,
@@ -87,8 +94,8 @@ func probeNacos1x(ctx context.Context, env *check.Env, stateURL, version string,
 		Impact: "Anyone who reaches it reads every configuration of every namespace (database passwords, cloud keys and tokens " +
 			"are routinely kept there), changes the configurations other services load at runtime, and registers or removes " +
 			"service instances to redirect their traffic.",
-		Evidence: fmt.Sprintf("%s -> 200 without a token (Nacos %s; %d service(s) in the public namespace's DEFAULT_GROUP; names not recorded, no configuration requested)",
-			url, truncate(version, 20), *list.Count),
+		Evidence: fmt.Sprintf("%s -> 200 without a token (Nacos %s; %s; names not recorded, no configuration requested)",
+			url, truncate(version, 20), services),
 		Remediation: nacosRemediation,
 	}, nil
 }
