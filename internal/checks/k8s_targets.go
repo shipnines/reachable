@@ -56,7 +56,11 @@ func APITargets(ctx context.Context, env *check.Env) ([]Target, string) {
 	}
 	canServices := rulesAllow(review, "list", "", "services")
 	canEndpoints := rulesAllow(review, "list", "", "endpoints")
-	if !canServices && !canEndpoints {
+	// Endpoints is deprecated since Kubernetes 1.33; roles written for
+	// newer clusters may grant only EndpointSlices, which carry the same
+	// pod addresses and container ports.
+	canSlices := !canEndpoints && rulesAllow(review, "list", discoveryGroup, "endpointslices")
+	if !canServices && !canEndpoints && !canSlices {
 		return nil, ""
 	}
 	token, pool, err := saCredentials(env)
@@ -86,7 +90,7 @@ func APITargets(ctx context.Context, env *check.Env) ([]Target, string) {
 	var notes []string
 	if canServices {
 		var list serviceList
-		scope, err := apiList(ctx, env, client, token, review.Namespace, "services", &list)
+		scope, err := apiList(ctx, env, client, token, review.Namespace, coreAPI, "services", &list)
 		if err != nil {
 			notes = append(notes, "services: "+err.Error())
 		} else if list.Metadata.Continue != "" {
@@ -106,7 +110,7 @@ func APITargets(ctx context.Context, env *check.Env) ([]Target, string) {
 	}
 	if canEndpoints {
 		var list endpointsList
-		scope, err := apiList(ctx, env, client, token, review.Namespace, "endpoints", &list)
+		scope, err := apiList(ctx, env, client, token, review.Namespace, coreAPI, "endpoints", &list)
 		if err != nil {
 			notes = append(notes, "endpoints: "+err.Error())
 		} else if list.Metadata.Continue != "" {
@@ -122,6 +126,38 @@ func APITargets(ctx context.Context, env *check.Env) ([]Target, string) {
 						if p.Protocol == "" || p.Protocol == "TCP" {
 							add(&epTargets, net.JoinHostPort(a.IP, strconv.Itoa(p.Port)), fmt.Sprintf("k8s api (%s, endpoints %s/%s)", scope, ep.Metadata.Namespace, ep.Metadata.Name))
 						}
+					}
+				}
+			}
+		}
+	}
+	if canSlices {
+		var list endpointSliceList
+		scope, err := apiList(ctx, env, client, token, review.Namespace, discoveryAPI, "endpointslices", &list)
+		if err != nil {
+			notes = append(notes, "endpointslices: "+err.Error())
+		} else if list.Metadata.Continue != "" {
+			notes = append(notes, fmt.Sprintf("endpointslices: only the first %d listed", apiListLimit))
+		}
+		for _, sl := range list.Items {
+			svc := sl.Metadata.Labels["kubernetes.io/service-name"]
+			if sl.Metadata.Namespace == "default" && svc == "kubernetes" {
+				continue
+			}
+			if sl.AddressType != "IPv4" && sl.AddressType != "IPv6" {
+				continue // FQDN slices name hosts outside the cluster network
+			}
+			name := svc
+			if name == "" {
+				name = sl.Metadata.Name
+			}
+			for _, e := range sl.Endpoints {
+				for _, ip := range e.Addresses {
+					for _, p := range sl.Ports {
+						if p.Port == nil || (p.Protocol != "" && p.Protocol != "TCP") {
+							continue // a nil port means "all ports": nothing specific to probe
+						}
+						add(&epTargets, net.JoinHostPort(ip, strconv.Itoa(*p.Port)), fmt.Sprintf("k8s api (%s, endpointslice %s/%s)", scope, sl.Metadata.Namespace, name))
 					}
 				}
 			}
@@ -143,9 +179,16 @@ func APITargets(ctx context.Context, env *check.Env) ([]Target, string) {
 }
 
 type objectMeta struct {
-	Name      string `json:"name"`
-	Namespace string `json:"namespace"`
+	Name      string            `json:"name"`
+	Namespace string            `json:"namespace"`
+	Labels    map[string]string `json:"labels"`
 }
+
+const (
+	coreAPI        = "/api/v1/"
+	discoveryGroup = "discovery.k8s.io"
+	discoveryAPI   = "/apis/" + discoveryGroup + "/v1/"
+)
 
 // listMeta is the list metadata; Continue is set when more pages exist.
 type listMeta struct {
@@ -182,12 +225,27 @@ type endpointsList struct {
 	} `json:"items"`
 }
 
-// apiList GETs a core/v1 list cluster-wide, falling back to namespace ns on
-// 403. It returns the scope that succeeded ("all namespaces" or the
-// namespace name).
-func apiList(ctx context.Context, env *check.Env, client *http.Client, token, ns, resource string, into any) (string, error) {
+type endpointSliceList struct {
+	Metadata listMeta `json:"metadata"`
+	Items    []struct {
+		Metadata    objectMeta `json:"metadata"`
+		AddressType string     `json:"addressType"`
+		Endpoints   []struct {
+			Addresses []string `json:"addresses"`
+		} `json:"endpoints"`
+		Ports []struct {
+			Port     *int   `json:"port"`
+			Protocol string `json:"protocol"`
+		} `json:"ports"`
+	} `json:"items"`
+}
+
+// apiList GETs a list under prefix (coreAPI or discoveryAPI) cluster-wide,
+// falling back to namespace ns on 403. It returns the scope that succeeded
+// ("all namespaces" or the namespace name).
+func apiList(ctx context.Context, env *check.Env, client *http.Client, token, ns, prefix, resource string, into any) (string, error) {
 	q := "?limit=" + strconv.Itoa(apiListLimit)
-	code, err := apiGetJSON(ctx, env, client, token, "/api/v1/"+resource+q, into)
+	code, err := apiGetJSON(ctx, env, client, token, prefix+resource+q, into)
 	if err != nil {
 		return "", err
 	}
@@ -197,7 +255,7 @@ func apiList(ctx context.Context, env *check.Env, client *http.Client, token, ns
 	if code != http.StatusForbidden {
 		return "", fmt.Errorf("list %s: status %d", resource, code)
 	}
-	code, err = apiGetJSON(ctx, env, client, token, "/api/v1/namespaces/"+url.PathEscape(ns)+"/"+resource+q, into)
+	code, err = apiGetJSON(ctx, env, client, token, prefix+"namespaces/"+url.PathEscape(ns)+"/"+resource+q, into)
 	if err != nil {
 		return "", err
 	}

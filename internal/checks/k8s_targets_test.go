@@ -279,3 +279,60 @@ func TestAPITargetsEndpointsShareCap(t *testing.T) {
 		t.Errorf("note = %q", note)
 	}
 }
+
+// A role that grants only EndpointSlices (Endpoints is deprecated since
+// Kubernetes 1.33) still yields the pod addresses and container ports.
+func TestAPITargetsEndpointSlices(t *testing.T) {
+	const slices = `{"items":[
+ {"metadata":{"name":"kubernetes","namespace":"default","labels":{"kubernetes.io/service-name":"kubernetes"}},"addressType":"IPv4","endpoints":[{"addresses":["172.18.0.2"]}],"ports":[{"port":6443,"protocol":"TCP"}]},
+ {"metadata":{"name":"redis-abc12","namespace":"shop","labels":{"kubernetes.io/service-name":"redis"}},"addressType":"IPv4","endpoints":[{"addresses":["10.244.1.7"]},{"addresses":["10.244.2.8"]}],"ports":[{"port":6379,"protocol":"TCP"},{"port":53,"protocol":"UDP"}]},
+ {"metadata":{"name":"ext-xyz","namespace":"shop"},"addressType":"FQDN","endpoints":[{"addresses":["db.example.com"]}],"ports":[{"port":5432}]},
+ {"metadata":{"name":"any-port","namespace":"shop"},"addressType":"IPv4","endpoints":[{"addresses":["10.244.3.3"]}],"ports":[{"port":null}]}
+]}`
+	rules := `{"resourceRules":[{"verbs":["list"],"apiGroups":["discovery.k8s.io"],"resources":["endpointslices"]}]}`
+	srv := newFakeListAPI(t, rules, map[string]struct {
+		code int
+		body string
+	}{
+		"/apis/discovery.k8s.io/v1/namespaces/shop/endpointslices": {200, slices},
+	})
+	got, note := APITargets(context.Background(), fakeListAPIEnv(t, srv, true))
+	if note != "" {
+		t.Errorf("note = %q", note)
+	}
+	var addrs []string
+	for _, tg := range got {
+		addrs = append(addrs, tg.Addr)
+		if tg.Source != "k8s api (shop, endpointslice shop/redis)" {
+			t.Errorf("source = %q", tg.Source)
+		}
+	}
+	if strings.Join(addrs, ",") != "10.244.1.7:6379,10.244.2.8:6379" {
+		t.Fatalf("targets = %v", addrs)
+	}
+	joined := strings.Join(srv.paths, "\n")
+	if !strings.Contains(joined, "GET /apis/discovery.k8s.io/v1/endpointslices") {
+		t.Errorf("no cluster-wide attempt first: %v", srv.paths)
+	}
+	if strings.Contains(joined, "/api/v1/") {
+		t.Errorf("listed core resources without permission: %v", srv.paths)
+	}
+}
+
+// With Endpoints allowed, EndpointSlices are not listed as well (same data).
+func TestAPITargetsPrefersEndpoints(t *testing.T) {
+	rules := `{"resourceRules":[{"verbs":["list"],"apiGroups":["","discovery.k8s.io"],"resources":["endpoints","endpointslices"]}]}`
+	srv := newFakeListAPI(t, rules, map[string]struct {
+		code int
+		body string
+	}{
+		"/api/v1/endpoints": {200, epList},
+	})
+	got, _ := APITargets(context.Background(), fakeListAPIEnv(t, srv, true))
+	if len(got) != 2 {
+		t.Fatalf("got %+v", got)
+	}
+	if strings.Contains(strings.Join(srv.paths, "\n"), "endpointslices") {
+		t.Errorf("listed endpointslices too: %v", srv.paths)
+	}
+}

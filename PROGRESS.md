@@ -498,3 +498,9 @@ Newest entries at the bottom. One entry per iteration.
 - Reviewed without changes: probes on 8080 (Argo CD, Jenkins, Traefik, Spring Actuator, Airflow), 5000 (MLflow, Docker Registry), 80/443 (Grafana, Harbor), 9090 (Prometheus, Kubernetes dashboard), 8081 (Nexus, Actuator) — distinct paths and specific markers. Noted, not changed: the Argo CD probe matches on `"items"` and reads the application list (specs can hold inline Helm values) into memory, never into evidence; restricting it with `?fields=items.metadata.name` would need a check against a real Argo CD.
 - 2026-12-10T01:07Z loop C: review pass finished.
 - 2026-12-10T01:07Z loop C: in progress — review: report output of remote-controlled strings (Markdown, text, notify)
+
+## 2026-12-10 — loop C (review: report output of remote-controlled strings; API discovery via EndpointSlices)
+
+- Reviewed without changes: Markdown, text and merge output pass evidence and notes through `oneLine` (C0/C1 control characters and newlines dropped, backticks and pipes neutralised); titles, impacts and remediations come from code; notify sends IDs, titles and severities only.
+- Fix (false negative, noted in the previous entry): API target discovery read only core `endpoints`. Endpoints is deprecated since Kubernetes 1.33, and roles written for newer clusters may grant only `discovery.k8s.io/endpointslices`; such an SA got Service ports only (a Service on :80 in front of Redis on :6379 was never probed as Redis). When Endpoints may not be listed but EndpointSlices may, the slices are listed instead (cluster-wide, namespace on 403, same cap), skipping FQDN slices, null ports, non-TCP ports and the `kubernetes` Service. README updated. `TestAPITargetsEndpointSlices`, `TestAPITargetsPrefersEndpoints`.
+- 2026-12-10T01:09Z loop C: review pass finished.

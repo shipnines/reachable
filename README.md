@@ -168,7 +168,7 @@ reachable merge reachable-*.json > cluster-report.md   # or --format json
 environment variables, the default gateway (kubelet ports), node-local ports
 on 127.0.0.1 when the pod uses hostNetwork (kubelet 10248/10250/10255, etcd
 2379, node-exporter 9100, containerd/CRI-O/Docker metrics 1338/9537/9323) and, when the pod's
-ServiceAccount may list services or endpoints, the Kubernetes API (cluster-wide,
+ServiceAccount may list services, endpoints or endpointslices, the Kubernetes API (cluster-wide,
 or the pod's namespace on 403; capped at 256 targets).
 
 `reachable list` prints the current set; [docs/checks.md](docs/checks.md) is the full
