@@ -78,7 +78,14 @@ terminals and dashboards that display it.
   line.
 - The ServiceAccount token is only sent to the API server after the
   certificate verifies against the mounted `ca.crt`; redirects are never
-  followed with credentials; webhook URLs never appear in error messages.
+  followed with credentials (no HTTP client follows redirects; tested for
+  the API client and both probe clients); webhook URLs never appear in error
+  messages.
+- `TestProbeRequestsAreSafe` runs every HTTP probe against a server that
+  answers whatever it is asked and fails if a probe sends more than two
+  requests, anything but GET (etcd's count-only range is the one POST), or
+  touches an endpoint that returns secrets or changes state
+  (`/config_dump`, `/actuator/env`, user-data, credential paths, …).
 - Dependencies: standard library only. CI runs `govulncheck` against the
   Go toolchain and standard library (job `govulncheck`, reported without
   blocking merges; fixes are Go toolchain bumps in `go.mod`).
