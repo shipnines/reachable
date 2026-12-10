@@ -35,7 +35,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: reachable
-              image: ghcr.io/shipnines/reachable:dev
+              image: ghcr.io/shipnines/reachable:0.2.1
               imagePullPolicy: IfNotPresent
               args: ["scan", "--format", "json"]
               securityContext:

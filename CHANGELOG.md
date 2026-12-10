@@ -9,6 +9,8 @@ public interface.
 
 ### Changed
 
+- `deploy/job.yaml` and `deploy/cronjob.yaml` used the image `ghcr.io/shipnines/reachable:dev`, a tag the release pipeline never publishes, so the Quick start's `kubectl apply` ended in ImagePullBackOff. They now pin the released version (the chart's appVersion; a test keeps them in step).
+- Releases also push the Helm chart to `oci://ghcr.io/shipnines/charts/reachable`. README has an Install section (binary, `go install`, image, chart).
 - Helm chart, `mode=job` and `mode=fleet`: the scan Jobs are ordinary release resources instead of post-install/post-upgrade hooks, named `<release>-reachable-<revision>`. `helm install` no longer waits for every scan to finish (in fleet mode across eight namespaces it waited about eight minutes, one Job after another), and `helm uninstall` now removes them; each upgrade still runs a fresh scan. NOTES print the new Job name.
 
 ### Added

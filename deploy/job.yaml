@@ -34,7 +34,7 @@ spec:
       containers:
         - name: reachable
           # No releases yet: build with `make image` and push to your registry.
-          image: ghcr.io/shipnines/reachable:dev
+          image: ghcr.io/shipnines/reachable:0.2.1
           imagePullPolicy: IfNotPresent
           args: ["scan", "--format", "md"]
           securityContext:

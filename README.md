@@ -93,6 +93,25 @@ make lab-down   # remove the lab
 `make lab` fails if any finding in `lab/expected.json` is missing; CI runs
 it on every push.
 
+## Install
+
+```sh
+# binary: pick your OS (linux, darwin) and arch (amd64, arm64)
+curl -sSfL https://github.com/shipnines/reachable/releases/download/v0.2.1/reachable_0.2.1_linux_amd64.tar.gz | tar xz reachable
+./reachable version
+
+# from source (Go 1.24+)
+go install github.com/shipnines/reachable/cmd/reachable@latest
+
+# container image (static, non-root, no capabilities needed)
+docker run --rm ghcr.io/shipnines/reachable:0.2.1
+
+# Helm chart (OCI)
+helm install reachable oci://ghcr.io/shipnines/charts/reachable --version 0.2.1
+```
+
+Each release has `checksums.txt`; verify a downloaded archive with `sha256sum -c --ignore-missing checksums.txt`.
+
 ## Quick start
 
 ```sh
@@ -102,14 +121,14 @@ reachable --format json --out report.json
 reachable --fail-on high        # exit 2 if anything high or critical is found
 
 # one-off run in a namespace
-kubectl -n my-namespace apply -f deploy/job.yaml
+kubectl -n my-namespace apply -f https://raw.githubusercontent.com/shipnines/reachable/v0.2.1/deploy/job.yaml
 kubectl -n my-namespace logs job/reachable
 
 # scheduled scans from several namespaces with the Helm chart
-helm install reachable deploy/helm/reachable --set 'namespaces={shop,payments}'
+helm install reachable oci://ghcr.io/shipnines/charts/reachable --set 'namespaces={shop,payments}'
 
 # continuous scans with Prometheus metrics
-helm install reachable deploy/helm/reachable --set mode=deployment --set serve.serviceMonitor.enabled=true
+helm install reachable oci://ghcr.io/shipnines/charts/reachable --set mode=deployment --set serve.serviceMonitor.enabled=true
 ```
 
 The manifests and the chart run the scanner Pod Security "restricted"
@@ -345,7 +364,10 @@ Pushing a `v*` tag runs `.github/workflows/release.yml`: tests, then
 [goreleaser](.goreleaser.yaml) builds static binaries for linux and darwin
 (amd64, arm64) with `checksums.txt` into a **draft** GitHub release, and the
 image is pushed to `ghcr.io/shipnines/reachable:<version>` (linux/amd64 +
-linux/arm64) after the same no-capability smoke test. CI checks the
+linux/arm64) after the same no-capability smoke test, and the Helm chart
+to `oci://ghcr.io/shipnines/charts/reachable` (its version must equal the
+tag). `deploy/job.yaml` and `deploy/cronjob.yaml` pin the image to the
+chart's appVersion (a test checks it), so bump all three for a release. CI checks the
 goreleaser config and does a snapshot build on every push; `make snapshot`
 does the same locally.
 
