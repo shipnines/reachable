@@ -120,3 +120,38 @@ func httpFixtureFunc(t *testing.T, h http.HandlerFunc) string {
 	t.Cleanup(srv.Close)
 	return strings.TrimPrefix(srv.URL, "http://")
 }
+
+// Jolokia and the Spring Cloud Gateway route API are reported on their
+// own; shutdown/loggers alone are not.
+func TestProbeSpringActuatorWritableEndpoints(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		want string
+	}{
+		{`{"_links":{"self":{},"health":{},"jolokia":{}}}`, "listing jolokia"},
+		{`{"_links":{"self":{},"health":{},"gateway":{}}}`, "listing gateway"},
+		{`{"_links":{"self":{},"health":{},"loggers":{},"shutdown":{}}}`, ""},
+	} {
+		addr, _ := httpFixture(t, "/actuator", http.StatusOK, tc.body)
+		f, err := probeSpringActuator(context.Background(), testEnv(t), addr)
+		if tc.want == "" {
+			if f != nil {
+				t.Errorf("%s reported: %+v", tc.body, f)
+			}
+			continue
+		}
+		if err != nil || f == nil || f.Severity != check.High || !strings.Contains(f.Evidence, tc.want) {
+			t.Errorf("%s: %+v %v", tc.body, f, err)
+		}
+	}
+}
+
+// With `stats admin` the page offers server actions: medium, not low.
+func TestProbeHAProxyStatsAdmin(t *testing.T) {
+	page := `<title>Statistics Report for HAProxy</title><form method="post"><div class=tips>Choose the action to perform on the checked servers : <select name=action><option value="">---</option><option value="drain">Set state to DRAIN</option></select></div></form>`
+	addr, _ := httpFixture(t, "/stats", http.StatusOK, page)
+	f, err := probeHAProxyStats(context.Background(), testEnv(t), addr)
+	if err != nil || f == nil || f.Severity != check.Medium || !strings.Contains(f.Evidence, "stats admin") {
+		t.Fatalf("admin page: %+v %v", f, err)
+	}
+}

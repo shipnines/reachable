@@ -25,14 +25,39 @@ func probeS3Anonymous(ctx context.Context, env *check.Env, addr string) (*check.
 	if err != nil || code != http.StatusOK || !strings.Contains(body, "<ListAllMyBucketsResult") {
 		return nil, err
 	}
+	n := strings.Count(body, "<Bucket>")
+	// Ceph RGW answers every unsigned GET / with the anonymous user's own
+	// (always empty) bucket list: that is not access to anyone's buckets.
+	if n == 0 && s3AnonymousOwner(body) {
+		return nil, nil
+	}
+	count := fmt.Sprintf("%d bucket(s)", n)
+	if !strings.Contains(body, "</ListAllMyBucketsResult>") {
+		count = "at least " + count // cut at the read limit
+	}
 	return &check.Finding{
 		ID:          "network.unauth_services.s3_anonymous",
 		Severity:    check.High,
 		Title:       "S3-compatible storage lists buckets without credentials",
 		Impact:      "Anonymous requests are allowed at the server level, so bucket contents are likely readable (and possibly writable) without credentials.",
-		Evidence:    fmt.Sprintf("%s -> 200 ListAllMyBucketsResult without a signature (%d bucket(s))", url, strings.Count(body, "<Bucket>")),
+		Evidence:    fmt.Sprintf("%s -> 200 ListAllMyBucketsResult without a signature (%s)", url, count),
 		Remediation: "Remove anonymous/public policies (mc anonymous set none, bucket policies with Principal \"*\"), and restrict access with NetworkPolicy.",
 	}, nil
+}
+
+// s3AnonymousOwner reports whether the listing's owner is the anonymous
+// user (Ceph RGW: <Owner><ID>anonymous</ID>).
+func s3AnonymousOwner(body string) bool {
+	_, rest, ok := strings.Cut(body, "<Owner>")
+	if !ok {
+		return false
+	}
+	_, rest, ok = strings.Cut(rest, "<ID>")
+	if !ok {
+		return false
+	}
+	id, _, ok := strings.Cut(rest, "</ID>")
+	return ok && strings.EqualFold(strings.TrimSpace(id), "anonymous")
 }
 
 // probeClickHouse runs SELECT 1 over the HTTP interface as the default user

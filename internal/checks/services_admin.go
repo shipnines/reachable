@@ -75,12 +75,16 @@ func probeHAProxyStats(ctx context.Context, env *check.Env, addr string) (*check
 			return nil, err
 		}
 		if code == http.StatusOK && strings.Contains(body, "Statistics Report") && strings.Contains(body, "HAProxy") {
+			sev, note := check.Low, ""
+			if haproxyAdminForm(body) {
+				sev, note = check.Medium, "; admin actions offered (stats admin)"
+			}
 			return &check.Finding{
 				ID:          "network.unauth_services.haproxy_stats",
-				Severity:    check.Low,
+				Severity:    sev,
 				Title:       "HAProxy statistics page is open",
 				Impact:      "Shows every frontend, backend and server address with health and traffic; with `stats admin` enabled it can also take servers out of rotation.",
-				Evidence:    url + " -> 200 without credentials",
+				Evidence:    url + " -> 200 without credentials" + note,
 				Remediation: "Protect the stats page with `stats auth`, never enable `stats admin` without it, and bind it to an internal address.",
 			}, nil
 		}
@@ -89,6 +93,14 @@ func probeHAProxyStats(ctx context.Context, env *check.Env, addr string) (*check
 		}
 	}
 	return nil, nil
+}
+
+// haproxyAdminForm recognises the server-action form HAProxy adds to the
+// stats page when `stats admin` is enabled for this client (drain or
+// maintenance mode, shut down sessions).
+func haproxyAdminForm(body string) bool {
+	return strings.Contains(body, "Choose the action to perform on the checked servers") ||
+		strings.Contains(body, "<select name=action>") || strings.Contains(body, `<select name="action">`)
 }
 
 // actuatorSensitive are Actuator endpoints whose output contains secrets
@@ -112,16 +124,20 @@ func probeSpringActuator(ctx context.Context, env *check.Env, addr string) (*che
 			exposed = append(exposed, name)
 		}
 	}
-	if !contains(exposed, "env") && !contains(exposed, "heapdump") {
+	// env and heapdump leak secrets; jolokia (JMX over HTTP) and gateway
+	// (Spring Cloud Gateway: add routes at runtime) let callers change the
+	// application, with known paths to code execution and SSRF.
+	if !contains(exposed, "env") && !contains(exposed, "heapdump") && !contains(exposed, "jolokia") && !contains(exposed, "gateway") {
 		return nil, nil
 	}
 	sort.Strings(exposed)
 	return &check.Finding{
 		ID:       "network.unauth_services.spring_actuator",
 		Severity: check.High,
-		Title:    "Spring Boot Actuator exposes env or heapdump without authentication",
-		Impact: "/actuator/env shows configuration properties (masking is often incomplete) and /actuator/heapdump downloads process " +
-			"memory with every password, token and session in it.",
+		Title:    "Spring Boot Actuator exposes sensitive endpoints without authentication",
+		Impact: "/actuator/env shows configuration properties (masking is often incomplete), /actuator/heapdump downloads process " +
+			"memory with every password, token and session in it, /actuator/jolokia calls JMX operations (known code-execution " +
+			"chains) and /actuator/gateway adds routes to internal URLs (SSRF; code execution on Spring Cloud Gateway before 3.0.7/3.1.1, CVE-2022-22947).",
 		Evidence:    fmt.Sprintf("%s -> 200 listing %s (endpoints themselves not requested)", url, strings.Join(exposed, ", ")),
 		Remediation: "Expose only health and info (management.endpoints.web.exposure.include=health,info), move management to a separate port, and require authentication with Spring Security.",
 	}, nil

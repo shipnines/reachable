@@ -21,6 +21,9 @@ public interface.
 - Attack paths: `k8s.rbac.serviceaccount_token` (mint tokens for other ServiceAccounts) completes `token_to_cluster_admin`; it was in no path.
 - `reachable explain kubelet` / `explain vault` resolve to the finding named exactly that instead of listing it with `kubelet_readonly`, `vault_reachable` and others.
 - Airflow probe also asks `/api/v2/dags` when `/api/v1` answers 404: Airflow 3 removed the v1 API, so an Airflow 3 server open to everyone (SimpleAuthManager with all-admins) was missed.
+- S3 probe: Ceph RGW's reply to every unsigned `GET /` (an empty bucket list owned by `anonymous`) is no longer reported as anonymous bucket access; a bucket list cut at the 64 KiB read limit says "at least N bucket(s)".
+- Spring Boot Actuator probe also reports a listing with `jolokia` (JMX over HTTP) or `gateway` (Spring Cloud Gateway route API, SSRF / CVE-2022-22947) when `env` and `heapdump` are not exposed; they were missed.
+- HAProxy stats probe reports medium instead of low when the page offers server actions (`stats admin`).
 
 ### Fixed (found by running against real services and containers)
 

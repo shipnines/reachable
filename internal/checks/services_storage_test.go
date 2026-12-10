@@ -163,3 +163,26 @@ func TestProbeNATS(t *testing.T) {
 }
 
 func timeNowPlus(ms int) time.Time { return time.Now().Add(time.Duration(ms) * time.Millisecond) }
+
+// Ceph RGW answers every unsigned GET / with the anonymous user's own empty
+// listing; that is not bucket access. An empty listing owned by someone
+// else (SeaweedFS without identities) is still reported, and a listing cut
+// at the read limit says "at least".
+func TestProbeS3AnonymousOwner(t *testing.T) {
+	rgw := `<?xml version="1.0" encoding="UTF-8"?><ListAllMyBucketsResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Owner><ID>anonymous</ID><DisplayName></DisplayName></Owner><Buckets></Buckets></ListAllMyBucketsResult>`
+	addr, _ := httpFixture(t, "/", http.StatusOK, rgw)
+	if f, _ := probeS3Anonymous(context.Background(), testEnv(t), addr); f != nil {
+		t.Errorf("RGW anonymous listing reported: %+v", f)
+	}
+	empty := `<ListAllMyBucketsResult><Owner><ID>admin</ID></Owner><Buckets></Buckets></ListAllMyBucketsResult>`
+	addr, _ = httpFixture(t, "/", http.StatusOK, empty)
+	if f, _ := probeS3Anonymous(context.Background(), testEnv(t), addr); f == nil || !strings.Contains(f.Evidence, "(0 bucket(s))") {
+		t.Errorf("empty non-anonymous listing: %+v", f)
+	}
+	cut := `<ListAllMyBucketsResult><Owner><ID>anonymous</ID></Owner><Buckets>` + strings.Repeat("<Bucket><Name>b</Name></Bucket>", 3000)
+	addr, _ = httpFixture(t, "/", http.StatusOK, cut)
+	f, _ := probeS3Anonymous(context.Background(), testEnv(t), addr)
+	if f == nil || !strings.Contains(f.Evidence, "at least ") {
+		t.Errorf("cut listing: %+v", f)
+	}
+}

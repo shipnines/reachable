@@ -565,3 +565,12 @@ Newest entries at the bottom. One entry per iteration.
 - `TestCloudMetadataGCP` extended (federated-only, junk lines and duplicates, exact evidence; fail before the fix).
 - 2026-12-10T01:54Z loop B: review pass finished (cloud.metadata GCP).
 - 2026-12-10T02:03Z loop C: in progress — review: storage probes (S3, ClickHouse, InfluxDB, Cassandra) and proxy/admin probes (Envoy, istiod, Traefik, HAProxy, Actuator, Linkerd)
+
+## 2026-12-10 — loop C (review: storage and proxy/admin probes)
+
+- Fix (false positive): Ceph RGW answers every unsigned `GET /` with 200 and the anonymous user's own bucket list, which is always empty (`<Owner><ID>anonymous</ID>…<Buckets></Buckets>`); every RGW was reported High "lists buckets without credentials". An empty list owned by `anonymous` is now quiet; an empty list owned by anyone else (e.g. SeaweedFS with no identities) is still reported. A list cut at the 64 KiB read limit (no closing tag) now says "at least N bucket(s)".
+- Fix (false negative): the Actuator probe reported only `env`/`heapdump` in the `/actuator` listing; `jolokia` (JMX operations, known RCE chains) and `gateway` (Spring Cloud Gateway route API: SSRF, CVE-2022-22947 RCE on old versions) alone were missed. Both now trigger the same high finding (ID unchanged, title now "exposes sensitive endpoints"). `loggers`/`shutdown` alone stay quiet. Still only `/actuator` is requested.
+- Precision: HAProxy stats with `stats admin` (server action form on the page) is now Medium instead of Low, evidence says "admin actions offered".
+- Tests: `TestProbeS3AnonymousOwner`, `TestProbeSpringActuatorWritableEndpoints`, `TestProbeHAProxyStatsAdmin` (all fail before the fix).
+- Reviewed without changes: ClickHouse `SELECT 1` match, InfluxDB 1.x result/error parsing, Cassandra v4 STARTUP framing and response header checks, Envoy `/server_info`, istiod `/debug/registryz`, Traefik overview shape, Linkerd `/ready`.
+- 2026-12-10T02:06Z loop C: review pass finished (storage and admin probes).
