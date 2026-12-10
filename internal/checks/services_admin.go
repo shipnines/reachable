@@ -88,6 +88,38 @@ func probeKongAdmin(ctx context.Context, env *check.Env, addr string) (*check.Fi
 	}, nil
 }
 
+// probeRedisInsight asks a RedisInsight (v2) server for its build info.
+// RedisInsight has no authentication: whoever reaches it can open every
+// Redis database saved in it, with the stored credentials, and run any
+// command there (CONFIG, FLUSHALL, MODULE LOAD). The saved database list
+// (host names, users) is never requested; only the app version is kept.
+func probeRedisInsight(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/api/info", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	// {"id":"…","appVersion":"2.58.0","osPlatform":"linux","buildType":"DOCKER_ON_PREMISE","encryptionStrategies":["PLAIN"],…}
+	var info struct {
+		AppVersion           string          `json:"appVersion"`
+		OSPlatform           string          `json:"osPlatform"`
+		BuildType            string          `json:"buildType"`
+		EncryptionStrategies json.RawMessage `json:"encryptionStrategies"`
+	}
+	if json.Unmarshal([]byte(body), &info) != nil || info.AppVersion == "" || info.OSPlatform == "" || info.BuildType == "" ||
+		!strings.HasPrefix(string(info.EncryptionStrategies), "[") {
+		return nil, nil
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.redisinsight",
+		Severity: check.High,
+		Title:    "RedisInsight is reachable (it has no authentication)",
+		Impact: "Anyone who reaches it can open every Redis database saved in it with the stored credentials and run any command " +
+			"there: read and change all keys, FLUSHALL, CONFIG SET, and on many deployments MODULE LOAD (code execution on Redis).",
+		Evidence:    url + " -> 200 (RedisInsight " + truncate(info.AppVersion, 20) + "; saved databases not listed)",
+		Remediation: "Do not run RedisInsight as a shared in-cluster service; if you must, put it behind an authenticating proxy, restrict its port with NetworkPolicy to operators, and give its saved connections ACL users without dangerous commands.",
+	}, nil
+}
+
 func probeTraefikAPI(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
 	url, code, body, err := anonGET(ctx, env, addr, "/api/overview", "http", "https")
 	if err != nil || code != http.StatusOK {

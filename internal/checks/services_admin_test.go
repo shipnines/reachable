@@ -353,3 +353,47 @@ func TestProbeKongAdmin(t *testing.T) {
 		t.Errorf("RBAC-protected Admin API reported: %+v", f)
 	}
 }
+
+// RedisInsight has no authentication; only /api/info is requested, never
+// the saved database list.
+func TestProbeRedisInsight(t *testing.T) {
+	var (
+		mu    sync.Mutex
+		paths []string
+	)
+	addr := httpFixtureFunc(t, func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.Method+" "+r.URL.RequestURI())
+		mu.Unlock()
+		if r.URL.Path != "/api/info" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{"id":"secret-install-id","createDateTime":"2026-01-01T00:00:00.000Z","appVersion":"2.58.0","osPlatform":"linux","buildType":"DOCKER_ON_PREMISE","appType":"DOCKER","encryptionStrategies":["PLAIN","KEY"],"sessionId":1,"controlNumber":4.2,"controlGroup":"4"}`))
+	})
+	f, err := probeRedisInsight(context.Background(), testEnv(t), addr)
+	if err != nil || f == nil || f.ID != "network.unauth_services.redisinsight" || f.Severity != check.High {
+		t.Fatalf("got %+v %v", f, err)
+	}
+	if !strings.Contains(f.Evidence, "(RedisInsight 2.58.0; saved databases not listed)") || strings.Contains(f.Evidence, "secret-") {
+		t.Errorf("evidence = %q", f.Evidence)
+	}
+	mu.Lock()
+	if strings.Join(paths, ",") != "GET /api/info" {
+		t.Errorf("requests = %v, want only GET /api/info", paths)
+	}
+	mu.Unlock()
+	for _, other := range []string{
+		`{"appVersion":"2.58.0","osPlatform":"linux","buildType":"DOCKER_ON_PREMISE"}`,                       // no encryptionStrategies
+		`{"appVersion":"2.58.0","osPlatform":"linux","encryptionStrategies":[]}`,                             // no buildType
+		`{"appVersion":"","osPlatform":"linux","buildType":"ELECTRON","encryptionStrategies":[]}`,            // empty version
+		`{"appVersion":"2.58.0","osPlatform":"linux","buildType":"ELECTRON","encryptionStrategies":"PLAIN"}`, // not a list
+		`{"version":"1.0","platform":"linux"}`,
+		`<html>other app</html>`,
+	} {
+		addr, _ := httpFixture(t, "/api/info", http.StatusOK, other)
+		if f, _ := probeRedisInsight(context.Background(), testEnv(t), addr); f != nil {
+			t.Errorf("look-alike %s reported: %+v", other, f)
+		}
+	}
+}

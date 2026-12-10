@@ -1046,3 +1046,8 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: `TestRawProbesHonourContext` (5 probes × context deadline and cancel against a silent listener with Timeout 3 s; each returns in < 1 s); mutation-checked (old deadline → all 10 subtests fail).
 - 2026-12-10T04:49Z loop B: done (raw TCP probe deadlines).
 - 2026-12-10T04:50Z loop B: in progress — review: network.unauth_services budget for interception canaries (fixed 4 × Timeout)
+## 2026-12-10 — loop A (gap: RedisInsight)
+
+- Gap: RedisInsight has no authentication; whoever reaches it opens every Redis database saved in it with the stored credentials and runs any command. New probe `redisinsight` (5540, 8001): one `GET /api/info`; high when `appVersion`, `osPlatform`, `buildType` are set and `encryptionStrategies` is a list. Only the app version is kept (install id not); `/api/databases` (hosts, users) added to the request guard. Joins the open-data-store attack path. Port 8001 is shared with `kong-admin`; the reply shapes do not overlap.
+- Tests: `TestProbeRedisInsight` (only `GET /api/info` sent, six look-alikes), fuzz seed with control characters; mutation-checked. Catalog, docs/checks.md, README, CHANGELOG updated.
+- 2026-12-10T04:50Z loop A: done (RedisInsight).
