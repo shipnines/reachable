@@ -316,6 +316,8 @@ func TestDetectHostNetworkLayouts(t *testing.T) {
 		{"kind node (ptp, no bridge)", dev("lo", "eth0", "veth1", "veth2"), true, true, "2 veth interfaces"},
 		// Docker-in-Docker sidecar: docker0 and its veths live in the pod's namespace.
 		{"dind pod", dev("lo", "eth0", "docker0", "veth1", "veth2"), true, false, ""},
+		{"eks al2 node with docker0 and one pod", dev("lo", "eth0", "docker0", "eni1a2b3c4d5e6"), true, true, "1 veth interfaces"},
+		{"pod with one nested-container veth", dev("lo", "eth0", "veth1"), true, false, ""},
 		{"docker host --network host", dev("lo", "eth0", "docker0", "veth1", "veth2"), false, true, "docker0"},
 		{"k8s node with docker0 and flannel", dev("lo", "eth0", "docker0", "cni0", "flannel.1", "veth1", "veth2"), true, true, "flannel.1"},
 	}

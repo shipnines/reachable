@@ -526,11 +526,16 @@ func detectHostNetwork(env *check.Env, inKubernetes bool) ([]string, bool) {
 			cni = true
 		}
 	}
+	// Managed-CNI host veth names never exist inside a pod: one is enough.
+	// Plain veths need two (one could be a pod's own nested container).
 	all := veths + podVeths
-	if all >= 2 {
+	if all >= 2 || podVeths > 0 {
 		node = append(node, fmt.Sprintf("%d veth interfaces", all))
 	}
-	if inKubernetes && docker && !cni && podVeths < 2 {
+	if podVeths > 0 {
+		cni = true
+	}
+	if inKubernetes && docker && !cni {
 		return node, false
 	}
 	return node, len(node) > 0 && (all >= 2 || cni || docker)
