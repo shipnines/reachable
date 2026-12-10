@@ -6,3 +6,4 @@ k8s.sa_token.mounted
 k8s.rbac.secrets_read
 network.unauth_services.redis
 network.unauth_services.reachable
+host.mounts.hostpath_root

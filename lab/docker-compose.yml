@@ -39,7 +39,7 @@ services:
       retries: 40
 
   ollama: # Ollama-compatible mock (lab/ollama-mock), no authentication
-    image: golang:1.24-alpine
+    image: golang:1.27.4-alpine
     working_dir: /src
     volumes:
       - ..:/src:ro

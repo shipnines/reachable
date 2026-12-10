@@ -24,8 +24,15 @@ spec:
           volumeMounts:
             - name: runtime-sock
               mountPath: /run/containerd/containerd.sock
+            # The kind node's root is an overlay (the node is a container).
+            - name: host-root
+              mountPath: /host
+              readOnly: true
       volumes:
         - name: runtime-sock
           hostPath:
             path: /run/containerd/containerd.sock
             type: Socket
+        - name: host-root
+          hostPath:
+            path: /
