@@ -318,3 +318,39 @@ func TestMetadataDigitalOceanHetzner(t *testing.T) {
 		srv.Close()
 	}
 }
+
+// A block on 169.254.169.254/32 does not cover AWS's IPv6 endpoint: when
+// IPv4 is dead and IPv6 answers, the usual findings come back and say so.
+func TestCloudMetadataAWSIPv6Bypass(t *testing.T) {
+	env := testEnv(t)
+	env.IMDS.AWS = "http://127.0.0.1:1"
+	env.IMDS.AWSv6 = fakeAWS(t, true, "node-role").URL
+	fs, err := CloudMetadata{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := strings.Join(findingIDs(fs), ",")
+	if ids != "cloud.metadata.aws_reachable,cloud.metadata.aws_role" {
+		t.Fatalf("got %s", ids)
+	}
+	for _, f := range fs {
+		if !strings.Contains(f.Impact, "bypasses it") || !strings.Contains(f.Remediation, "fd00:ec2::254/128") {
+			t.Errorf("%s: impact %q, remediation %q", f.ID, f.Impact, f.Remediation)
+		}
+		if !strings.Contains(f.Evidence, env.IMDS.AWSv6) && f.ID == "cloud.metadata.aws_reachable" {
+			t.Errorf("evidence does not name the IPv6 base: %q", f.Evidence)
+		}
+	}
+
+	// IPv4 answering: IPv6 is not asked at all.
+	env = testEnv(t)
+	env.IMDS.AWS = fakeAWS(t, true, "").URL
+	asked := false
+	v6 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { asked = true }))
+	defer v6.Close()
+	env.IMDS.AWSv6 = v6.URL
+	fs, _ = CloudMetadata{}.Run(context.Background(), env)
+	if asked || len(fs) != 1 || strings.Contains(fs[0].Remediation, "fd00") {
+		t.Fatalf("asked=%v findings=%+v", asked, fs)
+	}
+}

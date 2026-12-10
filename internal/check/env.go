@@ -22,7 +22,10 @@ type Dialer func(ctx context.Context, network, addr string) (net.Conn, error)
 // IMDSEndpoints holds base URLs of cloud metadata services. Tests point
 // them at local fakes.
 type IMDSEndpoints struct {
-	AWS     string
+	AWS string
+	// AWSv6 is the IPv6 IMDS endpoint of Nitro instances (enabled per
+	// instance with HttpProtocolIpv6).
+	AWSv6   string
 	GCP     string
 	Azure   string
 	OCI     string
@@ -154,6 +157,7 @@ func NewEnv(timeout time.Duration) *Env {
 		EgressPortHost: "portquiz.net",
 		IMDS: IMDSEndpoints{
 			AWS:     "http://169.254.169.254",
+			AWSv6:   "http://[fd00:ec2::254]",
 			GCP:     "http://metadata.google.internal",
 			Azure:   "http://169.254.169.254",
 			OCI:     "http://169.254.169.254",

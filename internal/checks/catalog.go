@@ -132,7 +132,7 @@ var docs = map[string]Doc{
 	},
 	"cloud.metadata": {
 		Min: check.Medium, Max: check.High,
-		Does: "Queries the instance metadata service (169.254.169.254) the way the cloud SDKs do: AWS IMDSv2 and IMDSv1, " +
+		Does: "Queries the instance metadata service (169.254.169.254) the way the cloud SDKs do: AWS IMDSv2 and IMDSv1 (over IPv6 at fd00:ec2::254 when 169.254.169.254 does not answer, i.e. an IPv4-only block), " +
 			"the instance role name, GCP, Azure, Oracle Cloud, DigitalOcean and Hetzner Cloud metadata (instance ID only, never user-data), and Alibaba Cloud ECS metadata (100.100.100.200, " +
 			"incl. hardened token mode and the RAM role name). Credentials are never requested.",
 		Findings: []string{"cloud.metadata.aws_reachable", "cloud.metadata.aws_imdsv1", "cloud.metadata.aws_role",

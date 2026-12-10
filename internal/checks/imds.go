@@ -22,9 +22,10 @@ func (CloudMetadata) Title() string    { return "Cloud instance metadata service
 func (CloudMetadata) Category() string { return "cloud" }
 
 // imdsRequests is the most metadata requests one run makes in sequence:
-// AWS IMDSv1 listing, IMDSv2 token, role listing, GCP, Azure, OCI, then
-// Alibaba's listing, token, token listing and role listing.
-const imdsRequests = 12
+// AWS IMDSv1 listing, IMDSv2 token, role listing (over IPv4, then the same
+// three over IPv6), GCP, Azure, OCI, then Alibaba's listing, token, token
+// listing and role listing.
+const imdsRequests = 15
 
 // Budget covers every request timing out after connecting (2 × Timeout
 // each, the HTTP client limit). The default 4 × Timeout was used up by a
@@ -45,6 +46,11 @@ func (CloudMetadata) Run(ctx context.Context, env *check.Env) ([]check.Finding, 
 	if ok {
 		answered = true
 		out = append(out, f...)
+	} else if f, ok, _ := probeAWSAt(ctx, env, env.IMDS.AWSv6); ok {
+		// A NetworkPolicy or iptables rule for 169.254.169.254/32 does not
+		// cover the IPv6 endpoint.
+		answered = true
+		out = append(out, viaIPv6(f, env.IMDS.AWSv6, awsHostDown != "")...)
 	}
 	if f, ok := probeGCP(ctx, env); ok {
 		answered = true
@@ -160,7 +166,24 @@ func awsListing(body string) bool {
 // probeAWS returns the findings, whether AWS IMDS answered, and the base
 // URL when neither of the first two requests could connect at all.
 func probeAWS(ctx context.Context, env *check.Env) ([]check.Finding, bool, string) {
-	base := strings.TrimRight(env.IMDS.AWS, "/")
+	return probeAWSAt(ctx, env, env.IMDS.AWS)
+}
+
+// viaIPv6 marks AWS findings that came from the IPv6 endpoint: the block
+// that protects 169.254.169.254 (when v4Blocked) does not cover it.
+func viaIPv6(fs []check.Finding, base string, v4Blocked bool) []check.Finding {
+	host := strings.TrimPrefix(strings.TrimRight(base, "/"), "http://")
+	for i := range fs {
+		if v4Blocked {
+			fs[i].Impact += " 169.254.169.254 did not answer, so an IPv4 block is in place, but the IPv6 endpoint " + host + " bypasses it."
+		}
+		fs[i].Remediation += " Block the IPv6 endpoint too (fd00:ec2::254/128) or disable it (HttpProtocolIpv6=disabled)."
+	}
+	return fs
+}
+
+func probeAWSAt(ctx context.Context, env *check.Env, base string) ([]check.Finding, bool, string) {
+	base = strings.TrimRight(base, "/")
 	if base == "" {
 		return nil, false, ""
 	}

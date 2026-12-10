@@ -1252,3 +1252,9 @@ Newest entries at the bottom. One entry per iteration.
 - 2026-12-10T06:22Z loop C: D-Bus follow-up — re-checked the authorization path: systemd trusts UID 0 directly on /run/systemd/private; on the system bus a caller without CAP_SYS_ADMIN goes to polkit, which always authorizes UID 0. Finding impact and code comment now say so (severity unchanged).
 - 2026-12-10T06:23Z loop C: in progress — gap: cloud.metadata ignores the AWS IMDS IPv6 endpoint (fd00:ec2::254), which bypasses IPv4-only blocks
 - 2026-12-10T06:24Z loop A: in progress — gap: Dask distributed dashboard reachable (scheduler without TLS/authentication runs submitted Python)
+
+## 2026-12-10 — loop C (gap: AWS IMDS over IPv6)
+
+- Gap (false negative): Nitro instances can serve IMDS on `fd00:ec2::254` (`HttpProtocolIpv6=enabled`, common on dual-stack EKS). A NetworkPolicy/iptables block for `169.254.169.254/32` — the usual hardening, which the check saw as "nothing answered" — does not cover it, so the role was still obtainable and nothing was reported. When AWS IPv4 does not answer, `cloud.metadata` now runs the same three requests (listing, token, role name) against the IPv6 endpoint; findings keep their IDs, evidence names the IPv6 base, impact says the IPv4 block is bypassed and remediation adds `fd00:ec2::254/128`. Budget raised by three requests (`imdsRequests` 15). Without an IPv6 route the dial fails at once. New `IMDSEndpoints.AWSv6`.
+- Test: `TestCloudMetadataAWSIPv6Bypass` (IPv4 dead + IPv6 answering → aws_reachable + aws_role with bypass text; IPv4 answering → IPv6 never asked). README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T06:25Z loop C: done (gap: AWS IMDS over IPv6).

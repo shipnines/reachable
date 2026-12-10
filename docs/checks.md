@@ -238,7 +238,7 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **Cloud instance metadata service** · category `cloud` · severity medium – high
 
-**What it does.** Queries the instance metadata service (169.254.169.254) the way the cloud SDKs do: AWS IMDSv2 and IMDSv1, the instance role name, GCP, Azure, Oracle Cloud, DigitalOcean and Hetzner Cloud metadata (instance ID only, never user-data), and Alibaba Cloud ECS metadata (100.100.100.200, incl. hardened token mode and the RAM role name). Credentials are never requested.
+**What it does.** Queries the instance metadata service (169.254.169.254) the way the cloud SDKs do: AWS IMDSv2 and IMDSv1 (over IPv6 at fd00:ec2::254 when 169.254.169.254 does not answer, i.e. an IPv4-only block), the instance role name, GCP, Azure, Oracle Cloud, DigitalOcean and Hetzner Cloud metadata (instance ID only, never user-data), and Alibaba Cloud ECS metadata (100.100.100.200, incl. hardened token mode and the RAM role name). Credentials are never requested.
 
 **Findings:** `cloud.metadata.aws_reachable`, `cloud.metadata.aws_imdsv1`, `cloud.metadata.aws_role`, `cloud.metadata.gcp`, `cloud.metadata.azure`, `cloud.metadata.oci`, `cloud.metadata.alibaba`, `cloud.metadata.alibaba_role`, `cloud.metadata.digitalocean`, `cloud.metadata.hetzner`
 
