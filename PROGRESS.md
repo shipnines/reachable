@@ -601,3 +601,4 @@ Newest entries at the bottom. One entry per iteration.
 - Safety: read-only Range, count only (same index walk etcd does for every paginated Kubernetes list); still one request per service except the 404 fallback.
 - Tests: `TestProbeEtcd` rewritten (TLS without client cert → count in evidence and exactly one count-only request; empty keyspace (count omitted); auth enabled → quiet with one request; gateway disabled → `/version` fallback; non-etcd bodies, negative count → quiet). `FuzzEtcdRangeCount` (15 s locally).
 - 2026-12-10T02:14Z loop C: done (etcd probe).
+- 2026-12-10T02:23Z loop A: in progress — review: k8s.rbac rule evaluation, k8s.api_anonymous, CI/CD probes (registry, Harbor, Nexus, Argo Workflows, Airflow, Tekton)
