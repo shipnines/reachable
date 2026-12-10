@@ -26,6 +26,7 @@ func TestProbeDashboards(t *testing.T) {
 		{"argocd", probeArgoCD, "/api/v1/applications", `{"metadata":{},"items":[{"metadata":{"name":"secret-app"}}]}`, "network.unauth_services.argocd", check.High, "secret-app"},
 		{"jenkins", probeJenkins, "/api/json", `{"_class":"hudson.model.Hudson","jobs":[{"name":"secret-job"}]}`, "network.unauth_services.jenkins", check.High, "secret-job"},
 		{"kibana", probeKibana, "/api/status", `{"name":"secret-kibana","version":{"number":"8.13.0"},"status":{"overall":{"level":"available"}}}`, "network.unauth_services.kibana", check.Medium, "secret-kibana"},
+		{"ttyd", probeTTYd, "/token", `{"token": ""}`, "network.unauth_services.ttyd", check.Critical, `{"token"`},
 		{"k8s-dashboard", probeK8sDashboard, "/api/v1/login/status", `{"tokenPresent":false,"headerPresent":false,"httpsMode":true,"impersonationPresent":false,"impersonatedUser":"secret-user"}`, "network.unauth_services.k8s_dashboard", check.Medium, "secret-user"},
 	}
 	for _, tc := range cases {
@@ -284,5 +285,27 @@ func TestProbeWeaveScope(t *testing.T) {
 		if p.name == "weave-scope" && !containsInt(p.ports, 4040) {
 			t.Errorf("weave-scope not on 4040: %v", p.ports)
 		}
+	}
+}
+
+// ttyd is reported only for the exact empty-token reply; a token (which
+// is a credential) is never reported or recorded.
+func TestProbeTTYdShapes(t *testing.T) {
+	for _, body := range []string{
+		`{"token":"dXNlcjpzZWNyZXQ="}`,
+		`{"token":null}`,
+		`{"token":"","user":"x"}`,
+		`{}`,
+		`"token"`,
+		`<html>ttyd - Terminal</html>`,
+	} {
+		addr, _ := httpFixture(t, "/token", http.StatusOK, body)
+		if f, _ := probeTTYd(context.Background(), testEnv(t), addr); f != nil {
+			t.Errorf("%s reported: %+v", body, f)
+		}
+	}
+	addr, _ := httpFixture(t, "/token", http.StatusUnauthorized, `{"token":""}`)
+	if f, _ := probeTTYd(context.Background(), testEnv(t), addr); f != nil {
+		t.Errorf("401 reported: %+v", f)
 	}
 }

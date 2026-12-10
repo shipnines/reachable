@@ -65,6 +65,7 @@ var probes = []probe{
 	{"jupyter", []int{8888}, probeJupyter},
 	{"kubeflow-pipelines", []int{8888}, probeKubeflowPipelines},
 	{"weave-scope", []int{4040}, probeWeaveScope},
+	{"ttyd", []int{7681}, probeTTYd},
 	{"zeppelin", []int{8080}, probeZeppelin},
 	{"comfyui", []int{8188}, probeComfyUI},
 	{"langflow", []int{7860}, probeLangflow},

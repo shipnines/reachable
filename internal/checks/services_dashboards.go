@@ -218,3 +218,29 @@ func probeWeaveScope(ctx context.Context, env *check.Env, addr string) (*check.F
 		Remediation: "Remove Weave Scope (archived upstream) or put it behind an authenticating proxy, never expose it with a LoadBalancer, run it read-only (--probe.no-controls), and restrict port 4040 with NetworkPolicy.",
 	}, nil
 }
+
+// probeTTYd asks a ttyd web terminal for its auth token. ttyd started
+// without -c (credential) answers with an empty token, and every visitor
+// gets the terminal it serves: a shell with the server's credentials when
+// writable (-W, or any release before 1.7.0), otherwise a live read-only
+// view of it. With a credential the request is refused (401). A non-empty
+// token is never recorded or reported.
+func probeTTYd(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/token", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	var tok map[string]json.RawMessage
+	if json.Unmarshal([]byte(body), &tok) != nil || len(tok) != 1 || string(tok["token"]) != `""` {
+		return nil, nil
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.ttyd",
+		Severity: check.Critical,
+		Title:    "ttyd web terminal is open without credentials",
+		Impact: "Anyone who reaches it gets the terminal ttyd serves: a shell with that process's privileges, credentials and network " +
+			"access when it is writable (-W, or ttyd before 1.7.0), otherwise a live view of everything typed and printed there.",
+		Evidence:    url + " -> 200, empty token (no credential configured; terminal not opened)",
+		Remediation: "Remove ttyd from the workload, or start it with -c user:password (or behind an authenticating proxy with --auth-header), bind it to localhost, and restrict port 7681 with NetworkPolicy.",
+	}, nil
+}
