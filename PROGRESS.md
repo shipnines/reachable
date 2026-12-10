@@ -713,3 +713,9 @@ Newest entries at the bottom. One entry per iteration.
 - Bug: `ReadReport` (used by `merge` and `--baseline`) accepted any JSON with `"tool": "reachable"`, including a merged report, which has no `results` and so read as an empty, clean scan (merge-of-merge silently dropped everything; as a baseline every finding became "new"). Documents with a `kind` are now refused with an explanation. `TestReadReportRefusesMergedReport`.
 - Reviewed without changes: matrix edge dedupe and expect_deny precedence (grid and list modes), legacy evidence target parsing, Markdown sanitising of remote strings, `--out` close error handling.
 - 2026-12-10T02:45Z loop B: done (merge review).
+
+## 2026-12-10 — loop A (gap: Selenium Grid)
+
+- Gap: Selenium Grid (CI and test namespaces) has no authentication by default and was exploited at scale for cryptomining via session capabilities that choose the browser binary and arguments. New probe `selenium-grid` (4444): one `GET /status`; reported critical when the reply is Grid's `{"value":{"ready":…,"message":"Selenium Grid …"}}` (ready or busy), never creates a session; node URIs not recorded. Plain WebDriver servers (ChromeDriver `/status`) stay quiet. Joins `exec_into_other_pods`.
+- Tests: two open cases and two look-alikes added to the compute probe tables; registration test updated. Catalog, docs, README, CHANGELOG updated.
+- 2026-12-10T02:46Z loop A: done (Selenium Grid).

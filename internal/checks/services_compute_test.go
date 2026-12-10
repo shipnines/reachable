@@ -38,6 +38,12 @@ func TestProbeComputeAndDocumentStores(t *testing.T) {
 		{"solr", probeSolr, "/solr/admin/cores", http.StatusOK,
 			`{"responseHeader":{"status":0,"QTime":1},"initFailures":{},"status":{"secret-core":{"name":"secret-core","instanceDir":"/var/solr/data/secret-core"}}}`,
 			"network.unauth_services.solr", check.High, "secret-core"},
+		{"selenium grid 4", probeSeleniumGrid, "/status", http.StatusOK,
+			`{"value":{"ready":true,"message":"Selenium Grid ready.","nodes":[{"id":"secret-node","uri":"http://10.0.0.7:5555"}]}}`,
+			"network.unauth_services.selenium_grid", check.Critical, "secret-node"},
+		{"selenium grid busy", probeSeleniumGrid, "/status", http.StatusOK,
+			`{"value":{"ready":false,"message":"Selenium Grid not ready."}}`,
+			"network.unauth_services.selenium_grid", check.Critical, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -93,6 +99,8 @@ func TestProbeComputeLookalikes(t *testing.T) {
 		{"yarn no version", probeYARN, "/ws/v1/cluster/info", http.StatusOK, `{"clusterInfo":{"state":"STARTED"}}`},
 		{"spark other action", probeSparkREST, "/v1/submissions/status/reachable-probe-no-such-driver", http.StatusOK, `{"action":"CreateSubmissionResponse","serverSparkVersion":"3.5.1"}`},
 		{"spark no version", probeSparkREST, "/v1/submissions/status/reachable-probe-no-such-driver", http.StatusOK, `{"action":"SubmissionStatusResponse"}`},
+		{"other webdriver status", probeSeleniumGrid, "/status", http.StatusOK, `{"value":{"ready":true,"message":"ChromeDriver ready for new sessions."}}`},
+		{"health status", probeSeleniumGrid, "/status", http.StatusOK, `{"value":{"message":"selenium"}}`},
 		{"couchdb objects", probeCouchDB, "/_all_dbs", http.StatusOK, `[{"name":"a"}]`},
 		{"couchdb empty names", probeCouchDB, "/_all_dbs", http.StatusOK, `["",""]`},
 	}
@@ -107,7 +115,7 @@ func TestProbeComputeLookalikes(t *testing.T) {
 }
 
 func TestComputeProbesRegistered(t *testing.T) {
-	want := map[string]int{"yarn": 8088, "spark-rest": 6066, "nomad": 4646, "couchdb": 5984, "solr": 8983}
+	want := map[string]int{"yarn": 8088, "spark-rest": 6066, "nomad": 4646, "couchdb": 5984, "solr": 8983, "selenium-grid": 4444}
 	for _, p := range probes {
 		if port, ok := want[p.name]; ok {
 			if !containsInt(p.ports, port) {

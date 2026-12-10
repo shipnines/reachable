@@ -151,3 +151,34 @@ func probeSolr(ctx context.Context, env *check.Env, addr string) (*check.Finding
 		Remediation: "Enable an authentication and authorization plugin (security.json with BasicAuth or JWT), keep Solr patched, and restrict port 8983 with NetworkPolicy.",
 	}, nil
 }
+
+// probeSeleniumGrid asks a Selenium Grid (3 or 4) for its status. Grid has
+// no authentication unless basic auth is configured; anyone who can create
+// a session controls a browser on the node and, through browser binary and
+// argument capabilities, runs commands there (the "SeleniumGreed"
+// cryptomining campaign). No session is created.
+func probeSeleniumGrid(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/status", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	var st struct {
+		Value *struct {
+			Ready   *bool  `json:"ready"`
+			Message string `json:"message"`
+		} `json:"value"`
+	}
+	if json.Unmarshal([]byte(body), &st) != nil || st.Value == nil || st.Value.Ready == nil ||
+		!strings.Contains(strings.ToLower(st.Value.Message), "selenium") {
+		return nil, nil
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.selenium_grid",
+		Severity: check.Critical,
+		Title:    "Selenium Grid accepts requests without authentication",
+		Impact: "Anyone who reaches it can start a browser session and, by choosing the browser binary and its arguments, run " +
+			"commands on the Grid node: remote code execution exploited by cryptomining campaigns.",
+		Evidence:    url + " -> 200 without credentials (no session created)",
+		Remediation: "Enable Grid basic authentication (--username/--password on the router), keep the Grid off shared networks, and restrict port 4444 with NetworkPolicy.",
+	}, nil
+}
