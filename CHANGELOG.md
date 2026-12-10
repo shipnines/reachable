@@ -9,6 +9,7 @@ public interface.
 
 ### Fixed
 
+- `host.runtime_socket` finds the CRI sockets of cri-dockerd (`/run/cri-dockerd.sock`), k0s (`/run/k0s/containerd.sock`) and MicroK8s (`/var/snap/microk8s/common/run/containerd.sock`), also inside host runtime directories mounted elsewhere; they were missed.
 - `network.egress.ports` requires a 2xx reply from the port tester: application-aware firewalls and proxies that answer HTTP on any port with a block page (403/503), a proxy-auth demand (407) or a captive-portal redirect counted as an open exfiltration port.
 - `k8s.rbac.wildcard` is rated by what the wildcard covers (the worst specific permission it includes, medium when limited by resourceNames, low when none): `*` verbs on leases, events or configmaps — the usual leader-election grant — were reported critical "enough to take over the namespace". The finding no longer joins attack paths by itself; the specific permissions it covers (pods create, bind, …) still do.
 - `reachable job --from`: mounts backed by StatefulSet `volumeClaimTemplates` are now listed in `reachable.dev/dropped-volumes` (they were dropped silently), and the legacy AppArmor annotation of the first container is carried over under the mirror container's name, so the mirror runs under the workload's AppArmor profile.

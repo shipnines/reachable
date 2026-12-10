@@ -268,3 +268,30 @@ func TestRuntimeSocketEvidenceSaysWhetherUsable(t *testing.T) {
 		t.Errorf("read-only socket evidence %q", e)
 	}
 }
+
+// CRI sockets of cri-dockerd, k0s and MicroK8s live outside the docker /
+// containerd / CRI-O paths and were missed, both at their standard path
+// and inside a host runtime directory mounted elsewhere.
+func TestRuntimeSocketOtherDistributions(t *testing.T) {
+	cases := []struct {
+		name, mountinfo, file, want string
+	}{
+		{"cri-dockerd", "", "/run/cri-dockerd.sock", "host.runtime_socket.run_cri_dockerd_sock"},
+		{"cri-dockerd var/run", "", "/var/run/cri-dockerd.sock", "host.runtime_socket.var_run_cri_dockerd_sock"},
+		{"k0s", "", "/run/k0s/containerd.sock", "host.runtime_socket.run_k0s_containerd_sock"},
+		{"microk8s", "", "/var/snap/microk8s/common/run/containerd.sock", "host.runtime_socket.var_snap_microk8s_common_run_containerd_sock"},
+		{"microk8s run dir mounted", "120 100 0:30 /var/snap/microk8s/common/run /host/mk8s rw - ext4 /dev/sda1 rw\n", "/host/mk8s/containerd.sock", "host.runtime_socket.host_mk8s_containerd_sock"},
+		{"k0s run dir mounted", "121 100 0:24 / /host/run rw,nosuid - tmpfs tmpfs rw\n", "/host/run/k0s/containerd.sock", "host.runtime_socket.host_run_k0s_containerd_sock"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := testEnv(t)
+			writeFile(t, env, "/proc/self/mountinfo", "100 90 0:50 / / rw,relatime - overlay overlay rw\n"+tc.mountinfo)
+			writeFile(t, env, tc.file, "")
+			fs, _ := RuntimeSocket{}.Run(context.Background(), env)
+			if ids := strings.Join(findingIDs(fs), ","); ids != tc.want {
+				t.Fatalf("got %q, want %q", ids, tc.want)
+			}
+		})
+	}
+}

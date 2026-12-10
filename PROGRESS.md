@@ -626,3 +626,10 @@ Newest entries at the bottom. One entry per iteration.
 - Reviewed without changes: direct-IP TLS verification (IP SAN, ClientHello only), proxy env redaction, `network.expect_deny` interception canaries and budget.
 - 2026-12-10T02:36Z loop A: review pass finished (egress depth).
 - 2026-12-10T02:31Z loop A: in progress — review: network.egress (HTTP, DNS), host.runtime_socket, host.privileges
+
+## 2026-12-10 — loop A (review: host.runtime_socket)
+
+- Gap (false negative): only docker, containerd (incl. k3s/RKE2), CRI-O and podman socket paths were known. cri-dockerd (Docker Engine as CRI on 1.24+ clusters), k0s (`/run/k0s/containerd.sock`) and MicroK8s (`/var/snap/microk8s/common/run/containerd.sock`) sockets mounted at their standard path, or inside a host run directory mounted elsewhere, were missed. Added to the path list and the relative names used for mounted directories. README and CHANGELOG updated.
+- Test: `TestRuntimeSocketOtherDistributions` (6 cases).
+- Reviewed without changes: `network.egress` HTTP (2xx or same-host redirect only) and DNS, Helm serve Deployment (`--listen :port` so the ServiceMonitor can scrape), `host.privileges` capability table.
+- 2026-12-10T02:32Z loop A: review pass finished (runtime sockets, egress, chart serve mode).

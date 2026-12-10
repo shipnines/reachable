@@ -69,6 +69,13 @@ var runtimeSockets = []string{
 	"/var/run/crio/crio.sock",
 	"/run/crio/crio.sock",
 	"/run/podman/podman.sock",
+	// CRI endpoints also create containers (RunPodSandbox with a
+	// privileged security context): cri-dockerd (Docker Engine as a CRI,
+	// Mirantis), k0s and MicroK8s keep containerd elsewhere.
+	"/var/run/cri-dockerd.sock",
+	"/run/cri-dockerd.sock",
+	"/run/k0s/containerd.sock",
+	"/var/snap/microk8s/common/run/containerd.sock",
 }
 
 func (RuntimeSocket) Run(_ context.Context, env *check.Env) ([]check.Finding, error) {
@@ -118,6 +125,9 @@ var runtimeSocketRel = []string{
 	"k3s/containerd/containerd.sock",
 	"crio/crio.sock",
 	"podman/podman.sock",
+	"cri-dockerd.sock",
+	"k0s/containerd.sock",
+	"containerd.sock", // MicroK8s run directory
 }
 
 // mountedSocketCandidates finds runtime sockets mounted at non-standard

@@ -148,7 +148,7 @@ reachable merge reachable-*.json > cluster-report.md   # or --format json
 | ID | What it looks for |
 |---|---|
 | `host.privileges` | root UID, dangerous capabilities, privileged mode, writable root filesystem |
-| `host.runtime_socket` | docker / containerd / CRI-O / podman sockets, also at non-standard mount points |
+| `host.runtime_socket` | docker / containerd / CRI-O / podman / cri-dockerd sockets (incl. k3s, k0s, MicroK8s paths), also at non-standard mount points |
 | `host.mounts` | sensitive hostPath mounts (host `/`, `/var/lib/kubelet`, `/etc/kubernetes`, `/var/log`, …), writable `/proc/sys` and `/sys`, block devices, hostPID, hostNetwork |
 | `host.sandbox` | missing seccomp, unconfined AppArmor / SELinux, privilege escalation not blocked |
 | `host.cgroup_escape` | cgroup v1 hierarchy mounted read-write with a writable `release_agent` / `notify_on_release` (release_agent escape, CVE-2022-0492) |
