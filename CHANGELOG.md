@@ -7,6 +7,10 @@ public interface.
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-10
+
+First tagged release. 0.1.0 was never tagged; its changes ship here.
+
 ### Fixed
 
 - Network checks in a fresh pod reported egress and reachability the workload does not have. A CNI enforces NetworkPolicy for a new pod a moment after the pod starts (measured in kind: the first 1-2 s, kindnet), and a one-shot Job (`deploy/job.yaml`, the Helm chart, `reachable job --from`) runs its network checks inside that window: with a default-deny egress policy in place it still reported `network.egress.http`, `.direct_ip` and `.ports`, and `network.expect_deny` would report segmentation as not enforced. Inside Kubernetes, checks that send packets now start no earlier than `--settle` (default 5s) after reachable starts; local checks run meanwhile, and in `serve` mode only the first scan can wait. `--settle 0` turns it off; an explicit value also applies outside Kubernetes.
@@ -202,10 +206,6 @@ public interface.
 - `--fix`: `pod_security_baseline` — a Namespace manifest with Pod Security `enforce: baseline` (and `warn: restricted`) labels, emitted for runtime-socket, sensitive host mount, hostPID/hostNetwork and privileged findings, with a dry-run command to preview rejected pods.
 - `test/e2e/docker.sh` and CI job `e2e-docker`: host checks asserted in real Docker containers (hardened, default, privileged, privileged non-root, docker.sock, host root, seccomp off, host namespaces, env secrets).
 
-## [0.2.0] — not yet tagged
-
-### Added
-
 - `reachable version` prints the commit and build date (from ldflags in
   releases, images and `make build`; from Go's VCS stamp otherwise).
 - Helm chart 0.2.0 (appVersion 0.2.0).
@@ -280,7 +280,7 @@ public interface.
   attackers use it, how to fix, references. docs/checks.md gains the same
   sections (single source: `internal/checks/catalog*.go`).
 
-## [0.1.0] — not yet tagged
+## [0.1.0] — never tagged (included in 0.2.0)
 
 First release.
 
