@@ -127,6 +127,7 @@ var (
 		"network.unauth_services.selenium_grid",
 		"network.unauth_services.flink",
 		"network.unauth_services.livy",
+		"network.unauth_services.devtools>=critical",
 		"network.unauth_services.kubeflow_pipelines",
 		"network.unauth_services.weave_scope",
 		"network.unauth_services.zeppelin",

@@ -392,3 +392,16 @@ func TestAttackPathOpenWebUI(t *testing.T) {
 		t.Errorf("high: %v", pathIDs(got))
 	}
 }
+
+// A reachable inspector or DevTools port runs code elsewhere; Chrome's
+// Host-name refusal variant (high) forms no path on its own.
+func TestAttackPathDevTools(t *testing.T) {
+	crit := check.Finding{ID: "network.unauth_services.devtools", Severity: check.Critical}
+	if got := pathIDs(AttackPaths([]check.Finding{crit})); strings.Join(got, ",") != "exec_into_other_pods" {
+		t.Errorf("critical: got %v, want exec_into_other_pods", got)
+	}
+	high := check.Finding{ID: "network.unauth_services.devtools", Severity: check.High}
+	if got := AttackPaths([]check.Finding{high}); len(got) != 0 {
+		t.Errorf("high: %v", pathIDs(got))
+	}
+}
