@@ -257,6 +257,59 @@ func TestDetectHostNetwork(t *testing.T) {
 	}
 }
 
+// Interface layouts seen from a pod and from the node, per CNI.
+func TestDetectHostNetworkLayouts(t *testing.T) {
+	header := "Inter-|   Receive |  Transmit\n face |bytes    packets|bytes\n"
+	dev := func(names ...string) string {
+		s := header
+		for _, n := range names {
+			s += "  " + n + ": 1 2 3\n"
+		}
+		return s
+	}
+	cases := []struct {
+		name  string
+		dev   string
+		k8s   bool
+		want  bool
+		shows string
+	}{
+		// Calico IPIP loads ipip: every pod gets the fallback tunl0.
+		{"calico ipip pod", dev("lo", "tunl0", "eth0"), true, false, ""},
+		{"pod with all fallback tunnels", dev("lo", "tunl0", "gre0", "gretap0", "erspan0", "sit0", "ip6tnl0", "ip_vti0", "eth0"), true, false, ""},
+		{"calico ipip node", dev("lo", "ens5", "tunl0", "cali1a2b3c4d5e6", "cali6e5d4c3b2a1"), true, true, "cali1a2b3c4d5e6"},
+		{"eks vpc cni node", dev("lo", "eth0", "eth1", "eni1a2b3c4d5e6", "enif6e5d4c3b2a"), true, true, "2 veth interfaces"},
+		{"aks azure cni node", dev("lo", "eth0", "azv1a2b3c4d5e6", "azv6e5d4c3b2a1"), true, true, "2 veth interfaces"},
+		{"gke node", dev("lo", "eth0", "gke1a2b3c4d5e6", "gke6e5d4c3b2a1"), true, true, "2 veth interfaces"},
+		{"kubenet node", dev("lo", "eth0", "cbr0", "veth1", "veth2"), true, true, "cbr0"},
+		{"cilium node", dev("lo", "ens5", "cilium_host", "cilium_net", "lxc1a2b", "lxc3c4d"), true, true, "cilium_host"},
+		{"kind node (ptp, no bridge)", dev("lo", "eth0", "veth1", "veth2"), true, true, "2 veth interfaces"},
+		// Docker-in-Docker sidecar: docker0 and its veths live in the pod's namespace.
+		{"dind pod", dev("lo", "eth0", "docker0", "veth1", "veth2"), true, false, ""},
+		{"docker host --network host", dev("lo", "eth0", "docker0", "veth1", "veth2"), false, true, "docker0"},
+		{"k8s node with docker0 and flannel", dev("lo", "eth0", "docker0", "cni0", "flannel.1", "veth1", "veth2"), true, true, "flannel.1"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			env := testEnv(t)
+			if c.k8s {
+				env.Context = &check.Context{InContainer: true, InKubernetes: true}
+			}
+			writeFile(t, env, "/proc/net/dev", c.dev)
+			ifaces, ok := DetectHostNetwork(env)
+			if ok != c.want {
+				t.Fatalf("hostNetwork = %v, want %v (%v)", ok, c.want, ifaces)
+			}
+			if c.shows != "" && !strings.Contains(strings.Join(ifaces, ","), c.shows) {
+				t.Fatalf("evidence %v lacks %q", ifaces, c.shows)
+			}
+			if _, ok2 := detectHostNetwork(env, c.k8s); ok2 != ok {
+				t.Fatalf("context path disagrees: %v vs %v", ok2, ok)
+			}
+		})
+	}
+}
+
 func TestBlockDevices(t *testing.T) {
 	env := testEnv(t)
 	writeFile(t, env, "/dev/null.txt", "") // regular file, ignored

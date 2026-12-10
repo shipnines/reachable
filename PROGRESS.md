@@ -1141,3 +1141,12 @@ Newest entries at the bottom. One entry per iteration.
 - 2026-12-10T05:29Z loop A: follow-up to escalated findings — webhook headline says "N escalated" / "N new and M escalated" instead of calling escalations new (plain-new text unchanged); covered in `TestBuildIncludesEscalated`.
 - 2026-12-10T05:30Z loop A: session finished — no open PLAN items; review fixes 0338cf0 (findings that rose in severity since the baseline are `escalated` and gate --fail-on-new / --notify-url), 7bf3270 (--expect-deny / --targets / --scan-cidr rejected with --no-network or when --only/--skip drops their check), e07c7a0 (webhook headline names escalations). Also re-read: core runner, scan output path, expect-deny resolution, summary counting of partial results — no change. Local gofmt/vet/race tests/build passed for every commit; CI still unverified (Actions billing blocker).
 - 2026-12-10T05:44Z loop B: in progress — review: hostNetwork detection (fallback tunnel devices, managed-CNI veth names, dind)
+
+## 2026-12-10 — loop B (review: hostNetwork detection)
+
+- Bug (false positive, high): `DetectHostNetwork` counted `tunl0` as a node interface. The kernel creates `tunl0` in every network namespace once ipip is loaded, so every pod in a Calico IPIP cluster got `host.mounts.host_network` (high) and node-local 127.0.0.1 probes. Kernel fallback tunnel devices (`tunl0`, `gre0`, `gretap0`, `erspan0`, `sit0`, `ip6tnl0`, `ip6gre0`, `ip_vti0`, `ip6_vti0`) are now ignored.
+- Bug (false positive): in Kubernetes, a Docker-in-Docker sidecar's `docker0` + veths (pod's own namespace) was reported as hostNetwork. `docker*` with only plain `veth*` and no CNI bridge/overlay/pod veth is no longer enough in Kubernetes; outside Kubernetes (`docker run --network host`) it still is.
+- Bug (false negative): hostNetwork pods on EKS VPC CNI (`eni*` host veths), AKS Azure CNI (`azv*`), GKE (`gke*`) and kubenet (`cbr0`, `azure0`) were missed: none of those names matched. Added as pod-veth prefixes / node bridges.
+- `DetectContext` passes its own `InKubernetes`; the exported `DetectHostNetwork` uses `env.Context` or `KUBERNETES_SERVICE_HOST`.
+- Test: `TestDetectHostNetworkLayouts` (12 layouts: Calico IPIP pod/node, all fallback tunnels, EKS, AKS, GKE, kubenet, Cilium, kind, dind pod, Docker host, k8s node with docker0 + flannel); fallback-tunnel and dind rules mutation-checked. CHANGELOG updated. Finding ID unchanged.
+- 2026-12-10T05:47Z loop B: done (review: hostNetwork detection).

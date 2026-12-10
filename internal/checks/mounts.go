@@ -454,44 +454,74 @@ func DetectHostPID(env *check.Env) bool {
 	return base == "systemd" || (base == "init" && strings.HasPrefix(argv0, "/sbin/"))
 }
 
-var nodeIfacePrefixes = []string{"cni", "docker", "flannel", "cali", "vxlan.calico", "cilium_", "kube-ipvs", "tunl", "weave", "kube-bridge", "virbr", "ens", "enp", "eno"}
+var nodeIfacePrefixes = []string{"cni", "cbr", "azure", "docker", "flannel", "cali", "vxlan.calico", "cilium_", "kube-ipvs", "tunl", "weave", "kube-bridge", "virbr", "ens", "enp", "eno"}
+
+// Host-side ends of pod veth pairs named by managed CNIs: Cilium (lxc),
+// EKS VPC CNI (eni), Azure CNI (azv), GKE (gke). They exist only in the
+// node's namespace, never inside a pod.
+var podVethPrefixes = []string{"lxc", "eni", "azv", "gke"}
+
+// The kernel creates these fallback tunnel devices in every new network
+// namespace once the tunnel module is loaded (Calico IPIP loads ipip, so
+// every pod shows tunl0), so they say nothing about the namespace.
+var fallbackTunnels = map[string]bool{
+	"tunl0": true, "gre0": true, "gretap0": true, "erspan0": true, "sit0": true,
+	"ip6tnl0": true, "ip6gre0": true, "ip_vti0": true, "ip6_vti0": true,
+}
 
 // DetectHostNetwork reports whether the host network namespace is shared,
 // judged by node-only interfaces (CNI bridges, overlay devices, many veths).
 func DetectHostNetwork(env *check.Env) ([]string, bool) {
+	inK8s := env.Getenv("KUBERNETES_SERVICE_HOST") != ""
+	if env.Context != nil && env.Context.InKubernetes {
+		inK8s = true
+	}
+	return detectHostNetwork(env, inK8s)
+}
+
+func detectHostNetwork(env *check.Env, inKubernetes bool) ([]string, bool) {
 	f, err := os.Open(env.Path("/proc/net/dev"))
 	if err != nil {
 		return nil, false
 	}
 	defer f.Close()
 	var node []string
-	veths := 0
+	veths, podVeths := 0, 0
 	s := bufio.NewScanner(f)
 	for s.Scan() {
 		name, _, ok := strings.Cut(strings.TrimSpace(s.Text()), ":")
-		if !ok || strings.Contains(name, "|") {
-			continue // header lines
+		if !ok || strings.Contains(name, "|") || fallbackTunnels[name] {
+			continue // header lines, per-namespace fallback devices
 		}
 		switch {
-		case strings.HasPrefix(name, "veth") || strings.HasPrefix(name, "lxc"):
+		case hasAnyPrefix(name, podVethPrefixes):
+			podVeths++
+		case strings.HasPrefix(name, "veth"):
 			veths++
 		case hasAnyPrefix(name, nodeIfacePrefixes):
 			node = append(node, name)
 		}
 	}
-	if veths >= 2 {
-		node = append(node, fmt.Sprintf("%d veth/lxc interfaces", veths))
-	}
-	return node, len(node) > 0 && (veths >= 2 || hasCNIIface(node))
-}
-
-func hasCNIIface(names []string) bool {
-	for _, n := range names {
-		if !hasAnyPrefix(n, []string{"ens", "enp", "eno"}) {
-			return true
+	// Only a CNI bridge, overlay or pod veth shows a Kubernetes node; a
+	// docker0 bridge with veths in a pod is a Docker-in-Docker sidecar
+	// (CI runners) sharing the pod's namespace, not the node's.
+	cni, docker := false, false
+	for _, n := range node {
+		switch {
+		case strings.HasPrefix(n, "docker"):
+			docker = true
+		case !hasAnyPrefix(n, []string{"ens", "enp", "eno"}):
+			cni = true
 		}
 	}
-	return false
+	all := veths + podVeths
+	if all >= 2 {
+		node = append(node, fmt.Sprintf("%d veth interfaces", all))
+	}
+	if inKubernetes && docker && !cni && podVeths < 2 {
+		return node, false
+	}
+	return node, len(node) > 0 && (all >= 2 || cni || docker)
 }
 
 func hasAnyPrefix(s string, prefixes []string) bool {
