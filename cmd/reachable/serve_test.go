@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/shipnines/reachable/internal/check"
 	"github.com/shipnines/reachable/internal/report"
 	"github.com/shipnines/reachable/internal/serve"
 )
@@ -207,5 +208,56 @@ func TestSettle(t *testing.T) {
 	_ = fs.Parse([]string{"--settle", "-1s"})
 	if _, ok := opts.build(fs, &bytes.Buffer{}); ok {
 		t.Error("negative --settle accepted")
+	}
+}
+
+// The egress endpoints are third-party hosts by default; each can be
+// replaced with your own or turned off with an empty value.
+func TestEgressEndpointFlags(t *testing.T) {
+	def := check.NewEnv(time.Second)
+	cases := []struct {
+		args              []string
+		urls              []string
+		dns, ip, portHost string
+	}{
+		{nil, def.EgressURLs, def.EgressDNSName, def.EgressDirectIP, def.EgressPortHost},
+		{[]string{"--egress-url", "https://probe.example.org/ok,http://probe.example.org/ok", "--egress-dns", "probe.example.org", "--egress-ip", "203.0.113.7:443", "--egress-port-host", "ports.example.org"},
+			[]string{"https://probe.example.org/ok", "http://probe.example.org/ok"}, "probe.example.org", "203.0.113.7:443", "ports.example.org"},
+		{[]string{"--egress-url", "", "--egress-dns", "", "--egress-ip", "", "--egress-port-host", ""}, nil, "", "", ""},
+		{[]string{"--egress-ip", "[2001:db8::7]:8443"}, def.EgressURLs, def.EgressDNSName, "[2001:db8::7]:8443", def.EgressPortHost},
+	}
+	for _, c := range cases {
+		fs := flag.NewFlagSet("t", flag.ContinueOnError)
+		opts := addScanFlags(fs)
+		if err := fs.Parse(c.args); err != nil {
+			t.Fatal(err)
+		}
+		var errb bytes.Buffer
+		sc, ok := opts.build(fs, &errb)
+		if !ok {
+			t.Fatalf("%v: %s", c.args, errb.String())
+		}
+		env := check.NewEnv(time.Second)
+		sc.applyEgress(env)
+		if strings.Join(env.EgressURLs, " ") != strings.Join(c.urls, " ") || env.EgressDNSName != c.dns || env.EgressDirectIP != c.ip || env.EgressPortHost != c.portHost {
+			t.Errorf("%v: got %v %q %q %q", c.args, env.EgressURLs, env.EgressDNSName, env.EgressDirectIP, env.EgressPortHost)
+		}
+	}
+	for _, bad := range [][]string{
+		{"--egress-url", "ftp://x/"},
+		{"--egress-url", "example.com"},
+		{"--egress-ip", "one.one.one.one:443"},
+		{"--egress-ip", "1.1.1.1"},
+		{"--egress-port-host", "host:22"},
+		{"--egress-dns", "bad name"},
+	} {
+		fs := flag.NewFlagSet("t", flag.ContinueOnError)
+		opts := addScanFlags(fs)
+		if err := fs.Parse(bad); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := opts.build(fs, &bytes.Buffer{}); ok {
+			t.Errorf("%v accepted", bad)
+		}
 	}
 }

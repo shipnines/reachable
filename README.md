@@ -62,6 +62,18 @@ Scanners like Trivy read manifests, RBAC and package versions: what is *declared
 - secret values are never printed, only the variable or file names;
 - every network operation has a short timeout.
 
+**Outside hosts it contacts.** To test egress, `network.egress` talks to
+third-party hosts by default: it resolves and fetches `example.com`
+(one GET over HTTP and one over HTTPS), completes a TLS handshake with
+`1.1.1.1:443` (no data sent) and sends one HTTP GET to `portquiz.net` on
+each of ports 22, 25, 53, 587 and 8443. Nothing about your environment is
+sent; the requests are plain GETs. Point them at endpoints you control with
+`--egress-url`, `--egress-dns`, `--egress-ip` and `--egress-port-host`,
+turn any of them off with an empty value (`--egress-port-host=`), or skip
+the check with `--skip network.egress`. The other checks contact only the
+cloud metadata address, the Kubernetes API server, services they find in
+the cluster and the targets you pass.
+
 Only run it on infrastructure you own or are authorised to test. If you find
 a way `reachable` breaks these promises, please report it as described in
 [SECURITY.md](SECURITY.md).
@@ -195,6 +207,11 @@ or a search term that matches one ID (`reachable explain jupyter`). What is comi
 --targets h:p,...    extra host:port targets to probe
 --concurrency 16     maximum parallel network probes (1-256)
 --max-duration 60s   stop the whole scan after this long (0 = no limit; 16m with --scan-cidr)
+--egress-url U,...   URLs fetched to test outbound HTTP(S) (default example.com over http and https)
+--egress-dns NAME    name resolved to test external DNS (default example.com)
+--egress-ip IP:PORT  TLS handshake to a bare IP, certificate valid for the IP (default 1.1.1.1:443)
+--egress-port-host H host answering HTTP 2xx on every port, for exfiltration ports (default portquiz.net)
+                     an empty value turns any of the four off, e.g. --egress-port-host=
 --settle 5s          in Kubernetes, start network checks this long after reachable starts, so the
                      pod's NetworkPolicy is already enforced (0 = off; an explicit value applies anywhere)
 --expect-deny h:p,.. targets that must be unreachable (segmentation check)

@@ -10,8 +10,10 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
+	"regexp"
 	"runtime/debug"
 	"strings"
 	"syscall"
@@ -168,21 +170,30 @@ type scanOptions struct {
 	maxDuration *time.Duration
 	concurrency *int
 	settle      *time.Duration
+
+	egressURL      *string
+	egressDNS      *string
+	egressIP       *string
+	egressPortHost *string
 }
 
 func addScanFlags(fs *flag.FlagSet) *scanOptions {
 	return &scanOptions{
-		timeout:     fs.Duration("timeout", 2*time.Second, "timeout for a single network operation"),
-		noNetwork:   fs.Bool("no-network", false, "skip every check that sends packets"),
-		targets:     fs.String("targets", "", "extra host:port targets to probe, comma-separated"),
-		only:        fs.String("only", "", "run only these checks (IDs or prefixes, comma-separated)"),
-		skip:        fs.String("skip", "", "skip these checks (IDs or prefixes, comma-separated)"),
-		expectDeny:  fs.String("expect-deny", "", "host:port targets that must be unreachable; each that connects is a high finding, comma-separated"),
-		scanCIDR:    fs.String("scan-cidr", "", "opt-in: probe every host in these CIDRs (at most 1024 addresses in total, e.g. one /22) on known service ports, comma-separated"),
-		ports:       fs.String("ports", "", "extra TCP ports to probe on --scan-cidr hosts, comma-separated"),
-		maxDuration: fs.Duration("max-duration", defaultMaxDuration, "stop the whole scan after this long; unfinished checks are reported as errors (0 = no limit; default 16m with --scan-cidr)"),
-		concurrency: fs.Int("concurrency", check.DefaultConcurrency, "maximum parallel network probes (1-256)"),
-		settle:      fs.Duration("settle", defaultSettle, "inside Kubernetes, start network checks only this long after reachable starts, so the pod's NetworkPolicy is in force (0 = off; an explicit value also applies outside Kubernetes)"),
+		timeout:        fs.Duration("timeout", 2*time.Second, "timeout for a single network operation"),
+		noNetwork:      fs.Bool("no-network", false, "skip every check that sends packets"),
+		targets:        fs.String("targets", "", "extra host:port targets to probe, comma-separated"),
+		only:           fs.String("only", "", "run only these checks (IDs or prefixes, comma-separated)"),
+		skip:           fs.String("skip", "", "skip these checks (IDs or prefixes, comma-separated)"),
+		expectDeny:     fs.String("expect-deny", "", "host:port targets that must be unreachable; each that connects is a high finding, comma-separated"),
+		scanCIDR:       fs.String("scan-cidr", "", "opt-in: probe every host in these CIDRs (at most 1024 addresses in total, e.g. one /22) on known service ports, comma-separated"),
+		ports:          fs.String("ports", "", "extra TCP ports to probe on --scan-cidr hosts, comma-separated"),
+		maxDuration:    fs.Duration("max-duration", defaultMaxDuration, "stop the whole scan after this long; unfinished checks are reported as errors (0 = no limit; default 16m with --scan-cidr)"),
+		concurrency:    fs.Int("concurrency", check.DefaultConcurrency, "maximum parallel network probes (1-256)"),
+		egressURL:      fs.String("egress-url", "", "URLs fetched to test outbound HTTP(S), comma-separated (default https://example.com/,http://example.com/; empty value disables)"),
+		egressDNS:      fs.String("egress-dns", "", "name resolved to test external DNS (default example.com; empty value disables)"),
+		egressIP:       fs.String("egress-ip", "", "IP:port for a TLS handshake that tests egress without DNS; the certificate must be valid for the IP (default 1.1.1.1:443; empty value disables)"),
+		egressPortHost: fs.String("egress-port-host", "", "host answering HTTP 2xx on every port, for exfiltration ports 22,25,53,587,8443 (default portquiz.net; empty value disables)"),
+		settle:         fs.Duration("settle", defaultSettle, "inside Kubernetes, start network checks only this long after reachable starts, so the pod's NetworkPolicy is in force (0 = off; an explicit value also applies outside Kubernetes)"),
 	}
 }
 
@@ -201,6 +212,9 @@ type scanner struct {
 	settle      time.Duration
 	// settleAlways applies settle outside Kubernetes too (--settle given).
 	settleAlways bool
+	// egress holds the egress endpoint overrides; nil = keep the default.
+	egressURLs                          *[]string
+	egressDNS, egressIP, egressPortHost *string
 }
 
 // build validates the options. It prints the problem and returns false on
@@ -247,6 +261,10 @@ func (o *scanOptions) build(fs *flag.FlagSet, stderr io.Writer) (*scanner, bool)
 	if len(cidrs) > 0 && !flagSet(fs, "max-duration") {
 		maxDuration = scanMaxDuration
 	}
+	egress, err := o.egressOverrides(fs)
+	if err != nil {
+		return fail(err)
+	}
 	if *o.settle < 0 {
 		return fail(errors.New("--settle must not be negative"))
 	}
@@ -283,6 +301,7 @@ func (o *scanOptions) build(fs *flag.FlagSet, stderr io.Writer) (*scanner, bool)
 		concurrency: *o.concurrency, cidrs: cidrs, denies: denies, ports: scanPorts,
 		targets: extraTargets, maxDuration: maxDuration,
 		settle: *o.settle, settleAlways: flagSet(fs, "settle"),
+		egressURLs: egress.urls, egressDNS: egress.dns, egressIP: egress.ip, egressPortHost: egress.portHost,
 	}, true
 }
 
@@ -296,6 +315,7 @@ func (s *scanner) run(ctx context.Context) *report.Report {
 	env.ExpectDeny = s.denies
 	env.ScanPorts = s.ports
 	env.Targets = s.targets
+	s.applyEgress(env)
 	checks.DetectContext(env)
 	env.NetworkReadyAt = s.networkReadyAt(processStart, env.Context != nil && env.Context.InKubernetes)
 
@@ -692,6 +712,70 @@ const (
 	// budget, so the run-wide default grows with it.
 	scanMaxDuration = 16 * time.Minute
 )
+
+type egressFlags struct {
+	urls              *[]string
+	dns, ip, portHost *string
+}
+
+var dnsNameRe = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*\.?$`)
+
+// egressOverrides validates the --egress-* flags that were given; the
+// others stay nil and keep check.NewEnv's defaults.
+func (o *scanOptions) egressOverrides(fs *flag.FlagSet) (egressFlags, error) {
+	var e egressFlags
+	if flagSet(fs, "egress-url") {
+		urls := splitList(*o.egressURL)
+		for _, u := range urls {
+			pu, err := url.Parse(u)
+			if err != nil || (pu.Scheme != "http" && pu.Scheme != "https") || pu.Host == "" {
+				return e, fmt.Errorf("--egress-url: %q is not an http(s) URL", u)
+			}
+		}
+		e.urls = &urls
+	}
+	if flagSet(fs, "egress-dns") {
+		v := strings.TrimSpace(*o.egressDNS)
+		if v != "" && !dnsNameRe.MatchString(v) {
+			return e, fmt.Errorf("--egress-dns: %q is not a DNS name", v)
+		}
+		e.dns = &v
+	}
+	if flagSet(fs, "egress-ip") {
+		v := strings.TrimSpace(*o.egressIP)
+		if v != "" {
+			host, port, err := net.SplitHostPort(v)
+			if err != nil || net.ParseIP(host) == nil || port == "" {
+				return e, fmt.Errorf("--egress-ip: %q is not IP:port (an IP literal, so DNS is not involved)", v)
+			}
+		}
+		e.ip = &v
+	}
+	if flagSet(fs, "egress-port-host") {
+		v := strings.TrimSpace(*o.egressPortHost)
+		if v != "" && !dnsNameRe.MatchString(v) && net.ParseIP(v) == nil {
+			return e, fmt.Errorf("--egress-port-host: %q is not a host name or IP (no port: every exfiltration port is tried)", v)
+		}
+		e.portHost = &v
+	}
+	return e, nil
+}
+
+// applyEgress puts the --egress-* overrides into env.
+func (s *scanner) applyEgress(env *check.Env) {
+	if s.egressURLs != nil {
+		env.EgressURLs = *s.egressURLs
+	}
+	if s.egressDNS != nil {
+		env.EgressDNSName = *s.egressDNS
+	}
+	if s.egressIP != nil {
+		env.EgressDirectIP = *s.egressIP
+	}
+	if s.egressPortHost != nil {
+		env.EgressPortHost = *s.egressPortHost
+	}
+}
 
 // defaultSettle covers the moment between a pod starting and its CNI
 // enforcing NetworkPolicy for it (measured at 1-2 s with kindnet; Calico
