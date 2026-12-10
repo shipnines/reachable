@@ -1018,3 +1018,9 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: `TestProbeChroma` (10 cases: v2, v2 empty, v1 fallback, 401/403 without fallback, look-alikes, broken v1 reply; request count per case; no credentials sent), fuzz seed and list entry; mutation-checked (dropping the `metadata` key check reports a look-alike). Catalog, docs/checks.md, README, CHANGELOG updated.
 - 2026-12-10T04:42Z loop A: done (Chroma).
 - 2026-12-10T04:42Z loop A: in progress — gap: Kafka UI (provectus/kafbat) without authentication
+
+## 2026-12-10 — loop A (gap: Kafka UI)
+
+- Gap: Kafka UI (provectus/kafka-ui, kafbat fork) has no authentication unless `AUTH_TYPE` is set; open, it browses every topic's messages and, on clusters not marked read-only, produces messages, resets offsets and deletes topics (releases before 0.7.2: code execution, CVE-2023-52251/CVE-2024-32030 — not version-checked). New probe `kafka-ui` (8080): one `GET /api/clusters`; high when every element has `name`, `status` and a non-null `defaultCluster` (302/401 under auth not reported). Evidence counts clusters and not-read-only clusters; names not recorded; `/topics`, `/messages` added to the request guard. Joins the open-data-store attack path.
+- Tests: `TestProbeKafkaUI` (two positives incl. a release without `readOnly`, six look-alikes, 302/401), fuzz seed and list entry; mutation-checked. Catalog, docs/checks.md, README, CHANGELOG updated.
+- 2026-12-10T04:44Z loop A: done (Kafka UI).

@@ -316,3 +316,48 @@ func TestProbeKafkaConnectLookAlikes(t *testing.T) {
 		}
 	}
 }
+
+// Kafka UI without AUTH_TYPE lists its clusters; with a login form or
+// OAuth it redirects, with basic auth it answers 401.
+func TestProbeKafkaUI(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, want string
+	}{
+		{"two clusters", `[{"name":"secret-prod","defaultCluster":true,"status":"online","lastError":null,"brokerCount":3,"readOnly":false,"version":"3.5-IV2","features":["TOPIC_DELETION"]},{"name":"b","defaultCluster":false,"status":"offline","readOnly":true}]`,
+			"(2 cluster(s), 1 not read-only; names not recorded"},
+		{"old release without readOnly", `[{"name":"local","defaultCluster":true,"status":"online","brokerCount":1}]`, "(1 cluster(s), 1 not read-only;"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			addr, auth := httpFixture(t, "/api/clusters", http.StatusOK, tc.body)
+			f, err := probeKafkaUI(context.Background(), testEnv(t), addr)
+			if err != nil || f == nil || f.ID != "network.unauth_services.kafka_ui" || f.Severity != check.High {
+				t.Fatalf("got %+v %v", f, err)
+			}
+			if !strings.Contains(f.Evidence, tc.want) || strings.Contains(f.Evidence, "secret-") {
+				t.Errorf("evidence = %q", f.Evidence)
+			}
+			if atomic.LoadInt32(auth) != 0 {
+				t.Errorf("probe sent credentials")
+			}
+		})
+	}
+	for _, other := range []string{
+		`[]`,
+		`[{"name":"a","status":"online"}]`,     // no defaultCluster
+		`[{"name":"a","defaultCluster":true}]`, // no status
+		`[{"name":"a","status":"online","defaultCluster":null}]`,              // null
+		`{"clusters":[{"name":"a","status":"online","defaultCluster":true}]}`, // object
+		`<html>login</html>`,
+	} {
+		addr, _ := httpFixture(t, "/api/clusters", http.StatusOK, other)
+		if f, _ := probeKafkaUI(context.Background(), testEnv(t), addr); f != nil {
+			t.Errorf("look-alike %s reported: %+v", other, f)
+		}
+	}
+	for _, code := range []int{http.StatusFound, http.StatusUnauthorized} {
+		addr, _ := httpFixture(t, "/api/clusters", code, "")
+		if f, _ := probeKafkaUI(context.Background(), testEnv(t), addr); f != nil {
+			t.Errorf("%d reported: %+v", code, f)
+		}
+	}
+}

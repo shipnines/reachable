@@ -294,6 +294,49 @@ func probeDockerAPI(ctx context.Context, env *check.Env, addr string) (*check.Fi
 // plugin code with the worker's access, several of which turn into file
 // reads or code execution (CVE-2023-25194). The cluster ID in the reply is
 // not recorded; connector names and configs are never requested.
+// probeKafkaUI lists the Kafka clusters configured in Kafka UI
+// (provectus/kafka-ui and its kafbat fork; names not recorded). Kafka UI
+// has no authentication unless AUTH_TYPE is set; with a login form or OAuth
+// the API redirects (302), with basic auth it answers 401. Open, it lets
+// anyone browse and produce messages on every configured cluster. No
+// topics or messages are requested.
+func probeKafkaUI(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/api/clusters", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	// [{"name":"local","defaultCluster":true,"status":"online","readOnly":false,"brokerCount":3,…}]
+	var clusters []struct {
+		Name           *string `json:"name"`
+		Status         *string `json:"status"`
+		DefaultCluster *bool   `json:"defaultCluster"`
+		ReadOnly       bool    `json:"readOnly"`
+	}
+	if json.Unmarshal([]byte(body), &clusters) != nil || len(clusters) == 0 {
+		return nil, nil
+	}
+	writable := 0
+	for _, c := range clusters {
+		if c.Name == nil || c.Status == nil || c.DefaultCluster == nil {
+			return nil, nil
+		}
+		if !c.ReadOnly {
+			writable++
+		}
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.kafka_ui",
+		Severity: check.High,
+		Title:    "Kafka UI answers without authentication",
+		Impact: "Anyone who reaches it can browse every message of every topic on the configured Kafka clusters (events, personal " +
+			"data, tokens) and, on clusters not marked read-only, produce messages, reset consumer offsets and delete topics; " +
+			"Kafka UI before 0.7.2 also allows code execution (CVE-2023-52251, CVE-2024-32030).",
+		Evidence: fmt.Sprintf("%s -> 200 without credentials (%d cluster(s), %d not read-only; names not recorded, no topics or messages read)",
+			url, len(clusters), writable),
+		Remediation: "Set AUTH_TYPE (LOGIN_FORM, OAUTH2 or LDAP) with RBAC, mark clusters READONLY where browsing is all that is needed, keep DYNAMIC_CONFIG_ENABLED off, upgrade to a current release, and restrict the port with NetworkPolicy.",
+	}, nil
+}
+
 func probeKafkaConnect(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
 	url, code, body, err := anonGET(ctx, env, addr, "/", "http", "https")
 	if err != nil || code != http.StatusOK {
