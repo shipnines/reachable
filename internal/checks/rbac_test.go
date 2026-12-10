@@ -620,3 +620,38 @@ func TestRBACMutatingAdmissionPolicies(t *testing.T) {
 		})
 	}
 }
+
+// The API client carries the ServiceAccount token. Go forwards the
+// Authorization header on a redirect to the same host name on another
+// port, so a redirect must never be followed: the token would reach
+// whatever listens there.
+func TestAPIClientDoesNotFollowRedirects(t *testing.T) {
+	var leaked sync.Map
+	other := httptest.NewTLSServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		leaked.Store("auth", r.Header.Get("Authorization"))
+	}))
+	defer other.Close()
+	api := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+ssrrPath, http.StatusTemporaryRedirect)
+	}))
+	defer api.Close()
+	pool := x509.NewCertPool()
+	pool.AddCert(api.Certificate())
+	pool.AddCert(other.Certificate())
+
+	env := testEnv(t)
+	env.Timeout = time.Second
+	req, _ := http.NewRequest(http.MethodPost, api.URL+ssrrPath, strings.NewReader("{}"))
+	req.Header.Set("Authorization", "Bearer "+fakeToken)
+	resp, err := apiClient(env, pool).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusTemporaryRedirect {
+		t.Errorf("status %d, want the redirect itself", resp.StatusCode)
+	}
+	if v, ok := leaked.Load("auth"); ok {
+		t.Errorf("redirect followed; Authorization sent: %q", v)
+	}
+}

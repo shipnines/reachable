@@ -140,3 +140,33 @@ func TestCapDuration(t *testing.T) {
 		}
 	}
 }
+
+// --scan-cidr raises the default --max-duration to its own budget, but an
+// explicit --max-duration (including 0 = no limit) is kept as given.
+func TestScanCIDRMaxDurationDefault(t *testing.T) {
+	cases := []struct {
+		args []string
+		want time.Duration
+	}{
+		{nil, defaultMaxDuration},
+		{[]string{"--scan-cidr", "10.0.0.0/24"}, scanMaxDuration},
+		{[]string{"--scan-cidr", "10.0.0.0/24", "--max-duration", "30s"}, 30 * time.Second},
+		{[]string{"--scan-cidr", "10.0.0.0/24", "--max-duration", "0"}, 0},
+		{[]string{"--max-duration", "5s"}, 5 * time.Second},
+	}
+	for _, c := range cases {
+		fs := flag.NewFlagSet("t", flag.ContinueOnError)
+		opts := addScanFlags(fs)
+		if err := fs.Parse(c.args); err != nil {
+			t.Fatal(err)
+		}
+		var errb bytes.Buffer
+		sc, ok := opts.build(fs, &errb)
+		if !ok {
+			t.Fatalf("%v: %s", c.args, errb.String())
+		}
+		if sc.maxDuration != c.want {
+			t.Errorf("%v: maxDuration = %s, want %s", c.args, sc.maxDuration, c.want)
+		}
+	}
+}

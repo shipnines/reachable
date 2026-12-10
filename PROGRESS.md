@@ -888,3 +888,10 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: `TestProbePrometheusWriteAPIs` (5 cases; fails before for admin/lifecycle). CHANGELOG updated.
 - 2026-12-10T03:51Z loop A: done (Prometheus write APIs).
 - 2026-12-10T03:52Z loop A: in progress — gap: Prefect server without authentication
+
+## 2026-12-10 — loop B (review: cgroup_escape, kernel, text output; redirect test gaps)
+
+- Reviewed without changes: `host.cgroup_escape` (v1 only, ro mounts and ro super options skipped, access(2) only, nothing opened), `host.kernel` (Ubuntu version_signature / Debian /proc/version upstream versions, unknown sublevel on `X.Y.0-abi` treated as fixed only on branches with a stable fix), `--format text` (evidence, fixed baseline entries and error notes through `oneLine`; IDs/titles are local).
+- Test gap (safety): nothing tested that HTTP clients never follow redirects. `TestAPIClientDoesNotFollowRedirects`: the k8s API client carries the SA token, and Go forwards `Authorization` on a redirect to the same host name on another port — with `CheckRedirect` removed the test shows the token reaching the second server. `TestNewEnvClients`: `env.HTTP`/`env.InsecureHTTP` return the 3xx itself, insecure client accepts self-signed TLS and bypasses the proxy, secure client refuses it. `TestEnvPath`. Both mutation-checked.
+- Test gap: `--scan-cidr` raising the default `--max-duration` to 16 m but keeping an explicit value (incl. 0) was untested (`flagSet` 0 % covered). `TestScanCIDRMaxDurationDefault`.
+- 2026-12-10T03:52Z loop B: done (cgroup/kernel/text review, redirect tests).
