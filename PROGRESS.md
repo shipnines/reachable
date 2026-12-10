@@ -509,3 +509,4 @@ Newest entries at the bottom. One entry per iteration.
 
 - Fix (false positive, noted earlier by loop A): CVE-2023-0386 had no stable fix versions, so every 5.15.y and 6.1.y kernel — including current Ubuntu 22.04 (5.15) and Debian 12 (6.1) — got a "verify" finding. Stable fixes added from two agreeing sources (nluedtke/linux_kernel_cves: 6.1.9 `42fea1c35254`, 5.15.91 `e91308e63710`; NVD configuration: before 5.15.91 and 6.1.9). Branches 5.16–6.0 stay reported (end of life unfixed). `TestKernelCVEs` cases updated and extended (5.15.90/5.15.91, 6.1.8, 6.0.19).
 - 2026-12-10T01:12Z loop C: review pass finished.
+- 2026-12-10T01:23Z loop A: in progress — review: AI/ML probes (Ollama, OpenAI-compatible, Jupyter, Ray, MLflow), cloud.workload_identity
