@@ -3,6 +3,7 @@ package checks
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -459,17 +460,34 @@ func probeKubeletReadOnly(ctx context.Context, env *check.Env, addr string) (*ch
 	}, nil
 }
 
+// probePrometheus asks for the build info: an open API answers it like any
+// other endpoint, and unlike /api/v1/status/config (scrape configs, remote
+// write settings) its reply carries nothing worth keeping secret.
 func probePrometheus(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
-	code, body, err := httpProbe(ctx, env, "http://"+addr+"/api/v1/status/config")
-	if err != nil || code != http.StatusOK || !strings.Contains(body, "\"status\"") {
+	url, code, body, err := anonGET(ctx, env, addr, "/api/v1/status/buildinfo", "http", "https")
+	if err != nil || code != http.StatusOK {
 		return nil, err
+	}
+	var info struct {
+		Status string `json:"status"`
+		Data   struct {
+			Version   string `json:"version"`
+			GoVersion string `json:"goVersion"`
+		} `json:"data"`
+	}
+	if json.Unmarshal([]byte(body), &info) != nil || info.Status != "success" || info.Data.Version == "" || info.Data.GoVersion == "" {
+		return nil, nil
+	}
+	version := info.Data.Version
+	if len(version) > 40 {
+		version = version[:40]
 	}
 	return &check.Finding{
 		ID:          "network.unauth_services.prometheus",
 		Severity:    check.Medium,
 		Title:       "Prometheus API answers without authentication",
-		Impact:      "The config and targets map the whole infrastructure, and scrape configs sometimes contain credentials.",
-		Evidence:    "http://" + addr + "/api/v1/status/config -> 200",
+		Impact:      "Anyone here can query every metric and read the config and targets, which map the whole infrastructure; scrape configs sometimes contain credentials.",
+		Evidence:    fmt.Sprintf("%s -> 200 without credentials (Prometheus %q)", url, version),
 		Remediation: "Put Prometheus behind an authenticating proxy and restrict network access.",
 	}, nil
 }

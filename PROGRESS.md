@@ -483,3 +483,10 @@ Newest entries at the bottom. One entry per iteration.
 - Reviewed without changes: `k8s.sa_token`, `host.privileges` (effective UID field, privileged-by-bounding-set, NoNewPrivs handling), context detection (overlay root, cgroup markers, default gateway byte order), `k8s.api_anonymous` (no credentials, impossible field selector, body never read, no redirects). Noted, not changed: a regular file at a runtime socket path counts as a socket (needed by the file-based test fakes; a real image is unlikely to ship one).
 - 2026-12-10T00:55Z loop B: review pass finished.
 - 2026-12-10T01:03Z loop C: in progress — review: k8s target discovery, core service probes (elasticsearch, etcd, kubelet, prometheus), check runner/pool
+
+## 2026-12-10 — loop C (review: k8s target discovery, core service probes, runner)
+
+- Fix (safety rule 3): the Prometheus probe fetched `/api/v1/status/config` (scrape configs, remote-write settings) into memory just to see a 200, and accepted any JSON with a `"status"` field on :9090. It now asks `/api/v1/status/buildinfo`, requires `status: success` with a version and Go version, falls back to https on a TLS-only port (web.config TLS), and reports the version. ID and severity unchanged.
+- Test gaps closed: the Prometheus and etcd probes had no tests. `TestProbePrometheus` (fails before the fix: config endpoint requested), `TestProbePrometheusTLS`, `TestProbeEtcd` (TLS without client cert, plain HTTP, non-etcd body).
+- Reviewed without changes: API target discovery (resourceNames-limited rules do not count, 403 → namespace fallback, services/endpoints share the cap, default/kubernetes skipped), Elasticsearch/kubelet probes (kubelet `/pods` body never read), `check.ForEach` (panic re-raised in caller, cancellation stops feeding), runner budgets. Noted, not changed: discovery reads Endpoints, not EndpointSlices; an SA allowed only `endpointslices` gets service targets only.
+- 2026-12-10T01:06Z loop C: review pass finished.

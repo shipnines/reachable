@@ -343,3 +343,100 @@ func TestUnauthServicesInterceptedPorts(t *testing.T) {
 	}
 	t.Fatalf("no reachable finding: %v", findingIDs(fs))
 }
+
+func TestProbePrometheus(t *testing.T) {
+	const buildinfo = `{"status":"success","data":{"version":"2.53.0","revision":"abc","branch":"HEAD","buildUser":"root@x","buildDate":"20240618","goVersion":"go1.22.4"}}`
+	for _, tc := range []struct {
+		name string
+		code int
+		body string
+		want bool
+	}{
+		{"open", http.StatusOK, buildinfo, true},
+		{"auth proxy", http.StatusUnauthorized, `{"status":"error"}`, false},
+		// Any JSON API with a "status" field used to count as Prometheus.
+		{"other json api", http.StatusOK, `{"status":"ok"}`, false},
+		{"error status", http.StatusOK, `{"status":"error","data":{"version":"2.53.0","goVersion":"go1.22.4"}}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/api/v1/status/config" {
+					t.Errorf("probe requested the config endpoint")
+				}
+				if r.URL.Path != "/api/v1/status/buildinfo" || r.Header.Get("Authorization") != "" {
+					http.NotFound(w, r)
+					return
+				}
+				w.WriteHeader(tc.code)
+				w.Write([]byte(tc.body))
+			}))
+			defer srv.Close()
+			env := testEnv(t)
+			f, err := probePrometheus(context.Background(), env, strings.TrimPrefix(srv.URL, "http://"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (f != nil) != tc.want {
+				t.Fatalf("finding %+v, want %v", f, tc.want)
+			}
+			if f != nil && (f.ID != "network.unauth_services.prometheus" || !strings.Contains(f.Evidence, `"2.53.0"`)) {
+				t.Fatalf("unexpected finding %+v", f)
+			}
+		})
+	}
+}
+
+// Prometheus with web.config TLS: the plain-HTTP 400 must lead to https.
+func TestProbePrometheusTLS(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"status":"success","data":{"version":"3.0.0","goVersion":"go1.23.2"}}`))
+	}))
+	defer srv.Close()
+	env := testEnv(t)
+	env.InsecureHTTP = srv.Client()
+	f, err := probePrometheus(context.Background(), env, strings.TrimPrefix(srv.URL, "https://"))
+	if err != nil || f == nil || !strings.HasPrefix(f.Evidence, "https://") {
+		t.Fatalf("got %+v %v", f, err)
+	}
+}
+
+func TestProbeEtcd(t *testing.T) {
+	handler := func(body string) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/version" {
+				http.NotFound(w, r)
+				return
+			}
+			w.Write([]byte(body))
+		})
+	}
+	const etcd = `{"etcdserver":"3.5.12","etcdcluster":"3.5.0"}`
+	t.Run("tls without client cert", func(t *testing.T) {
+		srv := httptest.NewTLSServer(handler(etcd))
+		defer srv.Close()
+		env := testEnv(t)
+		env.InsecureHTTP = srv.Client()
+		f, err := probeEtcd(context.Background(), env, strings.TrimPrefix(srv.URL, "https://"))
+		if err != nil || f == nil || f.ID != "network.unauth_services.etcd" || !strings.HasPrefix(f.Evidence, "https://") {
+			t.Fatalf("got %+v %v", f, err)
+		}
+	})
+	t.Run("plain http", func(t *testing.T) {
+		srv := httptest.NewServer(handler(etcd))
+		defer srv.Close()
+		env := testEnv(t)
+		f, err := probeEtcd(context.Background(), env, strings.TrimPrefix(srv.URL, "http://"))
+		if err != nil || f == nil || !strings.HasPrefix(f.Evidence, "http://") {
+			t.Fatalf("got %+v %v", f, err)
+		}
+	})
+	t.Run("not etcd", func(t *testing.T) {
+		srv := httptest.NewTLSServer(handler(`{"version":"1.0"}`))
+		defer srv.Close()
+		env := testEnv(t)
+		env.InsecureHTTP = srv.Client()
+		if f, _ := probeEtcd(context.Background(), env, strings.TrimPrefix(srv.URL, "https://")); f != nil {
+			t.Fatalf("non-etcd reported: %+v", f)
+		}
+	})
+}
