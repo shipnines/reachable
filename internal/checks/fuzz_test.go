@@ -119,3 +119,14 @@ func FuzzJSONList(f *testing.F) {
 		_ = jsonElemsHave(elems, map[string]string{"id": "", "object": "model"})
 	})
 }
+
+func FuzzZooKeeperReplies(f *testing.F) {
+	f.Add(zkFrame(append([]byte{0, 0, 0, 0, 0, 0, 0x0f, 0xa0, 0, 0, 0, 0, 0, 0, 0x12, 0x34, 0, 0, 0, 16}, make([]byte, 17)...)))
+	f.Add([]byte{0, 0, 0, 20, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 42, 0, 0, 0, 0, 0, 0, 0, 3})
+	f.Add([]byte{0, 0, 0, 16, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 42, 0xff, 0xff, 0xff, 0x9a})
+	f.Add([]byte{0xff, 0xff, 0xff, 0xff})
+	f.Fuzz(func(t *testing.T, data []byte) {
+		_, _ = readZKConnectResponse(bytes.NewReader(data))
+		_, _ = readZKGetChildren(bytes.NewReader(data), 1)
+	})
+}

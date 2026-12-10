@@ -15,7 +15,8 @@ import (
 )
 
 // Probes for message brokers, coordination services and the Docker API.
-// Each sends exactly one read-only request.
+// Each sends exactly one read-only request (ZooKeeper: one read in a
+// session it opens and closes).
 
 // probeKafka sends one Metadata v1 request that names zero topics, so the
 // broker only returns its broker list. Listeners that require SASL close
@@ -98,26 +99,139 @@ func readKafkaMetadata(r io.Reader, correlationID int32) (int, error) {
 	return int(n), nil
 }
 
+// ZooKeeper (jute) opcodes and the session timeout asked for. The server
+// clamps the timeout to its own minimum (2 × tickTime).
+const (
+	zkOpGetChildren  = 8
+	zkOpCloseSession = -11
+	zkSessionTimeout = 4000 // ms
+)
+
+// probeZooKeeper opens a session without credentials and lists the root
+// znode's children (count only), then closes the session. A server that
+// requires SASL for sessions (enforce.auth / sessionRequireClientSASLAuth)
+// or whose root ACL denies world reads answers with an error or closes the
+// connection: not reported. The `srvr` four-letter word is not used: it is
+// on the default whitelist even when sessions require authentication, and
+// hardened servers disable it while sessions stay open.
 func probeZooKeeper(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
-	resp, err := exchange(ctx, env, addr, "srvr")
-	if err != nil || !strings.HasPrefix(resp, "Zookeeper version:") {
+	dctx, cancel := context.WithTimeout(ctx, env.Timeout)
+	defer cancel()
+	c, err := env.Dial(dctx, "tcp", addr)
+	if err != nil {
 		return nil, err
 	}
-	version := strings.TrimSpace(strings.TrimPrefix(resp, "Zookeeper version:"))
-	if v, _, ok := strings.Cut(version, ","); ok {
-		version = v
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(env.Timeout))
+	if _, err := c.Write(zkConnectRequest()); err != nil {
+		return nil, err
 	}
-	if len(version) > 80 {
-		version = version[:80]
+	if ok, err := readZKConnectResponse(c); err != nil || !ok {
+		return nil, nil // not ZooKeeper, or session refused
+	}
+	if _, err := c.Write(zkRequest(1, zkOpGetChildren, zkGetChildrenRoot())); err != nil {
+		return nil, nil
+	}
+	children, err := readZKGetChildren(c, 1)
+	// Best effort: end the session now instead of letting it time out.
+	_, _ = c.Write(zkRequest(2, zkOpCloseSession, nil))
+	if err != nil {
+		return nil, nil // NOAUTH, SASL required, session closed
 	}
 	return &check.Finding{
 		ID:          "network.unauth_services.zookeeper",
 		Severity:    check.Medium,
 		Title:       "ZooKeeper answers without authentication",
 		Impact:      "Unauthenticated clients can browse znodes, which often hold Kafka/HBase/Solr configuration and sometimes credentials; nodes with open ACLs can be modified.",
-		Evidence:    addr + ": srvr -> ZooKeeper " + version,
+		Evidence:    fmt.Sprintf("%s: session opened without credentials; getChildren / answered (%d znode(s); names not recorded)", addr, children),
 		Remediation: "Enable SASL or mTLS client authentication, set restrictive znode ACLs, and restrict access with NetworkPolicy.",
 	}, nil
+}
+
+// zkConnectRequest is a length-prefixed ConnectRequest for a new session:
+// protocolVersion 0, lastZxidSeen 0, timeOut, sessionId 0, an empty
+// 16-byte password, readOnly false.
+func zkConnectRequest() []byte {
+	var b bytes.Buffer
+	_ = binary.Write(&b, binary.BigEndian, int32(0))                // protocolVersion
+	_ = binary.Write(&b, binary.BigEndian, int64(0))                // lastZxidSeen
+	_ = binary.Write(&b, binary.BigEndian, int32(zkSessionTimeout)) // timeOut
+	_ = binary.Write(&b, binary.BigEndian, int64(0))                // sessionId
+	_ = binary.Write(&b, binary.BigEndian, int32(16))               // passwd length
+	b.Write(make([]byte, 16))
+	b.WriteByte(0) // readOnly
+	return zkFrame(b.Bytes())
+}
+
+// zkRequest frames a RequestHeader (xid, type) followed by body.
+func zkRequest(xid, op int32, body []byte) []byte {
+	var b bytes.Buffer
+	_ = binary.Write(&b, binary.BigEndian, xid)
+	_ = binary.Write(&b, binary.BigEndian, op)
+	b.Write(body)
+	return zkFrame(b.Bytes())
+}
+
+// zkGetChildrenRoot is a GetChildrenRequest for "/" without a watch.
+func zkGetChildrenRoot() []byte {
+	return []byte{0, 0, 0, 1, '/', 0}
+}
+
+func zkFrame(p []byte) []byte {
+	out := make([]byte, 4, 4+len(p))
+	binary.BigEndian.PutUint32(out, uint32(len(p)))
+	return append(out, p...)
+}
+
+// readZKConnectResponse reads a ConnectResponse and reports whether a
+// session was granted (positive timeout, non-zero session id).
+func readZKConnectResponse(r io.Reader) (bool, error) {
+	var h [4 + 4 + 4 + 8 + 4]byte // length, protocolVersion, timeOut, sessionId, passwd length
+	if _, err := io.ReadFull(r, h[:]); err != nil {
+		return false, err
+	}
+	n := binary.BigEndian.Uint32(h[0:4])
+	proto := int32(binary.BigEndian.Uint32(h[4:8]))
+	timeout := int32(binary.BigEndian.Uint32(h[8:12]))
+	session := binary.BigEndian.Uint64(h[12:20])
+	plen := int32(binary.BigEndian.Uint32(h[20:24]))
+	// protocolVersion 0; the frame holds the fixed fields, a 16-byte
+	// password and an optional readOnly byte.
+	if proto != 0 || plen != 16 || (n != 36 && n != 37) {
+		return false, errors.New("zookeeper: not a ConnectResponse")
+	}
+	if _, err := io.CopyN(io.Discard, r, int64(n)-20); err != nil {
+		return false, err
+	}
+	return timeout > 0 && session != 0, nil
+}
+
+// readZKGetChildren reads the reply to request xid and returns the number
+// of children; names are not read. A non-zero error code is an error.
+func readZKGetChildren(r io.Reader, xid int32) (int, error) {
+	var h [4 + 4 + 8 + 4]byte // length, xid, zxid, err
+	if _, err := io.ReadFull(r, h[:]); err != nil {
+		return 0, err
+	}
+	n := binary.BigEndian.Uint32(h[0:4])
+	if got := int32(binary.BigEndian.Uint32(h[4:8])); got != xid || n < 16 || n > 1<<20 {
+		return 0, errors.New("zookeeper: unexpected reply")
+	}
+	if code := int32(binary.BigEndian.Uint32(h[16:20])); code != 0 {
+		return 0, fmt.Errorf("zookeeper: error %d", code)
+	}
+	var cnt [4]byte
+	if n < 20 {
+		return 0, errors.New("zookeeper: short getChildren reply")
+	}
+	if _, err := io.ReadFull(r, cnt[:]); err != nil {
+		return 0, err
+	}
+	k := int32(binary.BigEndian.Uint32(cnt[:]))
+	if k < 0 {
+		k = 0 // jute encodes a null vector as -1
+	}
+	return int(k), nil
 }
 
 func probeRabbitMQ(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {

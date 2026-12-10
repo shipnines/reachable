@@ -9,8 +9,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/rsk0-app/reachable/internal/check"
 )
@@ -104,31 +106,118 @@ func TestProbeKafka(t *testing.T) {
 	}
 }
 
+// fakeZooKeeper answers a ConnectRequest with session (0 = refused) and
+// the getChildren request with code (0 = success, three children). It
+// records the request types it saw after the handshake.
+func fakeZooKeeper(t *testing.T, session int64, code int32, ops *[]int32, mu *sync.Mutex) string {
+	return fakeConnServer(t, func(c net.Conn) {
+		var hdr [4]byte
+		if _, err := io.ReadFull(c, hdr[:]); err != nil {
+			return
+		}
+		req := make([]byte, binary.BigEndian.Uint32(hdr[:]))
+		if _, err := io.ReadFull(c, req); err != nil || len(req) != 45 {
+			return
+		}
+		timeout := int32(4000)
+		if session == 0 {
+			timeout = 0
+		}
+		var resp bytes.Buffer
+		binary.Write(&resp, binary.BigEndian, int32(0))
+		binary.Write(&resp, binary.BigEndian, timeout)
+		binary.Write(&resp, binary.BigEndian, session)
+		binary.Write(&resp, binary.BigEndian, int32(16))
+		resp.Write(make([]byte, 16))
+		resp.WriteByte(0)
+		c.Write(zkFrame(resp.Bytes()))
+		if session == 0 {
+			return
+		}
+		for {
+			if _, err := io.ReadFull(c, hdr[:]); err != nil {
+				return
+			}
+			req := make([]byte, binary.BigEndian.Uint32(hdr[:]))
+			if _, err := io.ReadFull(c, req); err != nil {
+				return
+			}
+			xid := int32(binary.BigEndian.Uint32(req[0:4]))
+			op := int32(binary.BigEndian.Uint32(req[4:8]))
+			mu.Lock()
+			*ops = append(*ops, op)
+			mu.Unlock()
+			if op != zkOpGetChildren {
+				return
+			}
+			if string(req[8:]) != "\x00\x00\x00\x01/\x00" {
+				t.Errorf("getChildren body = %q", req[8:])
+			}
+			var r bytes.Buffer
+			binary.Write(&r, binary.BigEndian, xid)
+			binary.Write(&r, binary.BigEndian, int64(42))
+			binary.Write(&r, binary.BigEndian, code)
+			if code == 0 {
+				binary.Write(&r, binary.BigEndian, int32(3))
+				for _, name := range []string{"secret-app", "brokers", "zookeeper"} {
+					binary.Write(&r, binary.BigEndian, int32(len(name)))
+					r.WriteString(name)
+				}
+			}
+			c.Write(zkFrame(r.Bytes()))
+		}
+	})
+}
+
 func TestProbeZooKeeper(t *testing.T) {
 	env := testEnv(t)
-	var got atomic.Value
-	open := fakeConnServer(t, func(c net.Conn) {
-		buf := make([]byte, 16)
-		n, _ := c.Read(buf)
-		got.Store(string(buf[:n]))
-		c.Write([]byte("Zookeeper version: 3.8.4-9316c2a7a97e1666d8f4593f34dd6fc36ecc436c, built on 2024-02-12 22:16 UTC\nLatency min/avg/max: 0/0.0/0\nMode: standalone\n"))
-	})
-	f, err := probeZooKeeper(context.Background(), env, open)
-	if err != nil || f == nil || f.ID != "network.unauth_services.zookeeper" {
+	var mu sync.Mutex
+	var ops []int32
+	f, err := probeZooKeeper(context.Background(), env, fakeZooKeeper(t, 0x1234, 0, &ops, &mu))
+	if err != nil || f == nil || f.ID != "network.unauth_services.zookeeper" || f.Severity != check.Medium {
 		t.Fatalf("open zookeeper: %+v %v", f, err)
 	}
-	if got.Load() != "srvr" {
-		t.Errorf("sent %q, want srvr", got.Load())
-	}
-	if !strings.Contains(f.Evidence, "3.8.4") || strings.Contains(f.Evidence, "built on") {
+	if !strings.Contains(f.Evidence, "(3 znode(s)") || strings.Contains(f.Evidence, "secret-app") {
 		t.Errorf("evidence = %q", f.Evidence)
 	}
-	denied := fakeConnServer(t, func(c net.Conn) {
-		c.Read(make([]byte, 16))
-		c.Write([]byte("srvr is not executed because it is not in the whitelist.\n"))
-	})
-	if f, _ := probeZooKeeper(context.Background(), env, denied); f != nil {
-		t.Fatalf("whitelisted-out zookeeper reported: %+v", f)
+	// The session is closed after the one read.
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		mu.Lock()
+		n := len(ops)
+		mu.Unlock()
+		if n >= 2 || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	mu.Lock()
+	if len(ops) != 2 || ops[0] != zkOpGetChildren || ops[1] != zkOpCloseSession {
+		t.Errorf("requests = %v, want getChildren then closeSession", ops)
+	}
+	mu.Unlock()
+
+	// SASL required (SESSIONCLOSEDREQUIRESASLAUTH), root ACL denies world
+	// reads (NOAUTH), or the session is refused: quiet.
+	for _, code := range []int32{-124, -102} {
+		var o []int32
+		if f, _ := probeZooKeeper(context.Background(), env, fakeZooKeeper(t, 0x1234, code, &o, &mu)); f != nil {
+			t.Errorf("error %d reported: %+v", code, f)
+		}
+	}
+	var o []int32
+	if f, _ := probeZooKeeper(context.Background(), env, fakeZooKeeper(t, 0, 0, &o, &mu)); f != nil {
+		t.Errorf("refused session reported: %+v", f)
+	}
+	// Four-letter-word replies and other services are not ZooKeeper sessions.
+	for _, reply := range []string{"srvr is not executed because it is not in the whitelist.\n", "HTTP/1.1 400 Bad Request\r\n\r\n", "Zookeeper version: 3.8.4\n"} {
+		other := fakeConnServer(t, func(c net.Conn) {
+			c.Read(make([]byte, 64))
+			c.Write([]byte(reply))
+		})
+		if f, _ := probeZooKeeper(context.Background(), env, other); f != nil {
+			t.Errorf("%q reported: %+v", reply, f)
+		}
 	}
 }
 

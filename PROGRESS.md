@@ -575,3 +575,10 @@ Newest entries at the bottom. One entry per iteration.
 - Reviewed without changes: ClickHouse `SELECT 1` match, InfluxDB 1.x result/error parsing, Cassandra v4 STARTUP framing and response header checks, Envoy `/server_info`, istiod `/debug/registryz`, Traefik overview shape, Linkerd `/ready`.
 - 2026-12-10T02:06Z loop C: review pass finished (storage and admin probes).
 - 2026-12-10T02:07Z loop C: in progress — review: ZooKeeper probe uses a session (ConnectRequest + getChildren /) instead of srvr (noted by loop B)
+
+## 2026-12-10 — loop C (ZooKeeper session probe)
+
+- Fix (false positive and false negative, noted by loop B): the ZooKeeper probe sent `srvr`, which answers whether or not sessions need authentication (it is on the default 4lw whitelist even with `zookeeper.sessionRequireClientSASLAuth` / `enforce.auth.enabled`), and hardened servers that disable four-letter words but accept anonymous sessions were missed. The probe now sends a ConnectRequest (new session, empty password), one `getChildren("/")` without a watch (child count read, names never read), then `closeSession` so the server does not keep the session until it times out. Reported only when the session is granted and the read succeeds; NOAUTH (root ACL), SASL-required errors, a refused session or a closed connection stay quiet. Still one read-only request per service; the handshake and the close are session bookkeeping.
+- Evidence: "session opened without credentials; getChildren / answered (N znode(s); names not recorded)". The version from `srvr` is no longer shown.
+- Tests: `TestProbeZooKeeper` rewritten around a fake jute server (open → finding and getChildren then closeSession; -124 / -102 / refused session / 4lw text / HTTP → quiet; child names never in evidence). `FuzzZooKeeperReplies` covers both reply parsers (20 s locally, no crashes).
+- 2026-12-10T02:09Z loop C: done (ZooKeeper session probe).
