@@ -44,6 +44,7 @@ var probes = []probe{
 	{"kubelet-readonly", []int{10255}, probeKubeletReadOnly},
 	{"prometheus", []int{9090}, probePrometheus},
 	{"postgres", []int{5432}, probePostgres},
+	{"pgadmin", []int{5050, 80}, probePgAdmin},
 	{"mongodb", []int{27017}, probeMongo},
 	{"mysql", []int{3306}, probeMySQL},
 	{"mongo-express", []int{8081}, probeMongoExpress},

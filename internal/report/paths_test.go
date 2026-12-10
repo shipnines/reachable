@@ -334,7 +334,7 @@ func TestAttackPathNewServiceFindings(t *testing.T) {
 			t.Errorf("%s: got %v, want exec_into_other_pods", id, got)
 		}
 	}
-	for _, id := range []string{"network.unauth_services.kafka_rest", "network.unauth_services.pulsar_admin"} {
+	for _, id := range []string{"network.unauth_services.kafka_rest", "network.unauth_services.pulsar_admin", "network.unauth_services.pgadmin"} {
 		if got := pathIDs(AttackPaths(fs(id, "network.egress.http"))); strings.Join(got, ",") != "data_store_exfiltration" {
 			t.Errorf("%s + egress: got %v, want data_store_exfiltration", id, got)
 		}
