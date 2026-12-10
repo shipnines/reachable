@@ -200,3 +200,53 @@ func TestProbePushgatewayShapes(t *testing.T) {
 		}
 	}
 }
+
+func TestProbeLoki(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		code int
+		body string
+		sev  check.Severity
+		want string
+	}{
+		{"single tenant", http.StatusOK, `{"status":"success","data":["app","namespace","secret-label"]}`, check.High, "3 label name(s)"},
+		{"empty", http.StatusOK, `{"status":"success","data":null}`, check.High, "0 label name(s)"},
+		{"multi tenant", http.StatusUnauthorized, "no org id\n", check.Medium, "no tenant header sent"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var tenant int32
+			addr := httpFixtureFunc(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("X-Scope-OrgID") != "" || r.Header.Get("Authorization") != "" {
+					atomic.StoreInt32(&tenant, 1)
+				}
+				if r.URL.Path != "/loki/api/v1/labels" {
+					t.Errorf("requested %s", r.URL.Path)
+				}
+				w.WriteHeader(tc.code)
+				w.Write([]byte(tc.body))
+			})
+			f, err := probeLoki(context.Background(), testEnv(t), addr)
+			if err != nil || f == nil || f.ID != "network.unauth_services.loki" || f.Severity != tc.sev || !strings.Contains(f.Evidence, tc.want) {
+				t.Fatalf("got %+v %v", f, err)
+			}
+			if strings.Contains(f.Evidence, "secret-label") || atomic.LoadInt32(&tenant) != 0 {
+				t.Errorf("label leaked or header sent: %q", f.Evidence)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		code int
+		body string
+	}{
+		{http.StatusOK, `{"status":"success","data":[1,2]}`},
+		{http.StatusOK, `{"status":"success"}`},
+		{http.StatusOK, `{"status":"error","data":[]}`},
+		{http.StatusUnauthorized, "Unauthorized"},
+		{http.StatusOK, `["app"]`},
+	} {
+		addr, _ := httpFixture(t, "/loki/api/v1/labels", tc.code, tc.body)
+		if f, _ := probeLoki(context.Background(), testEnv(t), addr); f != nil {
+			t.Errorf("%d %s reported: %+v", tc.code, tc.body, f)
+		}
+	}
+}

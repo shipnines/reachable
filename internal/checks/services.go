@@ -83,6 +83,7 @@ var probes = []probe{
 	{"linkerd-admin", []int{4191}, probeLinkerdAdmin},
 	{"alertmanager", []int{9093}, probeAlertmanager},
 	{"pushgateway", []int{9091}, probePushgateway},
+	{"loki", []int{3100}, probeLoki},
 	// Registries and CI/CD.
 	{"docker-registry", []int{5000}, probeDockerRegistry},
 	{"harbor", []int{443, 80}, probeHarbor},

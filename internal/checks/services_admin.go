@@ -230,3 +230,49 @@ func probePushgateway(ctx context.Context, env *check.Env, addr string) (*check.
 		Remediation: "Enable basic auth and TLS (--web.config.file), keep --web.enable-admin-api off, push only from trusted jobs, and restrict port 9091 with NetworkPolicy.",
 	}, nil
 }
+
+// probeLoki asks Grafana Loki for its label names (counted, not recorded);
+// log lines are never queried. With auth_enabled: false (the default) the
+// query API is open to anyone and logs routinely carry tokens, passwords and
+// personal data. With auth_enabled: true Loki only wants a tenant header,
+// which is not authentication: reached directly (not through an
+// authenticating gateway) anyone can name a tenant. That case is reported
+// at medium from the "no org id" refusal alone; no header is ever sent.
+func probeLoki(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/loki/api/v1/labels", "http", "https")
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case code == http.StatusOK:
+		var resp struct {
+			Status string          `json:"status"`
+			Data   json.RawMessage `json:"data"`
+		}
+		var labels []string
+		if json.Unmarshal([]byte(body), &resp) != nil || resp.Status != "success" ||
+			(string(resp.Data) != "null" && json.Unmarshal(resp.Data, &labels) != nil) || resp.Data == nil {
+			return nil, nil
+		}
+		return &check.Finding{
+			ID:       "network.unauth_services.loki",
+			Severity: check.High,
+			Title:    "Grafana Loki answers queries without authentication",
+			Impact: "Anyone who reaches it can query every log line Loki stores; application and audit logs routinely contain " +
+				"tokens, passwords, session IDs and personal data, and reveal the whole infrastructure.",
+			Evidence:    fmt.Sprintf("%s -> 200 without credentials or tenant header (%d label name(s); names not recorded, no logs queried)", url, len(labels)),
+			Remediation: "Put Loki behind an authenticating gateway (and set auth_enabled: true so the gateway sets the tenant), never expose the read path directly, and restrict port 3100 with NetworkPolicy.",
+		}, nil
+	case code == http.StatusUnauthorized && strings.Contains(strings.ToLower(body), "no org id"):
+		return &check.Finding{
+			ID:       "network.unauth_services.loki",
+			Severity: check.Medium,
+			Title:    "Grafana Loki is reachable directly in multi-tenant mode",
+			Impact: "Loki asks only for a tenant header (X-Scope-OrgID), which is not authentication: anyone who reaches it directly, " +
+				"bypassing the authenticating gateway, can name a tenant and read its logs.",
+			Evidence:    url + " -> 401 \"no org id\" (multi-tenant; no tenant header sent)",
+			Remediation: "Allow only the authenticating gateway to reach Loki's HTTP and gRPC ports with NetworkPolicy; clients must not talk to Loki directly.",
+		}, nil
+	}
+	return nil, nil
+}

@@ -901,3 +901,9 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: CI/CD table cases (3.x, 2.x with local version), `TestProbePrefectShapes` (7 look-alikes, port), fuzz target + seed. Catalog, docs, README, CHANGELOG updated.
 - 2026-12-10T03:53Z loop A: done (Prefect).
 - 2026-12-10T03:54Z loop A: in progress — gap: Grafana Loki without authentication (all logs readable)
+
+## 2026-12-10 — loop A (gap: Grafana Loki)
+
+- Gap: Loki runs with `auth_enabled: false` by default, so its query API returns every log line to anyone (logs routinely carry tokens and personal data); with `auth_enabled: true` it only wants an `X-Scope-OrgID` tenant header, which is not authentication when Loki is reached directly. New probe `loki` (3100): one `GET /loki/api/v1/labels` with no tenant header; 200 with a label list → high (names counted, not recorded); 401 "no org id" → medium (no header is ever sent). Log lines are never queried. High counts as an open data store.
+- Tests: `TestProbeLoki` (single tenant, empty, multi-tenant; no header sent, label must not leak; five look-alikes), fuzz target + seeds. Catalog, docs, README, CHANGELOG updated.
+- 2026-12-10T03:55Z loop A: done (Loki).

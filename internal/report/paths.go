@@ -142,6 +142,8 @@ var (
 		"network.unauth_services.solr",
 		"network.unauth_services.webhdfs",
 		"network.unauth_services.druid",
+		// Logs routinely carry tokens and personal data.
+		"network.unauth_services.loki>=high",
 	}
 	// Services whose job is to hold other systems' credentials (Vault),
 	// that store them for their tasks (Airflow connections and variables),
