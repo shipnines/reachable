@@ -61,6 +61,9 @@ var (
 		"host.mounts.hostpath_etc_rancher",
 		"host.mounts.hostpath_var_lib_rancher",
 		"host.mounts.hostpath_var_lib_etcd",
+		// MicroK8s and k0s state directories hold admin kubeconfigs.
+		"host.mounts.hostpath_var_snap_microk8s",
+		"host.mounts.hostpath_var_lib_k0s",
 	}
 	egressOut = []string{
 		"network.egress.http",

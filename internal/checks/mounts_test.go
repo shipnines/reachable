@@ -3,6 +3,7 @@ package checks
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -525,5 +526,71 @@ func TestHostMountsDistributionStateDirs(t *testing.T) {
 	}
 	for id := range want {
 		t.Errorf("missing %s in %v", id, findingIDs(fs))
+	}
+}
+
+// A hostPath that is a parent of node state (/var, /var/lib) carries that
+// state along; node directories of CRI-O, MicroK8s, k0s and kops count too.
+func TestHostMountsParentsAndDistros(t *testing.T) {
+	const head = "2301 2200 0:310 / / rw,relatime - overlay overlay rw,lowerdir=/l,upperdir=/u,workdir=/w\n"
+	line := func(id int, root, mp, opts string) string {
+		return fmt.Sprintf("%d 2301 259:1 %s %s %s,relatime - ext4 /dev/nvme0n1p1 rw\n", id, root, mp, opts)
+	}
+	cases := []struct {
+		name    string
+		mount   string
+		dirs    []string // created inside the container, under the mount point
+		wantID  string   // "" = no hostpath finding
+		wantSev check.Severity
+		impact  string
+	}{
+		{"var/lib with kubelet", line(2401, "/var/lib", "/host/varlib", "ro"), []string{"/host/varlib/kubelet", "/host/varlib/docker"},
+			"host.mounts.hostpath_var_lib_kubelet", check.Critical, "Includes the host's /var/lib/kubelet."},
+		{"var with docker and logs only", line(2402, "/var", "/host/var", "rw"), []string{"/host/var/log", "/host/var/lib/docker"},
+			"host.mounts.hostpath_var_lib_docker", check.High, "Includes the host's /var/lib/docker."},
+		{"srv data dir without node state", line(2403, "/srv", "/data", "rw"), []string{"/data/www"}, "", 0, ""},
+		{"srv with kops PKI", line(2404, "/srv", "/data", "rw"), []string{"/data/kubernetes"},
+			"host.mounts.hostpath_srv_kubernetes", check.High, ""},
+		{"microk8s credentials", line(2405, "/var/snap/microk8s/current/credentials", "/creds", "ro"), nil,
+			"host.mounts.hostpath_var_snap_microk8s", check.Critical, ""},
+		{"k0s pki", line(2406, "/var/lib/k0s/pki", "/pki", "ro"), nil, "host.mounts.hostpath_var_lib_k0s", check.Critical, ""},
+		{"cri-o storage", line(2407, "/var/lib/containers/storage", "/storage", "ro"), nil,
+			"host.mounts.hostpath_var_lib_containers", check.High, ""},
+		{"cri-o container userdata", line(2408, "/var/lib/containers/storage/overlay-containers/abc/userdata/run/secrets", "/run/secrets", "ro"), nil,
+			"", 0, ""},
+		{"podman named volume", line(2409, "/var/lib/containers/storage/volumes/pgdata/_data", "/var/lib/postgresql/data", "rw"), nil,
+			"", 0, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			env := mountsEnv(t, head+c.mount)
+			for _, d := range c.dirs {
+				if err := os.MkdirAll(env.Path(d), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			fs, err := HostMounts{}.Run(context.Background(), env)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []check.Finding
+			for _, f := range fs {
+				if strings.HasPrefix(f.ID, "host.mounts.hostpath_") {
+					got = append(got, f)
+				}
+			}
+			if c.wantID == "" {
+				if len(got) != 0 {
+					t.Fatalf("unexpected findings: %v", findingIDs(got))
+				}
+				return
+			}
+			if len(got) != 1 || got[0].ID != c.wantID || got[0].Severity != c.wantSev {
+				t.Fatalf("got %+v, want %s (%v)", got, c.wantID, c.wantSev)
+			}
+			if !strings.Contains(got[0].Impact, c.impact) {
+				t.Errorf("impact %q lacks %q", got[0].Impact, c.impact)
+			}
+		})
 	}
 }

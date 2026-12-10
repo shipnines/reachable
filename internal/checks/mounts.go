@@ -41,15 +41,20 @@ type sensitiveHostPath struct {
 	impact string
 }
 
-// Ordered most specific first: the first match wins.
+// Ordered most specific first: the first match wins. For a mounted parent
+// directory (/var/lib), ties in severity go to the earlier entry.
 var sensitiveHostPaths = []sensitiveHostPath{
+	{"/var/lib/kubelet", check.Critical, "Holds the kubelet's credentials and every pod's volumes, including other pods' Secrets and tokens."},
 	{"/etc/kubernetes", check.Critical, "Kubeconfigs and cluster PKI live here: an attacker can act as the kubelet or an admin."},
 	{"/etc/rancher", check.Critical, "k3s/RKE2 configuration: k3s.yaml / rke2.yaml is a cluster-admin kubeconfig, and config.yaml carries the cluster join token."},
 	{"/var/lib/rancher", check.Critical, "k3s/RKE2 data: the server join token, cluster PKI, kubelet credentials and, on servers, the cluster datastore with every Secret."},
 	{"/var/lib/etcd", check.Critical, "etcd's data directory: every Kubernetes object, including every Secret (unencrypted unless encryption at rest is configured)."},
-	{"/var/lib/kubelet", check.Critical, "Holds the kubelet's credentials and every pod's volumes, including other pods' Secrets and tokens."},
+	{"/var/snap/microk8s", check.Critical, "MicroK8s state: the admin kubeconfig (credentials/client.config), cluster PKI and tokens, and the cluster datastore."},
+	{"/var/lib/k0s", check.Critical, "k0s state: the admin kubeconfig (pki/admin.conf), cluster PKI and, on controllers, the cluster datastore."},
+	{"/srv/kubernetes", check.High, "Cluster certificates, keys and tokens that kops and older GCE setups install on nodes and control planes."},
 	{"/var/lib/docker", check.High, "Container images, layers and runtime state of every container on the node."},
 	{"/var/lib/containerd", check.High, "Container images, snapshots and runtime state of every container on the node."},
+	{"/var/lib/containers", check.High, "CRI-O and Podman storage: images, layers and runtime state of every container on the node."},
 	{"/var/run", check.High, "Runtime sockets (docker, containerd, kubelet) live here; talking to them means controlling the node."},
 	{"/run", check.High, "Runtime sockets (docker, containerd, kubelet) live here; talking to them means controlling the node."},
 	{"/var/log", check.High, "Logs of every pod on the node; combined with symlinks in a writable mount it is a known path to read arbitrary host files."},
@@ -71,6 +76,7 @@ var benignMountPoints = map[string]bool{
 var benignRootPrefixes = []string{
 	"/var/lib/kubelet/pods/", // pod volumes: emptyDir, projected, etc.
 	"/var/lib/docker/containers/",
+	"/var/lib/containers/storage/overlay-containers/", // CRI-O/Podman container userdata
 	"/var/lib/containerd/io.containerd.grpc.v1.cri/sandboxes/",
 	"/run/containerd/io.containerd.runtime.v2.task/",
 	"/var/run/containerd/io.containerd.runtime.v2.task/",
@@ -194,7 +200,7 @@ func unescapeMount(s string) string {
 // nodeDevices returns the devices whose filesystem shows node paths
 // (kubelet or runtime directories, other hostPaths) at its root: the
 // node's root filesystem.
-func nodeDevices(mounts []MountInfo) map[string]bool {
+func nodeDevices(env *check.Env, mounts []MountInfo) map[string]bool {
 	devs := map[string]bool{}
 	for _, m := range mounts {
 		if !diskFSTypes[m.FSType] || m.Device == "" || m.Root == "/" {
@@ -204,14 +210,41 @@ func nodeDevices(mounts []MountInfo) map[string]bool {
 			devs[m.Device] = true
 			continue
 		}
-		for _, sp := range sensitiveHostPaths {
-			if m.Root == sp.path || strings.HasPrefix(m.Root, sp.path+"/") {
-				devs[m.Device] = true
-				break
-			}
+		if _, ok := matchSensitive(env, m); ok {
+			devs[m.Device] = true
 		}
 	}
 	return devs
+}
+
+// matchSensitive maps a bind mount's host root to a sensitive node path:
+// the root itself or a directory under one (/var/lib/kubelet/x), or a
+// parent of one (/var, /var/lib) whose sensitive subdirectory exists under
+// the mount point (stat only). For a parent, the most severe existing path
+// wins, earlier entries first.
+func matchSensitive(env *check.Env, m MountInfo) (sensitiveHostPath, bool) {
+	for _, sp := range sensitiveHostPaths {
+		if m.Root == sp.path || strings.HasPrefix(m.Root, sp.path+"/") {
+			return sp, true
+		}
+	}
+	if m.Root == "/" || env == nil {
+		return sensitiveHostPath{}, false
+	}
+	var best sensitiveHostPath
+	found := false
+	for _, sp := range sensitiveHostPaths {
+		rest, ok := strings.CutPrefix(sp.path, m.Root+"/")
+		if !ok || (found && sp.sev <= best.sev) {
+			continue
+		}
+		fi, err := os.Stat(env.Path(strings.TrimSuffix(m.MountPoint, "/") + "/" + rest))
+		if err != nil || !fi.IsDir() {
+			continue
+		}
+		best, found = sp, true
+	}
+	return best, found
 }
 
 // looksLikeOSRoot reports whether a mount point holds the etc and usr
@@ -227,7 +260,7 @@ func looksLikeOSRoot(env *check.Env, mountPoint string) bool {
 }
 
 func hostPathFindings(env *check.Env, mounts []MountInfo) []check.Finding {
-	nodeDevs := nodeDevices(mounts)
+	nodeDevs := nodeDevices(env, mounts)
 	type hit struct {
 		m    MountInfo
 		sp   sensitiveHostPath
@@ -260,11 +293,12 @@ func hostPathFindings(env *check.Env, mounts []MountInfo) []check.Finding {
 				"The node's entire filesystem is mounted: kubelet credentials, other pods' secrets, SSH keys, everything."}, "root", "/"})
 			continue
 		}
-		for _, sp := range sensitiveHostPaths {
-			if m.Root == sp.path || strings.HasPrefix(m.Root, sp.path+"/") {
-				hits = append(hits, hit{m, sp, slug(sp.path), m.Root})
-				break
+		if sp, ok := matchSensitive(env, m); ok {
+			if !strings.HasPrefix(m.Root+"/", sp.path+"/") {
+				// A parent directory: say what it brings along.
+				sp.impact = "Includes the host's " + sp.path + ". " + sp.impact
 			}
+			hits = append(hits, hit{m, sp, slug(sp.path), m.Root})
 		}
 	}
 	sort.SliceStable(hits, func(i, j int) bool { return hits[i].sp.sev > hits[j].sp.sev })
