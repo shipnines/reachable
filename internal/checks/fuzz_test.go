@@ -287,3 +287,21 @@ func TestFuzzCoversHTTPProbes(t *testing.T) {
 		t.Errorf("only %d probes sent HTTP requests; the test server is not reaching them", seen)
 	}
 }
+
+// FuzzEurekaRegistry: the streaming XML/JSON decoders must never panic, and
+// counts are only reported for a reply that carries Eureka's markers.
+func FuzzEurekaRegistry(f *testing.F) {
+	f.Add(`<applications><versions__delta>1</versions__delta><apps__hashcode>UP_1_</apps__hashcode><application><name>A</name><instance/></application></applications>`)
+	f.Add(`{"applications":{"versions__delta":"1","apps__hashcode":"UP_1_","application":{"name":"A","instance":{}}}}`)
+	f.Add(`{"applications":{"versions__delta":"1","apps__hashcode":"","application":[{"name":"a","instance":[{},{}]}]}}`)
+	f.Add(`<applications><versions__delta>1</versions__delta><apps__hashcode>x</apps__hashcode><application><name>A</name><instance><a>`)
+	f.Fuzz(func(t *testing.T, body string) {
+		apps, inst, _, ok := eurekaRegistry(body)
+		if !ok && (apps != 0 || inst != 0) {
+			t.Fatalf("counts without ok: %d %d", apps, inst)
+		}
+		if ok && !strings.Contains(body, "apps__hashcode") {
+			t.Fatalf("accepted without apps__hashcode: %q", body)
+		}
+	})
+}
