@@ -38,6 +38,9 @@ func probeKafka(ctx context.Context, env *check.Env, addr string) (*check.Findin
 		return nil, err
 	}
 	brokers, err := readKafkaMetadata(c, correlationID)
+	if isTimeout(err) {
+		return nil, err // silent: the port's other probes would wait as long
+	}
 	if err != nil {
 		return nil, nil // not Kafka, or SASL required
 	}
@@ -127,7 +130,11 @@ func probeZooKeeper(ctx context.Context, env *check.Env, addr string) (*check.Fi
 	if _, err := c.Write(zkConnectRequest()); err != nil {
 		return nil, err
 	}
-	if ok, err := readZKConnectResponse(c); err != nil || !ok {
+	ok, err := readZKConnectResponse(c)
+	if isTimeout(err) {
+		return nil, err // silent: the port's other probes would wait as long
+	}
+	if err != nil || !ok {
 		return nil, nil // not ZooKeeper, or session refused
 	}
 	if _, err := c.Write(zkRequest(1, zkOpGetChildren, zkGetChildrenRoot())); err != nil {

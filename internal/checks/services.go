@@ -432,6 +432,9 @@ func probeEtcd(ctx context.Context, env *check.Env, addr string) (*check.Finding
 	for _, scheme := range []string{"https", "http"} {
 		base := scheme + "://" + addr
 		code, body, err := postJSON(ctx, env.InsecureHTTP, base+"/v3/kv/range", etcdCountAll)
+		if isTimeout(err) {
+			return nil, err // silent service: no plain-HTTP retry (see anonGET)
+		}
 		if err != nil {
 			continue
 		}

@@ -131,6 +131,9 @@ func probeCassandra(ctx context.Context, env *check.Env, addr string) (*check.Fi
 		return nil, err
 	}
 	op, err := readCQLOpcode(c)
+	if isTimeout(err) {
+		return nil, err // silent: the port's other probes would wait as long
+	}
 	if err != nil || op != cqlOpReady {
 		return nil, nil // AUTHENTICATE, ERROR, or not Cassandra
 	}
