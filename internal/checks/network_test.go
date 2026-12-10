@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 // fakeAWS mimics the EC2 metadata service.

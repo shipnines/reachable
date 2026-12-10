@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 // testEnv returns an Env rooted in a temp dir with no real network access.

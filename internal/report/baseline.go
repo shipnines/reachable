@@ -7,7 +7,7 @@ import (
 	"os"
 	"sort"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 // Diff values set on findings when a baseline is applied.

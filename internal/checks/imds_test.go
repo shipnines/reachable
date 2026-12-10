@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 // blockPage answers every request like an intercepting proxy or captive

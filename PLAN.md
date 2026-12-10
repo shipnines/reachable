@@ -65,4 +65,4 @@ Same rules: read-only, one request per service, no secret values fetched or prin
 - Deep cloud permission checks (sts / iam simulate) behind an explicit opt-in flag.
 - Database exposure: which tables and how many rows this identity can read (reuse ideas from pg_exposure).
 - Reachability matrix across namespaces from per-namespace agents.
-- Diff per deploy, integration with rsk0.
+- Diff per deploy, integration with other shipnines tools.

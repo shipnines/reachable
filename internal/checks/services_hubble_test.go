@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 // Hubble UI's index.html (src/index.html) as built: webpack adds the bundle.

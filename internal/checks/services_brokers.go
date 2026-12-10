@@ -11,7 +11,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 // Probes for message brokers, coordination services and the Docker API.

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rsk0-app/reachable/internal/checks"
+	"github.com/shipnines/reachable/internal/checks"
 )
 
 // TestChecksDocUpToDate fails when docs/checks.md no longer matches the

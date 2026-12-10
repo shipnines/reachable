@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 const mongoExpressHome = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Home - Mongo Express</title>

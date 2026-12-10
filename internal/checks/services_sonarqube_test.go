@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 const sonarStatus = `{"id":"secret-server-id","version":"9.9.0.65466","status":"UP"}`

@@ -2,7 +2,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT  ?= $(shell git rev-parse HEAD 2>/dev/null)
 DATE    ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS  = -s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT) -X main.date=$(DATE)
-IMAGE   ?= ghcr.io/rsk0-app/reachable:$(VERSION)
+IMAGE   ?= ghcr.io/shipnines/reachable:$(VERSION)
 
 .PHONY: build test lint docs snapshot image image-test image-multiarch clean lab lab-down
 

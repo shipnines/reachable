@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 const fakeToken = "eyJhbGciOiJSUzI1NiJ9.fake-token-value.sig"

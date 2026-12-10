@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rsk0-app/reachable/internal/check"
-	"github.com/rsk0-app/reachable/internal/checks"
+	"github.com/shipnines/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/checks"
 )
 
 // The mock must be recognised by the real Ollama probe, or the lab's

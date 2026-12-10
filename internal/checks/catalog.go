@@ -5,7 +5,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 // Doc describes a check for the generated catalog (docs/checks.md).

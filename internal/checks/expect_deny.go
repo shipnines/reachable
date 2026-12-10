@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 // ExpectDeny verifies network segmentation: every --expect-deny target

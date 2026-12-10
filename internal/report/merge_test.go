@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 func podReport(ns, pod string, fs ...check.Finding) *Report {

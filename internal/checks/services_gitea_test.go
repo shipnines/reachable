@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 const giteaInstallForm = `<!DOCTYPE html><html><head><title>Installation - Gitea: Git with a cup of tea</title></head><body>` +

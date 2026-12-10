@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 // MaxScanAddresses is the largest range --scan-cidr accepts: a /22 for

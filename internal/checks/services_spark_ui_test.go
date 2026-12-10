@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 const sparkApp = `{"id":"app-20241203101500-%d","name":"secret-etl","attempts":[{"startTime":"2024-12-03T10:15:00.000GMT",` +

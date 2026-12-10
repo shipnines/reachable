@@ -4,9 +4,9 @@ description: Read-only scanner that reports what an attacker with a foothold in 
 type: application
 version: 0.2.0
 appVersion: "0.2.0"
-home: https://github.com/rsk0-app/reachable
+home: https://github.com/shipnines/reachable
 sources:
-  - https://github.com/rsk0-app/reachable
+  - https://github.com/shipnines/reachable
 keywords:
   - security
   - kubernetes

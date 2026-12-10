@@ -51,7 +51,7 @@ changelog:
 
 release:
   github:
-    owner: rsk0-app
+    owner: shipnines
     name: reachable
   draft: true
   prerelease: auto

@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 // Fix is a ready-to-apply snippet generated from the findings (--fix).

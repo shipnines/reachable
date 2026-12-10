@@ -43,7 +43,7 @@ jobs:
 
       - name: restricted scanner pod (shipped deploy/job.yaml)
         run: |
-          sed -e 's#image: ghcr.io/rsk0-app/reachable:dev#image: reachable:it#' \
+          sed -e 's#image: ghcr.io/shipnines/reachable:dev#image: reachable:it#' \
               -e 's#"--format", "md"#"--format", "json"#' deploy/job.yaml > job.yaml
           grep -q 'image: reachable:it' job.yaml
           grep -q '"--format", "json"' job.yaml

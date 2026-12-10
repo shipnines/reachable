@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 // fcgiRecord builds a FastCGI record of type typ with content body.

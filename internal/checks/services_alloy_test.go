@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 func TestProbeAlloy(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 const nacosStateOpen = `{"version":"2.2.0","standalone_mode":"standalone","function_mode":null,"login_page_enabled":"false",` +

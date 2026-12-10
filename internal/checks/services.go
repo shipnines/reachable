@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 // UnauthServices finds internal services that answer without credentials.

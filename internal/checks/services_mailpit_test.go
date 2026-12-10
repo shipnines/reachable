@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 const mailpitInfo = `{"Version":"v1.21.4","LatestVersion":"","Database":"/data/secret-mailpit.db","DatabaseSize":131072,` +

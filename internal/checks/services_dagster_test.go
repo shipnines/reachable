@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 // dagsterMu guards the request logs written by test servers.

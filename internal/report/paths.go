@@ -4,7 +4,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 // AttackPath chains findings into what an attacker would actually do.

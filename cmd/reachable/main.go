@@ -17,12 +17,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/rsk0-app/reachable/internal/check"
-	"github.com/rsk0-app/reachable/internal/checks"
-	"github.com/rsk0-app/reachable/internal/mirror"
-	"github.com/rsk0-app/reachable/internal/notify"
-	"github.com/rsk0-app/reachable/internal/report"
-	"github.com/rsk0-app/reachable/internal/serve"
+	"github.com/shipnines/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/checks"
+	"github.com/shipnines/reachable/internal/mirror"
+	"github.com/shipnines/reachable/internal/notify"
+	"github.com/shipnines/reachable/internal/report"
+	"github.com/shipnines/reachable/internal/serve"
 )
 
 // version, commit and date are set at build time with
@@ -302,9 +302,9 @@ func mirrorJob(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("job", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	from := fs.String("from", "", "workload manifest as JSON (Deployment, StatefulSet, DaemonSet, ReplicaSet or Pod); - for stdin")
-	defImage := "ghcr.io/rsk0-app/reachable:" + version
+	defImage := "ghcr.io/shipnines/reachable:" + version
 	if version == "dev" {
-		defImage = "ghcr.io/rsk0-app/reachable:latest"
+		defImage = "ghcr.io/shipnines/reachable:latest"
 	}
 	image := fs.String("image", defImage, "reachable image for the Job")
 	copyEnv := fs.Bool("copy-env", false, "copy env valueFrom/envFrom references (Secrets, ConfigMaps); literal values are never copied")

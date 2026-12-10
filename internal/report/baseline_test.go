@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 func res(id string, st check.Status, fs ...check.Finding) check.Result {

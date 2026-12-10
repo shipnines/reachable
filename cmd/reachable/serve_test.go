@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rsk0-app/reachable/internal/report"
-	"github.com/rsk0-app/reachable/internal/serve"
+	"github.com/shipnines/reachable/internal/report"
+	"github.com/shipnines/reachable/internal/serve"
 )
 
 func TestServeBadInput(t *testing.T) {

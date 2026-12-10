@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 func temporalServer(t *testing.T, settings string, nsStatus int, namespaces string, nsCalls *int32) string {

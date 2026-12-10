@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 const graphiteNode = `{"leaf":0,"context":{},"text":"secret_host","expandable":1,"id":"secret_host","allowChildren":1}`

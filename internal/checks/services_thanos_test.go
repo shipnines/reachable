@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 const thanosStore = `{"name":"10.1.2.3:10901","lastCheck":"2026-12-10T07:00:00Z","lastError":null,` +

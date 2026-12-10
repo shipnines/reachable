@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 // fakeTCP runs handler for every accepted connection.

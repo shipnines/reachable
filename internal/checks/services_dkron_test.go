@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 const dkronIndex = `{"agent":{"name":"dkron-server-0.billing","version":"4.0.3"},` +

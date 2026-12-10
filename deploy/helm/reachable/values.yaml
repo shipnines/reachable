@@ -15,7 +15,7 @@ schedule: "17 3 * * *"
 namespaces: []
 
 image:
-  repository: ghcr.io/rsk0-app/reachable
+  repository: ghcr.io/shipnines/reachable
   # -- Defaults to the chart appVersion.
   tag: ""
   pullPolicy: IfNotPresent

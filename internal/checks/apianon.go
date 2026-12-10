@@ -10,7 +10,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 // APIAnonymous checks what the Kubernetes API server allows without any

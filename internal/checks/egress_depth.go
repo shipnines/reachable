@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 // exfilPorts are outbound TCP ports commonly used to move data out or to

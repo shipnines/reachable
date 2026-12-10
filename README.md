@@ -312,7 +312,7 @@ report root, capabilities or secrets access.
 ### Container image
 
 ```sh
-make image                 # ghcr.io/rsk0-app/reachable:<git describe>
+make image                 # ghcr.io/shipnines/reachable:<git describe>
 make image-test            # runs it with --cap-drop=ALL --read-only --security-opt no-new-privileges
 make image-multiarch       # linux/amd64 + linux/arm64 via buildx
 ```
@@ -325,7 +325,7 @@ The image is distroless `static` with a single static binary, runs as UID
 Pushing a `v*` tag runs `.github/workflows/release.yml`: tests, then
 [goreleaser](.goreleaser.yaml) builds static binaries for linux and darwin
 (amd64, arm64) with `checksums.txt` into a **draft** GitHub release, and the
-image is pushed to `ghcr.io/rsk0-app/reachable:<version>` (linux/amd64 +
+image is pushed to `ghcr.io/shipnines/reachable:<version>` (linux/amd64 +
 linux/arm64) after the same no-capability smoke test. CI checks the
 goreleaser config and does a snapshot build on every push; `make snapshot`
 does the same locally.

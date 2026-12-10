@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 const n8nSettings = `{"data":{"settingsMode":"public","endpointWebhook":"webhook","saveDataErrorExecution":"all",` +

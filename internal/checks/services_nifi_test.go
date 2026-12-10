@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 const nifiAbout = `{"about":{"title":"NiFi","version":"1.13.2","uri":"http://nifi-0.nifi:8080/nifi-api/",` +

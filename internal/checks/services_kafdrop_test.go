@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 // Excerpt of Kafdrop 4's cluster overview (template.ftlh + cluster-overview.ftlh).

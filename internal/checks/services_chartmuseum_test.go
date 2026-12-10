@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 const cmVersion = `{"name":"%s","home":"https://x","version":"1.%d.0","description":"d","apiVersion":"v2","appVersion":"1.0",` +

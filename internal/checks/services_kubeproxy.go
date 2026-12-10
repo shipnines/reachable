@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 // probeKubeAPIHTTP finds the Kubernetes API served on plain HTTP without

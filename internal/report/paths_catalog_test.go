@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rsk0-app/reachable/internal/checks"
+	"github.com/shipnines/reachable/internal/checks"
 )
 
 // TestAttackPathPatternsExist ties attack-path rules to the check catalog:

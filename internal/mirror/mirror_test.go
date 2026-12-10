@@ -16,7 +16,7 @@ func build(t *testing.T, fixture string, o Options) (obj, string) {
 	}
 	defer f.Close()
 	if o.Image == "" {
-		o.Image = "ghcr.io/rsk0-app/reachable:test"
+		o.Image = "ghcr.io/shipnines/reachable:test"
 		o.Args = []string{"scan", "--format", "json"}
 	}
 	job, err := Build(f, o)
@@ -70,7 +70,7 @@ func TestMirrorDeployment(t *testing.T) {
 		t.Fatalf("containers %v", cs)
 	}
 	c := asObj(cs[0])
-	if c["image"] != "ghcr.io/rsk0-app/reachable:test" || c["ports"] != nil || c["livenessProbe"] != nil || c["readinessProbe"] == nil {
+	if c["image"] != "ghcr.io/shipnines/reachable:test" || c["ports"] != nil || c["livenessProbe"] != nil || c["readinessProbe"] == nil {
 		t.Errorf("container %v", c)
 	}
 	if asObj(asObj(c["resources"])["limits"])["memory"] != "64Mi" || c["securityContext"] == nil {

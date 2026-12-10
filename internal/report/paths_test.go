@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rsk0-app/reachable/internal/check"
-	"github.com/rsk0-app/reachable/internal/checks"
+	"github.com/shipnines/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/checks"
 )
 
 func fs(ids ...string) []check.Finding {

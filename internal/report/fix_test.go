@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 func reportWith(ns string, ids ...string) *Report {

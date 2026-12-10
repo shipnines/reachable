@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 const metabaseToken = "6e1d5bd3-9e6f-4b0f-8a1e-2f4b6f0c9d11"

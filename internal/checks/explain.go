@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 // ExplainError is returned by Explain when the query does not name exactly

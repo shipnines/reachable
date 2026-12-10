@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 const pgAdminBrowser = `<!DOCTYPE html><html lang="en"><head><title>pgAdmin 4</title>` +

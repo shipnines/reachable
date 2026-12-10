@@ -9,7 +9,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/rsk0-app/reachable/internal/check"
+	"github.com/shipnines/reachable/internal/check"
 )
 
 // FastCGI record types (FastCGI 1.0 specification, section 8).
