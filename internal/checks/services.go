@@ -46,6 +46,7 @@ var probes = []probe{
 	{"mongodb", []int{27017}, probeMongo},
 	{"mysql", []int{3306}, probeMySQL},
 	{"kafka", []int{9092}, probeKafka},
+	{"activemq", []int{61616}, probeActiveMQ},
 	{"zookeeper", []int{2181}, probeZooKeeper},
 	{"rabbitmq", []int{15672}, probeRabbitMQ},
 	{"consul", []int{8500}, probeConsul},
