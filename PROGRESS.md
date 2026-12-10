@@ -1025,3 +1025,4 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: `TestProbeKafkaUI` (two positives incl. a release without `readOnly`, six look-alikes, 302/401), fuzz seed and list entry; mutation-checked. Catalog, docs/checks.md, README, CHANGELOG updated.
 - 2026-12-10T04:44Z loop A: done (Kafka UI).
 - 2026-12-10T04:45Z loop A: in progress — gap: Meilisearch without a master key
+- 2026-12-10T04:45Z loop B: in progress — review: per-target time cap in network.unauth_services (slow-but-answering target exhausts the check budget)
