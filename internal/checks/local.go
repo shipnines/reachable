@@ -92,12 +92,18 @@ func (RuntimeSocket) Run(_ context.Context, env *check.Env) ([]check.Finding, er
 			continue
 		}
 		seen[key] = true
+		// Connecting to a Unix socket needs write permission on it;
+		// access(2) answers that without connecting.
+		usable := "this process can connect (socket is writable)"
+		if !accessWritable(env.Path(p)) {
+			usable = "not writable by this process's user; the workload's own user or group may differ"
+		}
 		out = append(out, check.Finding{
 			ID:          "host.runtime_socket." + slug(p),
 			Severity:    check.Critical,
 			Title:       "Container runtime socket is mounted",
 			Impact:      "Whoever can talk to this socket can start a privileged container and take over the node.",
-			Evidence:    p,
+			Evidence:    p + " (" + usable + ")",
 			Remediation: "Remove the hostPath mount of the runtime socket; use a dedicated, isolated build service instead.",
 		})
 	}

@@ -476,3 +476,9 @@ Newest entries at the bottom. One entry per iteration.
 - Reviewed without changes: `network.expect_deny` (per-port canary dedupe, interception downgrade, budget is an upper bound, DNS errors → unresolved), node-local probes (GET-only, metrics streamed with an 8 MiB cap, kubelet healthz requires body `ok`).
 - 2026-12-10T00:47Z loop B: review pass finished; 4 fixes this session (2 false positives in host.mounts, 1 host-root evidence gap, 1 scan-cidr limit), all with tests.
 - 2026-12-10T00:47Z loop B: in progress — review: local.go host checks, k8s.api_anonymous, context detection
+
+## 2026-12-10 — loop B (review: local host checks, k8s.api_anonymous, context detection)
+
+- `host.runtime_socket` evidence now says whether this process can use the socket (`access(2)` W_OK, which is what connecting to a Unix socket needs; nothing is connected). A non-root scanner or mirror Job previously reported "whoever can talk to this socket" without saying whether it could. ID and severity unchanged: the mount itself is the misconfiguration. `TestRuntimeSocketEvidenceSaysWhetherUsable` (non-writable half skips as root; run as `nobody` here and passed).
+- Reviewed without changes: `k8s.sa_token`, `host.privileges` (effective UID field, privileged-by-bounding-set, NoNewPrivs handling), context detection (overlay root, cgroup markers, default gateway byte order), `k8s.api_anonymous` (no credentials, impossible field selector, body never read, no redirects). Noted, not changed: a regular file at a runtime socket path counts as a socket (needed by the file-based test fakes; a real image is unlikely to ship one).
+- 2026-12-10T00:55Z loop B: review pass finished.

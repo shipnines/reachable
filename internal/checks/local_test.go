@@ -243,3 +243,28 @@ func TestPrivilegesBoundingSet(t *testing.T) {
 		})
 	}
 }
+
+// The evidence says whether this process can use the socket: connecting
+// to a Unix socket needs write permission on it.
+func TestRuntimeSocketEvidenceSaysWhetherUsable(t *testing.T) {
+	env := testEnv(t)
+	writeFile(t, env, "/run/docker.sock", "")
+	writeFile(t, env, "/run/crio/crio.sock", "")
+	if err := os.Chmod(env.Path("/run/crio/crio.sock"), 0o444); err != nil {
+		t.Fatal(err)
+	}
+	fs, _ := RuntimeSocket{}.Run(context.Background(), env)
+	ev := map[string]string{}
+	for _, f := range fs {
+		ev[f.ID] = f.Evidence
+	}
+	if e := ev["host.runtime_socket.run_docker_sock"]; !strings.Contains(e, "can connect") {
+		t.Errorf("writable socket evidence %q", e)
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root passes access(2) for any mode")
+	}
+	if e := ev["host.runtime_socket.run_crio_crio_sock"]; !strings.Contains(e, "not writable") {
+		t.Errorf("read-only socket evidence %q", e)
+	}
+}
