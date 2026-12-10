@@ -75,6 +75,7 @@ var probes = []probe{
 	{"kubeflow-pipelines", []int{8888}, probeKubeflowPipelines},
 	{"weave-scope", []int{4040}, probeWeaveScope},
 	{"ttyd", []int{7681}, probeTTYd},
+	{"vscode-server", []int{8080, 8443, 3000, 8000}, probeVSCodeServer},
 	{"zeppelin", []int{8080}, probeZeppelin},
 	{"comfyui", []int{8188}, probeComfyUI},
 	{"langflow", []int{7860}, probeLangflow},

@@ -130,7 +130,7 @@ func FuzzHTTPProbeBodies(f *testing.F) {
 		`{"dagster_webserver_version":"1.9.3\n","dagster_version":"1.9.3","dagster_graphql_version":"1.9.3"}`,
 		`["standalone\n","b"]`,
 		`{"type":"collection","resourceType":"volume","data":[{"type":"volume","name":"a\n"}]}`, `{"tagNames":["a\n"]}`,
-		`{"task-types":["a\n"]}`, `<title>Home - Mongo Express</title><a href="/db/a\n/">`, `{"data":{"versionCli":"1.0\n","userManagement":{"showSetupOnFirstLoad":true}}}`, `[{"id":"a\n","name":"b","attempts":[{}]}]`, `{"about":{"title":"NiFi","version":"1.0\n","uri":"x/nifi-api/"}}`, `{"ExecutorState":{"state":"A_B\n"},"version":1}`, `{"status":"success","data":["a\n"]}`, `{"command":"srvr","error":null,"version":"3.8\n","node_count":1,"server_stats":{}}`, `<h2>Single-node VictoriaMetrics</h2>vmui\n`, `{"name":"triton","version":"2.5\n","extensions":["model_repository"]}`, `{"a\n":[{"name":"a","version":"1","digest":"d","urls":["u"]}]}`, `{"status":"success","data":{"sidecar":[{"name":"a\n","lastCheck":"b"}]}}`, `{"status":"up","details":{"chromium":{"status":"up\n"}}}`, `{"has-user-setup":false,"setup-token":"00000000-0000-0000-0000-000000000000"}`, `[{"leaf":0,"text":"a\n","id":"a","expandable":1,"allowChildren":1}]`} {
+		`{"task-types":["a\n"]}`, `<title>Home - Mongo Express</title><a href="/db/a\n/">`, `{"data":{"versionCli":"1.0\n","userManagement":{"showSetupOnFirstLoad":true}}}`, `[{"id":"a\n","name":"b","attempts":[{}]}]`, `{"about":{"title":"NiFi","version":"1.0\n","uri":"x/nifi-api/"}}`, `{"ExecutorState":{"state":"A_B\n"},"version":1}`, `{"status":"success","data":["a\n"]}`, `{"command":"srvr","error":null,"version":"3.8\n","node_count":1,"server_stats":{}}`, `<h2>Single-node VictoriaMetrics</h2>vmui\n`, `{"name":"triton","version":"2.5\n","extensions":["model_repository"]}`, `{"a\n":[{"name":"a","version":"1","digest":"d","urls":["u"]}]}`, `{"status":"success","data":{"sidecar":[{"name":"a\n","lastCheck":"b"}]}}`, `{"status":"up","details":{"chromium":{"status":"up\n"}}}`, `{"has-user-setup":false,"setup-token":"00000000-0000-0000-0000-000000000000"}`, `[{"leaf":0,"text":"a\n","id":"a","expandable":1,"allowChildren":1}]`, `{"status":"alive","lastHeartbeat":1}`, `<meta id="vscode-workbench-web-configuration" data-settings="a\n">`} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, body string) {
@@ -148,7 +148,7 @@ func FuzzHTTPProbeBodies(f *testing.F) {
 				"traefik-api", "haproxy-stats", "spring-actuator", "linkerd-admin", "docker-registry", "harbor", "nexus",
 				"airflow", "tekton-dashboard", "grafana", "jenkins", "kibana", "argocd", "k8s-dashboard", "prometheus",
 				"yarn", "spark-rest", "nomad", "couchdb", "solr", "selenium-grid", "flink", "alertmanager", "webhdfs", "druid", "kubeflow-pipelines",
-				"vault", "consul", "docker-api", "elasticsearch", "etcd", "rabbitmq", "ray", "argo-workflows", "node-exporter", "runtime-metrics", "weave-scope", "zeppelin", "kafka-connect", "pushgateway", "argo-rollouts", "prefect", "loki", "comfyui", "langflow", "torchserve", "portainer", "ttyd", "jaeger", "zipkin":
+				"vault", "consul", "docker-api", "elasticsearch", "etcd", "rabbitmq", "ray", "argo-workflows", "node-exporter", "runtime-metrics", "weave-scope", "zeppelin", "kafka-connect", "pushgateway", "argo-rollouts", "prefect", "loki", "comfyui", "langflow", "torchserve", "portainer", "ttyd", "vscode-server", "jaeger", "zipkin":
 			default:
 				continue
 			}
