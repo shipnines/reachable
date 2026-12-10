@@ -1562,3 +1562,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbePhpMyAdmin` (server and database names must not leak; one request), `TestProbePhpMyAdminLookalikes` (8 replies); fuzz list and seed (fuzzed 6 s); export/import/SQL paths added to the request guard; attack-path test. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T07:46Z loop A: done (gap: phpMyAdmin without a login).
 - 2026-12-10T07:47Z loop A: in progress — gap: Open WebUI without authentication (WEBUI_AUTH=False, or before the first account: admin = server-side Python Functions)
+
+## 2026-12-10 — loop B (gap: Apache Livy)
+
+- Gap (false negative, critical): Apache Livy (8998) was not probed. Without Kerberos or an authenticating proxy, anyone who reaches it can create a Spark/PySpark/SparkR session or batch and send it code, which runs on the cluster as Livy's user or any proxyUser. New probe `livy` → critical `network.unauth_services.livy`: one `GET /sessions?from=0&size=0`; the reply must have Livy's exact page shape (numeric `from` 0, `total` ≥ session count, `sessions` array). Only the session count is recorded; owners, code and logs never are, nothing is created. Joins "Run commands in other pods". Livy's statement, completion, session-detail and batch-detail paths added to the request guard.
+- Test: `TestProbeLivy` (one request; session details in a server that ignores size= must not leak; empty server), `TestProbeLivyNotOpen` (13 replies: Kerberos 401, proxy 403, wrong shapes/types/offset), `TestAttackPathLivy`; fuzz list and seed (fuzzed 6 s). README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T07:47Z loop B: done (gap: Apache Livy).

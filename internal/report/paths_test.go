@@ -372,3 +372,10 @@ func TestAttackPathKubeAPIHTTP(t *testing.T) {
 		t.Errorf("medium: %v", pathIDs(got))
 	}
 }
+
+func TestAttackPathLivy(t *testing.T) {
+	f := check.Finding{ID: "network.unauth_services.livy", Severity: check.Critical}
+	if got := pathIDs(AttackPaths([]check.Finding{f})); strings.Join(got, ",") != "exec_into_other_pods" {
+		t.Errorf("got %v, want exec_into_other_pods", got)
+	}
+}

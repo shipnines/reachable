@@ -146,6 +146,7 @@ var probes = []probe{
 	{"solr", []int{8983}, probeSolr},
 	{"selenium-grid", []int{4444}, probeSeleniumGrid},
 	{"flink", []int{8081}, probeFlink},
+	{"livy", []int{8998}, probeLivy},
 	{"webhdfs", []int{9870, 9871, 50070, 14000}, probeWebHDFS},
 	{"druid", []int{8888, 8082, 8081}, probeDruid},
 	{"dask", []int{8787}, probeDask},
