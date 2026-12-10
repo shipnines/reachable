@@ -150,6 +150,8 @@ var (
 		"network.unauth_services.vault",
 		"network.unauth_services.airflow",
 		"network.unauth_services.spring_actuator",
+		// Connector configurations usually carry database and cloud credentials.
+		"network.unauth_services.kafka_connect",
 	}
 	localCreds = []string{
 		"secrets.env.",

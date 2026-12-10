@@ -257,6 +257,7 @@ func TestProbeHTTPBrokers(t *testing.T) {
 	}{
 		{"rabbitmq", probeRabbitMQ, "/api/overview", `{"rabbitmq_version":"3.13.0","cluster_name":"rabbit@mq"}`, "network.unauth_services.rabbitmq", check.High, "rabbit@mq"},
 		{"consul", probeConsul, "/v1/agent/self", `{"Config":{"Datacenter":"dc1","NodeName":"node-secret-name"}}`, "network.unauth_services.consul", check.High, "node-secret-name"},
+		{"kafka connect", probeKafkaConnect, "/", `{"version":"3.7.0","commit":"2ae524ed625438c5","kafka_cluster_id":"secret-cluster-id"}`, "network.unauth_services.kafka_connect", check.High, "secret-cluster-id"},
 		{"docker", probeDockerAPI, "/version", `{"Version":"26.1.0","ApiVersion":"1.45","KernelVersion":"6.1-secret"}`, "network.unauth_services.docker_api", check.Critical, "6.1-secret"},
 	}
 	for _, tc := range cases {
@@ -290,7 +291,7 @@ func TestProbeHTTPBrokers(t *testing.T) {
 }
 
 func TestBrokerProbesRegistered(t *testing.T) {
-	want := map[string]int{"kafka": 9092, "zookeeper": 2181, "rabbitmq": 15672, "consul": 8500, "docker-api": 2375}
+	want := map[string]int{"kafka": 9092, "zookeeper": 2181, "rabbitmq": 15672, "consul": 8500, "docker-api": 2375, "kafka-connect": 8083}
 	for _, p := range probes {
 		if port, ok := want[p.name]; ok {
 			if !containsInt(p.ports, port) {
@@ -301,5 +302,17 @@ func TestBrokerProbesRegistered(t *testing.T) {
 	}
 	if len(want) != 0 {
 		t.Errorf("probes not registered: %v", want)
+	}
+}
+
+// Other root documents (Elasticsearch, Schema Registry's {}, partial
+// shapes) are not Kafka Connect.
+func TestProbeKafkaConnectLookAlikes(t *testing.T) {
+	for _, body := range []string{`{}`, `{"version":"3.7.0"}`, `{"version":"3.7.0","commit":"a"}`,
+		`{"name":"es","cluster_name":"c","version":{"number":"8.1"}}`, `[]`} {
+		addr, _ := httpFixture(t, "/", http.StatusOK, body)
+		if f, _ := probeKafkaConnect(context.Background(), testEnv(t), addr); f != nil {
+			t.Errorf("%s reported: %+v", body, f)
+		}
 	}
 }

@@ -50,6 +50,7 @@ var probes = []probe{
 	{"rabbitmq", []int{15672}, probeRabbitMQ},
 	{"consul", []int{8500}, probeConsul},
 	{"docker-api", []int{2375}, probeDockerAPI},
+	{"kafka-connect", []int{8083}, probeKafkaConnect},
 	// Helm charts usually expose these UIs on 80/443, so those ports get
 	// the dashboard probes too (one GET each, strict body markers).
 	{"grafana", []int{3000, 80}, probeGrafana},

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -276,5 +277,37 @@ func probeDockerAPI(ctx context.Context, env *check.Env, addr string) (*check.Fi
 		Impact:      "Anyone who can reach this port can start a privileged container that mounts the host filesystem: full root on the host.",
 		Evidence:    "http://" + addr + "/version -> 200 without credentials",
 		Remediation: "Never expose dockerd on TCP 2375; use the Unix socket or TLS with client certificates (2376) and firewall the port.",
+	}, nil
+}
+
+// probeKafkaConnect asks a Kafka Connect worker for its version. The REST
+// API has no authentication unless a REST extension or a proxy adds it:
+// anyone who reaches it can read every connector's configuration (database
+// and cloud credentials are usually inline) and create connectors that run
+// plugin code with the worker's access, several of which turn into file
+// reads or code execution (CVE-2023-25194). The cluster ID in the reply is
+// not recorded; connector names and configs are never requested.
+func probeKafkaConnect(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	var info struct {
+		Version        string `json:"version"`
+		Commit         string `json:"commit"`
+		KafkaClusterID string `json:"kafka_cluster_id"`
+	}
+	if json.Unmarshal([]byte(body), &info) != nil || info.Version == "" || info.Commit == "" || info.KafkaClusterID == "" {
+		return nil, nil
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.kafka_connect",
+		Severity: check.High,
+		Title:    "Kafka Connect REST API answers without authentication",
+		Impact: "Anyone who reaches it can read every connector's configuration (database and cloud credentials are usually inline), " +
+			"pause or delete pipelines, and create connectors that run plugin code with the worker's network and credentials, " +
+			"which several connectors turn into file reads or code execution (CVE-2023-25194).",
+		Evidence:    url + " -> 200 without credentials (Kafka Connect " + truncate(info.Version, 20) + "; connector configs not requested)",
+		Remediation: "Add authentication to the Connect REST API (a REST extension such as BasicAuthSecurityRestExtension, or an authenticating proxy), keep credentials out of connector configs with a ConfigProvider, set connector.client.config.override.policy=None, and restrict port 8083 with NetworkPolicy.",
 	}, nil
 }
