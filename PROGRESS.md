@@ -782,3 +782,4 @@ Newest entries at the bottom. One entry per iteration.
 - Test gap: `FuzzHTTPProbeBodies` skipped the YARN, Spark, Nomad, CouchDB, Solr, Selenium Grid and new Flink/Alertmanager probes. Added with seeds; the new seeds immediately found the bug below.
 - Bug: `truncate` (used for remote YARN/Spark/Flink versions and RBAC `evaluationError`) passed newlines and escape sequences into evidence and could cut inside a UTF-8 character. It now drops C0/C1 control characters and invalid UTF-8 and cuts on a rune boundary. `TestTruncateOneLine` (fails before). 40 s fuzz run clean.
 - 2026-12-10T03:29Z loop A: done (Alertmanager, truncate).
+- 2026-12-10T03:29Z loop A: in progress — gap: Hadoop WebHDFS/HttpFS with simple authentication
