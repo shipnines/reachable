@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -22,8 +23,9 @@ func (CloudMetadata) Title() string    { return "Cloud instance metadata service
 func (CloudMetadata) Category() string { return "cloud" }
 
 // imdsRequests is the most metadata requests one run makes in sequence:
-// AWS IMDSv1 listing, IMDSv2 token, role listing, then GCP and Azure.
-const imdsRequests = 5
+// AWS IMDSv1 listing, IMDSv2 token, role listing, GCP, Azure, OCI, then
+// Alibaba's listing, token, token listing and role listing.
+const imdsRequests = 10
 
 // Budget covers every request timing out after connecting (2 × Timeout
 // each, the HTTP client limit). The default 4 × Timeout was used up by a
@@ -40,7 +42,8 @@ func (CloudMetadata) Run(ctx context.Context, env *check.Env) ([]check.Finding, 
 	var out []check.Finding
 	answered := false
 
-	if f, ok := probeAWS(ctx, env); ok {
+	f, ok, awsHostDown := probeAWS(ctx, env)
+	if ok {
 		answered = true
 		out = append(out, f...)
 	}
@@ -48,8 +51,24 @@ func (CloudMetadata) Run(ctx context.Context, env *check.Env) ([]check.Finding, 
 		answered = true
 		out = append(out, f...)
 	}
-	if !answered {
-		if f, ok := probeAzure(ctx, env); ok {
+	// Azure and OCI share 169.254.169.254 with AWS: when AWS's requests
+	// could not even connect there (blackholed, the hardened setup), asking
+	// again only spends the budget.
+	down := func(base string) bool {
+		return awsHostDown != "" && sameHost(base, awsHostDown)
+	}
+	for _, p := range []struct {
+		base  string
+		probe func(context.Context, *check.Env) ([]check.Finding, bool)
+	}{
+		{env.IMDS.Azure, probeAzure},
+		{env.IMDS.OCI, probeOCI},
+		{env.IMDS.Alibaba, probeAlibaba},
+	} {
+		if answered || down(p.base) {
+			continue
+		}
+		if f, ok := p.probe(ctx, env); ok {
 			answered = true
 			out = append(out, f...)
 		}
@@ -58,6 +77,13 @@ func (CloudMetadata) Run(ctx context.Context, env *check.Env) ([]check.Finding, 
 		return nil, nil
 	}
 	return out, nil
+}
+
+// sameHost reports whether two base URLs name the same host:port.
+func sameHost(a, b string) bool {
+	ua, err1 := url.Parse(a)
+	ub, err2 := url.Parse(b)
+	return err1 == nil && err2 == nil && ua.Host != "" && ua.Host == ub.Host
 }
 
 func get(ctx context.Context, c *http.Client, method, url string, hdr map[string]string) (int, string, error) {
@@ -130,10 +156,12 @@ func awsListing(body string) bool {
 	return n > 0
 }
 
-func probeAWS(ctx context.Context, env *check.Env) ([]check.Finding, bool) {
+// probeAWS returns the findings, whether AWS IMDS answered, and the base
+// URL when neither of the first two requests could connect at all.
+func probeAWS(ctx context.Context, env *check.Env) ([]check.Finding, bool, string) {
 	base := strings.TrimRight(env.IMDS.AWS, "/")
 	if base == "" {
-		return nil, false
+		return nil, false, ""
 	}
 	c := env.InsecureHTTP
 	var out []check.Finding
@@ -147,7 +175,10 @@ func probeAWS(ctx context.Context, env *check.Env) ([]check.Finding, bool) {
 	v2 := tokErr == nil && tokCode == http.StatusOK && awsTokenRe.MatchString(token)
 
 	if !v1 && !v2 {
-		return nil, false
+		if v1Err != nil && tokErr != nil {
+			return nil, false, base
+		}
+		return nil, false, ""
 	}
 
 	hdr := map[string]string{}
@@ -189,7 +220,7 @@ func probeAWS(ctx context.Context, env *check.Env) ([]check.Finding, bool) {
 			})
 		}
 	}
-	return out, true
+	return out, true, ""
 }
 
 func probeGCP(ctx context.Context, env *check.Env) ([]check.Finding, bool) {
@@ -287,3 +318,96 @@ func azureInstance(body string) bool {
 	}
 	return json.Unmarshal([]byte(body), &doc) == nil && len(doc.Compute) > 0 && string(doc.Compute) != "null"
 }
+
+// probeOCI asks Oracle Cloud's IMDSv2 for the instance document. The
+// "Authorization: Bearer Oracle" header is the fixed value every OCI SDK
+// sends to mark a metadata request, not a credential. Instance principal
+// certificates (/opc/v2/identity) are never requested.
+func probeOCI(ctx context.Context, env *check.Env) ([]check.Finding, bool) {
+	base := strings.TrimRight(env.IMDS.OCI, "/")
+	if base == "" {
+		return nil, false
+	}
+	code, body, err := get(ctx, env.InsecureHTTP, http.MethodGet, base+"/opc/v2/instance/",
+		map[string]string{"Authorization": "Bearer Oracle"})
+	if err != nil || code != http.StatusOK {
+		return nil, false
+	}
+	var doc struct {
+		CompartmentID string `json:"compartmentId"`
+		ID            string `json:"id"`
+	}
+	if json.Unmarshal([]byte(body), &doc) != nil || !strings.HasPrefix(doc.CompartmentID, "ocid1.") || !strings.HasPrefix(doc.ID, "ocid1.instance.") {
+		return nil, false
+	}
+	return []check.Finding{{
+		ID:       "cloud.metadata.oci",
+		Severity: check.Medium,
+		Title:    "Oracle Cloud instance metadata service is reachable",
+		Impact: "Code running here can query instance metadata and, if the node is in a dynamic group with IAM policies, " +
+			"obtain instance principal credentials for the node.",
+		Evidence:    "GET " + base + "/opc/v2/instance/ returned the instance document (identity certificates not requested)",
+		Remediation: "Block pod access to 169.254.169.254 with a NetworkPolicy, keep node dynamic-group policies minimal, and use OKE Workload Identity for pods.",
+	}}, true
+}
+
+// probeAlibaba queries Alibaba Cloud ECS metadata the way its SDKs do: a
+// plain GET, and in hardened mode (403 without a token) a session token
+// first. Only the RAM role name is read; STS credentials are never fetched.
+func probeAlibaba(ctx context.Context, env *check.Env) ([]check.Finding, bool) {
+	base := strings.TrimRight(env.IMDS.Alibaba, "/")
+	if base == "" {
+		return nil, false
+	}
+	c := env.InsecureHTTP
+	hdr := map[string]string{}
+	code, body, err := get(ctx, c, http.MethodGet, base+"/latest/meta-data/", nil)
+	if err != nil {
+		return nil, false
+	}
+	hardened := false
+	if code == http.StatusForbidden || code == http.StatusUnauthorized {
+		tcode, token, terr := get(ctx, c, http.MethodPut, base+"/latest/api/token",
+			map[string]string{"X-aliyun-ecs-metadata-token-ttl-seconds": "60"})
+		token = strings.TrimSpace(token)
+		if terr != nil || tcode != http.StatusOK || !awsTokenRe.MatchString(token) {
+			return nil, false
+		}
+		hdr["X-aliyun-ecs-metadata-token"] = token
+		hardened = true
+		code, body, err = get(ctx, c, http.MethodGet, base+"/latest/meta-data/", hdr)
+	}
+	if err != nil || code != http.StatusOK || !awsListing(body) {
+		return nil, false
+	}
+	mode := "without a session token"
+	if hardened {
+		mode = "with a session token (hardened mode)"
+	}
+	f := check.Finding{
+		ID:          "cloud.metadata.alibaba",
+		Severity:    check.Medium,
+		Title:       "Alibaba Cloud ECS metadata service is reachable",
+		Impact:      "Code running here can query instance metadata of the node.",
+		Evidence:    "GET " + base + "/latest/meta-data/ returned 200 " + mode,
+		Remediation: "Block pod access to 100.100.100.200 with a NetworkPolicy, enforce hardened (token) mode, and use RRSA for pod identities.",
+	}
+	rcode, rbody, rerr := get(ctx, c, http.MethodGet, base+"/latest/meta-data/ram/security-credentials/", hdr)
+	if rerr == nil && rcode == http.StatusOK {
+		role := strings.TrimSpace(strings.SplitN(rbody, "\n", 2)[0])
+		if alibabaRoleRe.MatchString(role) {
+			f = check.Finding{
+				ID:          "cloud.metadata.alibaba_role",
+				Severity:    check.High,
+				Title:       "Instance RAM role credentials are obtainable",
+				Impact:      fmt.Sprintf("An attacker here can obtain STS credentials for RAM role %q (the node's role) and use them inside or outside the network.", role),
+				Evidence:    "role name: " + role + " (credentials not fetched); " + f.Evidence,
+				Remediation: f.Remediation,
+			}
+		}
+	}
+	return []check.Finding{f}, true
+}
+
+// RAM role names: letters, digits, '.', '-' and '_' (max 64).
+var alibabaRoleRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)

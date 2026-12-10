@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/rsk0-app/reachable/internal/check"
@@ -107,5 +109,133 @@ func TestCloudMetadataAzure(t *testing.T) {
 	fs, err := CloudMetadata{}.Run(context.Background(), env)
 	if err != nil || !hasFinding(fs, "cloud.metadata.azure") {
 		t.Fatalf("got %v %v", findingIDs(fs), err)
+	}
+}
+
+func TestCloudMetadataOCI(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer Oracle" || r.URL.Path != "/opc/v2/instance/" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_, _ = w.Write([]byte(`{"compartmentId":"ocid1.compartment.oc1..aaaa","id":"ocid1.instance.oc1.eu-frankfurt-1.bbbb","region":"eu-frankfurt-1"}`))
+	}))
+	defer srv.Close()
+	env := testEnv(t)
+	env.IMDS.OCI = srv.URL
+	fs, err := CloudMetadata{}.Run(context.Background(), env)
+	if err != nil || len(fs) != 1 || fs[0].ID != "cloud.metadata.oci" || fs[0].Severity != check.Medium {
+		t.Fatalf("got %v %v", findingIDs(fs), err)
+	}
+	if strings.Contains(fs[0].Evidence, "ocid1") {
+		t.Errorf("instance identifiers in evidence: %q", fs[0].Evidence)
+	}
+}
+
+// fakeAlibaba serves ECS metadata; hardened requires the session token.
+func fakeAlibaba(t *testing.T, hardened bool, role string) (*httptest.Server, *[]string) {
+	t.Helper()
+	var paths []string
+	var mu sync.Mutex
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.Method+" "+r.URL.Path)
+		mu.Unlock()
+		if r.Method == http.MethodPut && r.URL.Path == "/latest/api/token" {
+			if r.Header.Get("X-aliyun-ecs-metadata-token-ttl-seconds") == "" {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			_, _ = w.Write([]byte("AQAEAFakeSessionToken=="))
+			return
+		}
+		if hardened && r.Header.Get("X-aliyun-ecs-metadata-token") != "AQAEAFakeSessionToken==" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		switch r.URL.Path {
+		case "/latest/meta-data/":
+			_, _ = w.Write([]byte("hostname\ninstance-id\nram/\nregion-id\n"))
+		case "/latest/meta-data/ram/security-credentials/":
+			if role == "" {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			_, _ = w.Write([]byte(role))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &paths
+}
+
+func TestCloudMetadataAlibaba(t *testing.T) {
+	cases := []struct {
+		name      string
+		hardened  bool
+		role      string
+		want      string
+		sev       check.Severity
+		evidences []string
+	}{
+		{"plain with role", false, "KubernetesWorkerRole-abc", "cloud.metadata.alibaba_role", check.High, []string{"KubernetesWorkerRole-abc", "without a session token"}},
+		{"hardened with role", true, "KubernetesWorkerRole-abc", "cloud.metadata.alibaba_role", check.High, []string{"KubernetesWorkerRole-abc", "hardened mode"}},
+		{"no role", false, "", "cloud.metadata.alibaba", check.Medium, []string{"without a session token"}},
+		{"odd role", false, "<html>x</html>", "cloud.metadata.alibaba", check.Medium, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, paths := fakeAlibaba(t, tc.hardened, tc.role)
+			env := testEnv(t)
+			env.IMDS.Alibaba = srv.URL
+			fs, err := CloudMetadata{}.Run(context.Background(), env)
+			if err != nil || len(fs) != 1 || fs[0].ID != tc.want || fs[0].Severity != tc.sev {
+				t.Fatalf("got %+v %v", fs, err)
+			}
+			for _, e := range tc.evidences {
+				if !strings.Contains(fs[0].Evidence, e) {
+					t.Errorf("evidence %q lacks %q", fs[0].Evidence, e)
+				}
+			}
+			if strings.Contains(fs[0].Evidence, "FakeSessionToken") {
+				t.Errorf("token in evidence")
+			}
+			for _, p := range *paths {
+				const list = "GET /latest/meta-data/ram/security-credentials/"
+				if strings.HasPrefix(p, list) && p != list { // .../<role> returns STS keys
+					t.Errorf("credentials requested: %s", p)
+				}
+			}
+		})
+	}
+}
+
+func TestCloudMetadataNewCloudsIgnoreBlockPages(t *testing.T) {
+	srv := blockPage(t)
+	env := testEnv(t)
+	env.IMDS.OCI, env.IMDS.Alibaba = srv.URL, srv.URL
+	if fs, _ := (CloudMetadata{}).Run(context.Background(), env); len(fs) != 0 {
+		t.Fatalf("block page reported: %v", findingIDs(fs))
+	}
+}
+
+// When AWS's requests cannot connect to 169.254.169.254 at all, Azure and
+// OCI (same address) are not asked again; another address still is.
+func TestCloudMetadataSkipsDeadHost(t *testing.T) {
+	env := testEnv(t)
+	env.IMDS.AWS = "http://127.0.0.1:1"
+	_, ok, down := probeAWS(context.Background(), env)
+	if ok || down != "http://127.0.0.1:1" {
+		t.Fatalf("ok=%v down=%q", ok, down)
+	}
+	if !sameHost("http://127.0.0.1:1/", down) || sameHost("http://100.100.100.200", down) {
+		t.Fatal("sameHost")
+	}
+	srv, _ := fakeAlibaba(t, false, "role-x")
+	env.IMDS.Azure, env.IMDS.OCI, env.IMDS.Alibaba = "http://127.0.0.1:1", "http://127.0.0.1:1", srv.URL
+	fs, _ := CloudMetadata{}.Run(context.Background(), env)
+	if len(fs) != 1 || fs[0].ID != "cloud.metadata.alibaba_role" {
+		t.Fatalf("got %v", findingIDs(fs))
 	}
 }

@@ -139,7 +139,8 @@ spec:
         - ipBlock:
             cidr: 0.0.0.0/0
             except:
-              - 169.254.169.254/32
+              - 169.254.169.254/32 # AWS, GCP, Azure, Oracle Cloud
+              - 100.100.100.200/32 # Alibaba Cloud ECS
 `
 		},
 	},

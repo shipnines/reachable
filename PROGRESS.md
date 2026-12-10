@@ -680,3 +680,12 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestFixRBACReview` (snippet with namespace, why list, other fixes stay yaml).
 - 2026-12-10T02:40Z loop A: done (--fix rbac_review).
 - 2026-12-10T02:40Z loop A: in progress — gap: cloud.metadata for Oracle Cloud (OCI) and Alibaba Cloud
+
+## 2026-12-10 — loop A (gap: Oracle Cloud and Alibaba Cloud metadata)
+
+- Gap (false negative): only AWS, GCP and Azure metadata were asked. Added, asked only when no earlier cloud answered:
+  - OCI IMDSv2 `GET /opc/v2/instance/` with the fixed `Authorization: Bearer Oracle` marker header (not a credential) → `cloud.metadata.oci` medium when the document has `ocid1.` compartment and instance IDs (IDs not in evidence; `/opc/v2/identity` never requested).
+  - Alibaba ECS at 100.100.100.200: listing (with a session token in hardened mode, 403 otherwise) → `cloud.metadata.alibaba` medium; RAM role name from `ram/security-credentials/` → `cloud.metadata.alibaba_role` high (the role's STS credentials never fetched). `alibaba_role` joins `cloud_credentials_exfiltrated`; the `--fix` IMDS NetworkPolicy also excepts 100.100.100.200/32.
+- Budget: Azure and OCI share 169.254.169.254; when both AWS requests failed to connect there, they are skipped instead of each waiting out the timeout again. `imdsRequests` raised to 10 for the worst case.
+- Tests: `TestCloudMetadataOCI`, `TestCloudMetadataAlibaba` (plain/hardened, with/without role, odd role; never asks for the role's credentials), `TestCloudMetadataNewCloudsIgnoreBlockPages`, `TestCloudMetadataSkipsDeadHost`. Catalog, docs/checks.md, README, CHANGELOG updated.
+- 2026-12-10T02:42Z loop A: done (OCI/Alibaba metadata).

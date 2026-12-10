@@ -22,9 +22,11 @@ type Dialer func(ctx context.Context, network, addr string) (net.Conn, error)
 // IMDSEndpoints holds base URLs of cloud metadata services. Tests point
 // them at local fakes.
 type IMDSEndpoints struct {
-	AWS   string
-	GCP   string
-	Azure string
+	AWS     string
+	GCP     string
+	Azure   string
+	OCI     string
+	Alibaba string
 }
 
 // Env is everything a check may touch. Production values come from
@@ -139,9 +141,11 @@ func NewEnv(timeout time.Duration) *Env {
 		EgressDirectIP: "1.1.1.1:443",
 		EgressPortHost: "portquiz.net",
 		IMDS: IMDSEndpoints{
-			AWS:   "http://169.254.169.254",
-			GCP:   "http://metadata.google.internal",
-			Azure: "http://169.254.169.254",
+			AWS:     "http://169.254.169.254",
+			GCP:     "http://metadata.google.internal",
+			Azure:   "http://169.254.169.254",
+			OCI:     "http://169.254.169.254",
+			Alibaba: "http://100.100.100.200",
 		},
 		Context: &Context{Hostname: hostname},
 	}

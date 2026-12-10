@@ -68,6 +68,7 @@ var (
 	}
 	cloudCreds = []string{
 		"cloud.metadata.aws_role",
+		"cloud.metadata.alibaba_role",
 		// High only when the metadata server lists service accounts, i.e.
 		// tokens can be minted. The bare Azure "IMDS reachable" finding does
 		// not prove an identity exists, so it is not a credential here.

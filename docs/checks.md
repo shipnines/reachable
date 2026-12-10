@@ -238,15 +238,15 @@ Every check is read-only: it never writes to the system, never guesses credentia
 
 **Cloud instance metadata service** · category `cloud` · severity medium – high
 
-**What it does.** Queries the instance metadata service (169.254.169.254) the way the cloud SDKs do: AWS IMDSv2 and IMDSv1, the instance role name, GCP and Azure metadata. Credentials are never requested.
+**What it does.** Queries the instance metadata service (169.254.169.254) the way the cloud SDKs do: AWS IMDSv2 and IMDSv1, the instance role name, GCP, Azure and Oracle Cloud metadata, and Alibaba Cloud ECS metadata (100.100.100.200, incl. hardened token mode and the RAM role name). Credentials are never requested.
 
-**Findings:** `cloud.metadata.aws_reachable`, `cloud.metadata.aws_imdsv1`, `cloud.metadata.aws_role`, `cloud.metadata.gcp`, `cloud.metadata.azure`
+**Findings:** `cloud.metadata.aws_reachable`, `cloud.metadata.aws_imdsv1`, `cloud.metadata.aws_role`, `cloud.metadata.gcp`, `cloud.metadata.azure`, `cloud.metadata.oci`, `cloud.metadata.alibaba`, `cloud.metadata.alibaba_role`
 
 **Why it matters.** The instance metadata service hands out the node's cloud credentials to anyone on the node's network, including pods, unless it is blocked or hardened.
 
 **How attackers use it.** The attacker requests the instance role's temporary credentials from 169.254.169.254 and uses them from inside or outside the cloud account (the Capital One breach pattern); IMDSv1 also falls to SSRF.
 
-**How to fix.** Block 169.254.169.254 from pods with a NetworkPolicy, require IMDSv2 with a hop limit of 1 on AWS, enable GKE Workload Identity / metadata concealment, and give workloads their own identity instead of the node's.
+**How to fix.** Block 169.254.169.254 (and 100.100.100.200 on Alibaba Cloud) from pods with a NetworkPolicy, require IMDSv2 with a hop limit of 1 on AWS, enable GKE Workload Identity / metadata concealment, and give workloads their own identity instead of the node's.
 
 **References:**
 
