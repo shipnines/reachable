@@ -887,3 +887,4 @@ Newest entries at the bottom. One entry per iteration.
 - Gap: an open Prometheus was always medium, even with `--web.enable-admin-api` (delete all series, TSDB snapshots) or `--web.enable-lifecycle` (reload, shut down: monitoring and alerting go dark). After a valid buildinfo reply the probe now also reads `/api/v1/status/flags` (flag values only, no secrets; `/status/config` still never requested) and rates the finding high when either switch is on, naming it in the evidence. Same ID. Flags refused or malformed: medium as before.
 - Tests: `TestProbePrometheusWriteAPIs` (5 cases; fails before for admin/lifecycle). CHANGELOG updated.
 - 2026-12-10T03:51Z loop A: done (Prometheus write APIs).
+- 2026-12-10T03:52Z loop A: in progress — gap: Prefect server without authentication
