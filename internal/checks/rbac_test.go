@@ -412,3 +412,47 @@ func TestRBACPodModifyAndPortForward(t *testing.T) {
 		})
 	}
 }
+
+// TestRBACWildcardScope: a wildcard is rated by what it covers. `*` verbs on
+// leases (leader election) or events were reported critical "takeover"
+// before; they are hygiene. `*` on secrets is as bad as reading secrets,
+// `*` on `*` is critical.
+func TestRBACWildcardScope(t *testing.T) {
+	cases := []struct {
+		name string
+		rule string
+		sev  check.Severity
+	}{
+		{"leases all verbs", `{"verbs":["*"],"apiGroups":["coordination.k8s.io"],"resources":["leases"]}`, check.Low},
+		{"events all verbs", `{"verbs":["*"],"apiGroups":[""],"resources":["events"]}`, check.Low},
+		{"all resources of a CRD group", `{"verbs":["get","list","watch"],"apiGroups":["monitoring.coreos.com"],"resources":["*"]}`, check.Low},
+		{"configmaps all verbs", `{"verbs":["*"],"apiGroups":[""],"resources":["configmaps"]}`, check.Low},
+		{"secrets all verbs", `{"verbs":["*"],"apiGroups":[""],"resources":["secrets"]}`, check.High},
+		{"named secret all verbs", `{"verbs":["*"],"apiGroups":[""],"resources":["secrets"],"resourceNames":["app-tls"]}`, check.Medium},
+		{"pods all verbs", `{"verbs":["*"],"apiGroups":[""],"resources":["pods"]}`, check.Critical},
+		{"core list everything", `{"verbs":["list","watch"],"apiGroups":[""],"resources":["*"]}`, check.High},
+		{"core get everything (get on pods/exec execs over websockets)", `{"verbs":["get"],"apiGroups":[""],"resources":["*"]}`, check.Critical},
+		{"cluster admin", `{"verbs":["*"],"apiGroups":["*"],"resources":["*"]}`, check.Critical},
+		{"apps all resources create", `{"verbs":["create"],"apiGroups":["apps"],"resources":["*"]}`, check.Critical},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := analyzeRules(&RulesReview{Namespace: "app", ResourceRules: mustRules(t, tc.rule)})
+			var w *check.Finding
+			for i := range fs {
+				if fs[i].ID == "k8s.rbac.wildcard" {
+					w = &fs[i]
+				}
+			}
+			if w == nil {
+				t.Fatalf("no wildcard finding: %v", findingIDs(fs))
+			}
+			if w.Severity != tc.sev {
+				t.Fatalf("severity %v, want %v", w.Severity, tc.sev)
+			}
+			if scoped := w.Impact == wildcardScopedImpact; scoped != (tc.sev < check.Critical) {
+				t.Fatalf("impact %q for severity %v", w.Impact, w.Severity)
+			}
+		})
+	}
+}

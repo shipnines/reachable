@@ -73,7 +73,6 @@ var (
 		"secrets.files.aws_credentials",
 	}
 	clusterAdminRBAC = []string{
-		"k8s.rbac.wildcard",
 		"k8s.rbac.impersonate",
 		"k8s.rbac.escalate",
 		"k8s.rbac.bind",
@@ -136,7 +135,7 @@ var pathRules = []pathRule{
 		caveat: "Blocked if Pod Security admission enforces baseline or restricted in the namespace (reachable cannot see admission policy).",
 		steps: []ruleStep{
 			{"The ServiceAccount token is mounted in this pod", []string{"k8s.sa_token.mounted"}},
-			{"It may create pods, directly or through a workload controller", []string{"k8s.rbac.pods_create", "k8s.rbac.workloads_create", "k8s.rbac.wildcard"}},
+			{"It may create pods, directly or through a workload controller", []string{"k8s.rbac.pods_create", "k8s.rbac.workloads_create"}},
 			{"A pod with privileged: true and a hostPath / mount gives root on its node, plus every ServiceAccount and Secret the namespace holds", nil},
 		},
 	},

@@ -83,6 +83,7 @@ func catalogMatcher(t *testing.T) func(string) bool {
 func TestRBACFindingsInAttackPaths(t *testing.T) {
 	standalone := map[string]string{
 		"k8s.rbac.configmaps_list":  "low: configuration, not a credential or a foothold",
+		"k8s.rbac.wildcard":         "rated by the specific permissions it covers, which are reported and chained on their own",
 		"k8s.rbac.pods_portforward": "high: network reach past NetworkPolicy, not code execution or a credential by itself",
 	}
 	inPath := func(id string) bool {

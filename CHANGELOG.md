@@ -9,6 +9,7 @@ public interface.
 
 ### Fixed
 
+- `k8s.rbac.wildcard` is rated by what the wildcard covers (the worst specific permission it includes, medium when limited by resourceNames, low when none): `*` verbs on leases, events or configmaps — the usual leader-election grant — were reported critical "enough to take over the namespace". The finding no longer joins attack paths by itself; the specific permissions it covers (pods create, bind, …) still do.
 - `reachable job --from`: mounts backed by StatefulSet `volumeClaimTemplates` are now listed in `reachable.dev/dropped-volumes` (they were dropped silently), and the legacy AppArmor annotation of the first container is carried over under the mirror container's name, so the mirror runs under the workload's AppArmor profile.
 - `--notify-url`: long titles are cut on a character boundary instead of mid-character.
 - Prometheus probe asks `/api/v1/status/buildinfo` instead of fetching `/api/v1/status/config`, requires Prometheus's reply shape (any JSON with a `status` field used to match) and tries https on TLS-only ports.

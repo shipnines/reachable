@@ -346,7 +346,13 @@ func analyzeRules(r *RulesReview) []check.Finding {
 			continue
 		}
 		sev := d.sev
-		if restricted && d.id != "wildcard" && sev > check.Medium {
+		impact := d.impact
+		if d.id == "wildcard" {
+			sev = wildcardSeverity(matched)
+			if sev < check.Critical {
+				impact = wildcardScopedImpact
+			}
+		} else if restricted && sev > check.Medium {
 			sev = check.Medium // limited to named objects
 		}
 		ev := make([]string, 0, len(matched))
@@ -359,12 +365,41 @@ func analyzeRules(r *RulesReview) []check.Finding {
 			ID:          "k8s.rbac." + d.id,
 			Severity:    sev,
 			Title:       d.title,
-			Impact:      d.impact,
+			Impact:      impact,
 			Evidence:    fmt.Sprintf("namespace %q: %s%s", r.Namespace, strings.Join(ev, "; "), note),
 			Remediation: d.remediation,
 		})
 	}
 	return out
+}
+
+// wildcardScopedImpact replaces the wildcard impact when the wildcards
+// cover none of the critical permissions (e.g. `*` verbs on leases or
+// events, a common leader-election grant).
+const wildcardScopedImpact = "A `*` verb or resource grants every current and future permission on the resources it covers. " +
+	"None of them is a critical permission today (those are reported separately), but verbs and resources added to the group later are granted automatically."
+
+// wildcardSeverity rates wildcard rules by what they cover: the highest
+// severity of the specific dangerous permissions each rule also matches
+// (capped at medium for rules limited by resourceNames), low when it
+// covers none. `*` on leases is hygiene; `*` on `*` is cluster admin.
+func wildcardSeverity(rules []ResourceRule) check.Severity {
+	sev := check.Low
+	for _, rule := range rules {
+		for _, d := range dangerousRBAC {
+			if d.id == "wildcard" || !d.matches(rule) {
+				continue
+			}
+			s := d.sev
+			if len(rule.ResourceNames) > 0 && s > check.Medium {
+				s = check.Medium
+			}
+			if s > sev {
+				sev = s
+			}
+		}
+	}
+	return sev
 }
 
 func (d rbacRule) matches(rule ResourceRule) bool {

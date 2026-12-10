@@ -610,3 +610,10 @@ Newest entries at the bottom. One entry per iteration.
 - Catalog, docs/checks.md, README table and CHANGELOG updated. `TestRBACPodModifyAndPortForward` (fails before the change).
 - Tests (gaps from a coverage pass): `TestBsonOK` (MongoDB `ok` as double, int32, int64, bool; was 33% covered), `TestCgroupLooksContainerized` (docker v1, kubepods/containerd v2, CRI-O, podman, host `init.scope`, namespaced `0::/`, missing file). Reviewed without changes: `k8s.api_anonymous` (status only, impossible-name field selector, no token sent), CI/CD probes (registry, Harbor, Nexus, Argo Workflows, Airflow v1/v2, Tekton), `secrets.files` walk (projected-volume `..data` symlinks, SA dir skip via resolved path, depth/entry caps).
 - 2026-12-10T02:27Z loop A: in progress — review: cloud.metadata (AWS/Azure paths), network.egress, serve mode
+
+## 2026-12-10 — loop A (review: k8s.rbac wildcard severity)
+
+- Fix (overstated severity): any rule with a `*` verb or resource was Critical "usually enough to take over the namespace or cluster", including `verbs: ["*"]` on `coordination.k8s.io/leases` (the standard leader-election grant of most operators), events or configmaps. `k8s.rbac.wildcard` now takes the highest severity of the specific dangerous permissions the wildcard rule also matches (capped at medium with resourceNames), and low with a scoped impact when it matches none. `*`/`*`/`*` stays critical; `get` on core `*` is critical (covers pods/exec and nodes/proxy).
+- Attack paths: `k8s.rbac.wildcard` removed from `pod_create_node_takeover` and `token_to_cluster_admin`; a wildcard that covers pods, bindings etc. already raises those specific findings, which carry the paths (a wildcard on rolebindings alone no longer claims "may create pods"). Listed as standalone in `TestRBACFindingsInAttackPaths`.
+- Test: `TestRBACWildcardScope` (10 cases).
+- 2026-12-10T02:31Z loop A: review pass finished (cloud.metadata, network.egress, serve reviewed without changes; ProbeByName and helpers fine; `go test -race -count=4 ./...` clean, no flaky tests).
