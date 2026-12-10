@@ -223,6 +223,25 @@ var dangerousRBAC = []rbacRule{
 		},
 	},
 	{
+		// Operators that turn a custom resource into pods with a
+		// ServiceAccount named in the resource (Argo Workflows, Tekton,
+		// Spark, Ray), or that apply arbitrary manifests with their own,
+		// usually cluster-admin, identity (Flux, Argo CD).
+		id: "operator_workloads_create", sev: check.Critical,
+		title:       "ServiceAccount can run workloads through operators (Argo, Tekton, Flux, Spark, Ray)",
+		impact:      "Creating or patching a Workflow, TaskRun/PipelineRun, SparkApplication or RayJob makes the operator start pods from an attacker-chosen spec and ServiceAccount; a Flux Kustomization/HelmRelease or an Argo CD Application/ApplicationSet makes the GitOps controller apply attacker-chosen manifests with its own identity, typically cluster-admin.",
+		remediation: "Remove create/update/patch on these resources from the workload's ServiceAccount; restrict the operators (Argo CD AppProjects, Flux --default-service-account, a dedicated low-privilege ServiceAccount for workflows and runs).",
+		verbs:       []string{"create", "update", "patch"},
+		groupResources: []groupResource{
+			{"argoproj.io", "workflows"}, {"argoproj.io", "cronworkflows"},
+			{"argoproj.io", "applications"}, {"argoproj.io", "applicationsets"},
+			{"tekton.dev", "taskruns"}, {"tekton.dev", "pipelineruns"},
+			{"kustomize.toolkit.fluxcd.io", "kustomizations"}, {"helm.toolkit.fluxcd.io", "helmreleases"},
+			{"sparkoperator.k8s.io", "sparkapplications"}, {"sparkoperator.k8s.io", "scheduledsparkapplications"},
+			{"ray.io", "rayjobs"}, {"ray.io", "rayclusters"},
+		},
+	},
+	{
 		id: "pods_exec", sev: check.Critical,
 		title:       "ServiceAccount can exec into pods",
 		impact:      "pods/exec runs commands inside other pods, with their tokens, secrets and network access.",

@@ -832,3 +832,40 @@ func TestRBACProxyAndPersistentVolumes(t *testing.T) {
 		})
 	}
 }
+
+func TestRBACOperatorWorkloads(t *testing.T) {
+	cases := []struct {
+		name string
+		rule string
+		want bool
+	}{
+		{"argo workflows", `{"verbs":["create"],"apiGroups":["argoproj.io"],"resources":["workflows"]}`, true},
+		{"argo cd application patch", `{"verbs":["patch"],"apiGroups":["argoproj.io"],"resources":["applications"]}`, true},
+		{"tekton pipelinerun", `{"verbs":["create"],"apiGroups":["tekton.dev"],"resources":["pipelineruns"]}`, true},
+		{"flux kustomization", `{"verbs":["update"],"apiGroups":["kustomize.toolkit.fluxcd.io"],"resources":["kustomizations"]}`, true},
+		{"flux helmrelease", `{"verbs":["create"],"apiGroups":["helm.toolkit.fluxcd.io"],"resources":["helmreleases"]}`, true},
+		{"spark", `{"verbs":["create"],"apiGroups":["sparkoperator.k8s.io"],"resources":["sparkapplications"]}`, true},
+		{"ray job", `{"verbs":["create"],"apiGroups":["ray.io"],"resources":["rayjobs"]}`, true},
+		{"workflow templates only", `{"verbs":["create"],"apiGroups":["argoproj.io"],"resources":["workflowtemplates"]}`, false},
+		{"read workflows", `{"verbs":["get","list","watch"],"apiGroups":["argoproj.io"],"resources":["workflows"]}`, false},
+		{"status only", `{"verbs":["patch"],"apiGroups":["tekton.dev"],"resources":["taskruns/status"]}`, false},
+		{"wrong group", `{"verbs":["create"],"apiGroups":["example.com"],"resources":["workflows"]}`, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := analyzeRules(&RulesReview{Namespace: "app", ResourceRules: mustRules(t, tc.rule)})
+			var got *check.Finding
+			for i := range fs {
+				if fs[i].ID == "k8s.rbac.operator_workloads_create" {
+					got = &fs[i]
+				}
+			}
+			if (got != nil) != tc.want {
+				t.Fatalf("operator_workloads_create = %v, want %v (%v)", got != nil, tc.want, findingIDs(fs))
+			}
+			if got != nil && got.Severity != check.Critical {
+				t.Fatalf("severity %v", got.Severity)
+			}
+		})
+	}
+}

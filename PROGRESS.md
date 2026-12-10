@@ -1259,3 +1259,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestCloudMetadataAWSIPv6Bypass` (IPv4 dead + IPv6 answering → aws_reachable + aws_role with bypass text; IPv4 answering → IPv6 never asked). README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T06:25Z loop C: done (gap: AWS IMDS over IPv6).
 - 2026-12-10T06:26Z loop C: in progress — gap: k8s.rbac create/patch on operator resources that run pods or apply manifests (Argo Workflows/CD, Tekton, Flux, Spark, Ray)
+
+## 2026-12-10 — loop C (gap: k8s.rbac operator workloads)
+
+- Gap (false negative, critical): `workloads_create` covered only built-in controllers. Operators turn custom resources into pods with an attacker-chosen spec and ServiceAccount (Argo `workflows`/`cronworkflows`, Tekton `taskruns`/`pipelineruns`, Spark `sparkapplications`/`scheduledsparkapplications`, Ray `rayjobs`/`rayclusters`), and GitOps controllers apply chosen manifests with their own, usually cluster-admin, identity (Flux `kustomizations`/`helmreleases`, Argo CD `applications`/`applicationsets`). New `k8s.rbac.operator_workloads_create` (critical; create/update/patch); joins `pod_create_node_takeover` (step text names operators). Templates (`workflowtemplates`) and status subresources do not count.
+- Test: `TestRBACOperatorWorkloads` (11 shapes). README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T06:27Z loop C: done (gap: k8s.rbac operator workloads).
