@@ -85,6 +85,7 @@ var probes = []probe{
 	{"ray", []int{8265}, probeRay},
 	{"mlflow", []int{5000}, probeMLflow},
 	// Storage, analytics and messaging.
+	{"fastcgi", []int{9000}, probeFastCGI},
 	{"s3", []int{9000}, probeS3Anonymous},
 	{"clickhouse", []int{8123}, probeClickHouse},
 	{"influxdb", []int{8086}, probeInfluxDB},

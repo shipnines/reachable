@@ -134,6 +134,7 @@ var (
 		"network.unauth_services.torchserve>=critical",
 		"network.unauth_services.portainer_uninitialized",
 		"network.unauth_services.ttyd",
+		"network.unauth_services.fastcgi",
 		"network.unauth_services.vscode_server",
 		// Processors / workflow nodes that run shell commands.
 		"network.unauth_services.nifi",
@@ -240,7 +241,7 @@ var pathRules = []pathRule{
 		id: "exec_into_other_pods", severity: check.Critical,
 		title: "Run commands in other pods",
 		steps: []ruleStep{
-			{"This pod can execute code in other pods (pods/exec, pods/attach, a patched pod image, ephemeral containers, nodes/proxy, or an anonymous kubelet, Jupyter, Ray, Argo Workflows, YARN, Spark, Nomad, Selenium Grid, Flink, Kubeflow Pipelines, Weave Scope, Zeppelin, Prefect, Langflow, TorchServe, Portainer, ttyd, code-server/VS Code server, NiFi or an n8n without owner)", codeExecElsewhere},
+			{"This pod can execute code in other pods (pods/exec, pods/attach, a patched pod image, ephemeral containers, nodes/proxy, or an anonymous kubelet, Jupyter, Ray, Argo Workflows, YARN, Spark, Nomad, Selenium Grid, Flink, Kubeflow Pipelines, Weave Scope, Zeppelin, Prefect, Langflow, TorchServe, Portainer, ttyd, PHP-FPM/FastCGI, code-server/VS Code server, NiFi or an n8n without owner)", codeExecElsewhere},
 			{"Each of those pods' tokens, secrets and network access become the attacker's", nil},
 		},
 	},
