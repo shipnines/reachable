@@ -74,6 +74,7 @@ public interface.
 
 ### Added
 
+- `network.unauth_services.cruise_control` (high, port 9090): Kafka Cruise Control REST API (`/kafkacruisecontrol/state?substates=executor`, executor state only) answering without authentication — anyone can rebalance, remove/demote/add brokers and stop executions.
 - `network.unauth_services.nifi` (critical, ports 8080/8443): Apache NiFi `/nifi-api/flow/about` answering without credentials — an unsecured instance (plain HTTP, the default before 1.14) or anonymous access. Anyone can start an ExecuteProcess/ExecuteScript processor (commands on every node) and read all flowing data. Version only; NiFi Registry is not matched.
 - `network.unauth_services.spark_ui` (medium, ports 4040/18080): Spark application UI or History Server REST API (`/api/v1/applications`, applications counted) answering without authentication — every listed application's configuration (only `spark.redaction.regex` matches hidden), SQL text and executor logs are readable, and a live driver's jobs can be killed (`spark.ui.killEnabled`, default on). Environment, SQL and log pages are never fetched.
 - `network.unauth_services.mongo_express` (critical, port 8081): mongo-express home page (title "Mongo Express" plus database links) served without credentials, i.e. basic auth turned off or a pre-1.0 instance — every database its connection reaches can be read, edited and dropped. A 401 is not reported and no password is tried; database names are not recorded.

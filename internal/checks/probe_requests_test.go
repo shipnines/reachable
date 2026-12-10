@@ -36,7 +36,7 @@ var forbiddenProbePaths = []string{
 	"/v1/objects", "/v1/graphql", "/v1/backups", "/collections/", "/topics", "/messages",
 	"/keys", "/documents", "/dumps", "/api/databases", "/function", "/api/v1.3/containers", "/api/v1.3/docker", "/api/v2.0/spec",
 	"/admin/v2/clusters/", "/brokers/health", "/sinks", "/sources", "/subscription", "/admin/v2/tenants/",
-	"/async-apply", "/api/task/apply", "/api/task/send-task", "/api/task/revoke", "/api/task/result", "/api/worker/", "/api/tasks", "/tasks/datatable", "/rest/owner", "/rest/credentials", "/rest/workflows", "/rest/login", "/kill/", "/environment", "/logpage", "/logs", "/sql", "/nifi-api/processors", "/nifi-api/process-groups", "/nifi-api/controller", "/nifi-api/flowfile-queues", "/nifi-api/provenance",
+	"/async-apply", "/api/task/apply", "/api/task/send-task", "/api/task/revoke", "/api/task/result", "/api/worker/", "/api/tasks", "/tasks/datatable", "/rest/owner", "/rest/credentials", "/rest/workflows", "/rest/login", "/kill/", "/environment", "/logpage", "/logs", "/sql", "/nifi-api/processors", "/nifi-api/process-groups", "/nifi-api/controller", "/nifi-api/flowfile-queues", "/nifi-api/provenance", "/rebalance", "/remove_broker", "/add_broker", "/demote_broker", "/stop_proposal_execution", "/topic_configuration", "/fix_offline_replicas", "/proposals",
 }
 
 // Every HTTP probe, against a server that answers whatever it is asked,

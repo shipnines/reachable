@@ -1398,3 +1398,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeNiFi` (HTTP unsecured; HTTPS anonymous through the TLS fallback; build revision must not leak), `TestProbeNiFiLookalikes` (12 bodies incl. NiFi Registry, lowercase title, hostile/missing version, wrong URI; 401/403/409); fuzz list and seed (fuzzed 8 s); request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T07:03Z loop B: done (gap: Apache NiFi).
 - 2026-12-10T07:04Z loop B: in progress — gap: Kafka Cruise Control without authentication (9090; rebalance, remove/demote brokers)
+
+## 2026-12-10 — loop B (gap: Kafka Cruise Control)
+
+- Gap (false negative): Kafka Cruise Control was not probed; its REST API has no authentication unless `webserver.security.enable` is set, and it rebalances the cluster, removes/demotes/adds brokers and stops executions. New probe `cruise-control` (9090): `GET /kafkacruisecontrol/state?json=true&substates=executor` (the cheapest substate; no proposals computed); an `ExecutorState.state` of upper-case words and a numeric `version` → high. Mutating and compute-heavy endpoints (`/rebalance`, `/remove_broker`, `/add_broker`, `/demote_broker`, `/stop_proposal_execution`, `/topic_configuration`, `/fix_offline_replicas`, `/proposals`) added to the request guard.
+- Test: `TestProbeCruiseControl` (idle and moving executor; task ID must not leak), `TestProbeCruiseControlLookalikes` (11 bodies; 401/403/404); fuzz list and seed (fuzzed 8 s); request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T07:06Z loop B: done (gap: Kafka Cruise Control).
