@@ -445,3 +445,4 @@ Newest entries at the bottom. One entry per iteration.
 - Notify: `clean` cut titles at 200 bytes, splitting multi-byte characters (receivers saw U+FFFD); now cuts on a rune boundary. `TestCleanCutsOnRuneBoundary` (fails before the fix).
 - Reviewed without changes: serve (scan loop, metrics, partial-scan handling), merge (fixed findings stay out of the matrix), storage/CI-CD/admin/AI probes (GET-only, bodies reduced to counts, no secret-bearing endpoints requested). Noted, not changed: Argo Workflows lists workflows cluster-wide, so a server-mode SA with only namespaced rights gives 403 and the probe stays silent (false negative); Airflow 3 moved its API to `/api/v2`.
 - 2026-12-10T00:26Z loop A: review pass finished; 3 fixes above, all with tests.
+- 2026-12-10T00:26Z loop A: in progress — review: host.sandbox, host.cgroup_escape, host.kernel, --fix snippets
