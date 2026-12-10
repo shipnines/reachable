@@ -102,6 +102,7 @@ var probes = []probe{
 	{"alertmanager", []int{9093}, probeAlertmanager},
 	{"pushgateway", []int{9091}, probePushgateway},
 	{"loki", []int{3100}, probeLoki},
+	{"tempo", []int{3200}, probeTempo},
 	{"jaeger", []int{16686}, probeJaeger},
 	{"zipkin", []int{9411}, probeZipkin},
 	// Registries and CI/CD.

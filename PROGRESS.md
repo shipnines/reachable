@@ -1353,3 +1353,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeJupyterGateway` (EG-shaped specs incl. an env secret that must not leak), `TestProbeJupyterGatewayLocked` (8 replies + no fallback after a 404); existing Jupyter tests unchanged and passing. README row, catalog, docs/checks.md, CHANGELOG (Fixed) updated.
 - 2026-12-10T06:51Z loop A: done (gap: Jupyter kernel gateways).
 - 2026-12-10T06:53Z loop A: in progress — gap: Grafana Tempo without authentication (every trace and span attribute readable)
+
+## 2026-12-10 — loop A (gap: Grafana Tempo)
+
+- Gap (false negative): Grafana Tempo was not probed (Loki and Jaeger were). Tempo has no authentication of its own; with multitenancy off every trace is readable, and span attributes carry URLs with tokens, SQL, headers and user IDs. New probe `tempo` (3200), modelled on Loki: `GET /api/search/tags` — 200 with a `tagNames` array → high (attribute names counted only); 401 "no org id" → medium (multi-tenant, reachable past the gateway; no tenant header ever sent).
+- Test: `TestProbeTempo` (open, open-empty, multi-tenant; attribute names must not leak), `TestProbeTempoLookalikes` (10 replies incl. Loki's label list, a v2 scopes reply, 403 "no org id"); fuzz list and seed; request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T06:54Z loop A: done (gap: Grafana Tempo).
