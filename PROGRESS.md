@@ -1167,3 +1167,4 @@ Newest entries at the bottom. One entry per iteration.
 - Coverage: MicroK8s `/var/snap/microk8s` and k0s `/var/lib/k0s` (critical, admin kubeconfigs; added to `nodeCredentialMounts` attack path), kops `/srv/kubernetes` and CRI-O/Podman `/var/lib/containers` (high); `/var/lib/containers/storage/overlay-containers/` userdata benign like Docker's.
 - Test: `TestHostMountsParentsAndDistros` (9 cases incl. CRI-O userdata, Podman named volume, `/srv` without node state); ancestor branch mutation-checked (3 failures). README row, catalog, docs/checks.md, CHANGELOG updated. Existing IDs unchanged; new IDs follow `hostpath_<path>`.
 - 2026-12-10T05:56Z loop B: done (review: host.mounts hostPath coverage).
+- 2026-12-10T05:56Z loop B: in progress — review: host.mounts on nodes with /var or the kubelet dir on its own partition (mountinfo roots are filesystem-relative)
