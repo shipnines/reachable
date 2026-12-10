@@ -696,3 +696,4 @@ Newest entries at the bottom. One entry per iteration.
 - Gap: `cloud.workload_identity` knew AWS, GCP and Azure only. Added Alibaba ACK RRSA (`ALIBABA_CLOUD_ROLE_ARN` and `ALIBABA_CLOUD_OIDC_TOKEN_FILE` both set → `alibaba_rrsa`, role ARN and token path in evidence, "token file not present" when missing) and OCI resource principals (`OCI_RESOURCE_PRINCIPAL_VERSION` → `oci_resource_principal`, version and region only; `OCI_RESOURCE_PRINCIPAL_RPST`/`_PRIVATE_PEM` can carry the token and key inline and are never printed). Medium, in `cloud_credentials_exfiltrated` via the prefix.
 - Test: `TestWorkloadIdentityAlibabaAndOCI` (values never in evidence; role ARN alone stays quiet). Catalog, docs, README, CHANGELOG updated.
 - 2026-12-10T02:44Z loop A: done (workload identity Alibaba/OCI).
+- 2026-12-10T02:44Z loop B: in progress — review: reachable merge (grouping, matrix, input validation)
