@@ -271,19 +271,38 @@ func probeConsul(ctx context.Context, env *check.Env, addr string) (*check.Findi
 	}, nil
 }
 
+// probeDockerAPI asks the Docker Engine API (or Podman's compatible API)
+// for /version. On 2375 that is plain HTTP; on 2376 dockerd speaks TLS,
+// and the plain-HTTP request's 400 moves the probe to HTTPS with no client
+// certificate: a daemon started with --tlsverify refuses the handshake,
+// one started with --tls alone (or no CA) answers, and is just as open.
 func probeDockerAPI(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
-	code, body, err := httpProbe(ctx, env, "http://"+addr+"/version")
-	if err != nil || code != http.StatusOK || !strings.Contains(body, "ApiVersion") {
+	url, code, body, err := anonGET(ctx, env, addr, "/version", "http", "https")
+	if err != nil || code != http.StatusOK {
 		return nil, err
 	}
-	return &check.Finding{
+	// {"Platform":{"Name":"Docker Engine - Community"},"Version":"26.1.0","ApiVersion":"1.45","MinAPIVersion":"1.24",…}
+	var v struct {
+		Version    string `json:"Version"`
+		APIVersion string `json:"ApiVersion"`
+	}
+	if json.Unmarshal([]byte(body), &v) != nil || v.Version == "" || v.APIVersion == "" {
+		return nil, nil
+	}
+	f := &check.Finding{
 		ID:          "network.unauth_services.docker_api",
 		Severity:    check.Critical,
 		Title:       "Docker Engine API exposed without TLS",
 		Impact:      "Anyone who can reach this port can start a privileged container that mounts the host filesystem: full root on the host.",
-		Evidence:    "http://" + addr + "/version -> 200 without credentials",
+		Evidence:    url + " -> 200 without credentials",
 		Remediation: "Never expose dockerd on TCP 2375; use the Unix socket or TLS with client certificates (2376) and firewall the port.",
-	}, nil
+	}
+	if strings.HasPrefix(url, "https://") {
+		f.Title = "Docker Engine API accepts TLS connections without a client certificate"
+		f.Evidence = url + " -> 200 over TLS with no client certificate"
+		f.Remediation = "Start dockerd with --tlsverify and --tlscacert so only clients holding a certificate from your CA connect (TLS alone only encrypts), prefer the Unix socket, and firewall the port."
+	}
+	return f, nil
 }
 
 // probeKafkaConnect asks a Kafka Connect worker for its version. The REST

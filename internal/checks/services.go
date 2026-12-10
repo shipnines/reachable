@@ -55,7 +55,7 @@ var probes = []probe{
 	{"zookeeper-admin", []int{8080}, probeZooKeeperAdmin},
 	{"rabbitmq", []int{15672}, probeRabbitMQ},
 	{"consul", []int{8500}, probeConsul},
-	{"docker-api", []int{2375}, probeDockerAPI},
+	{"docker-api", []int{2375, 2376}, probeDockerAPI},
 	{"kafka-connect", []int{8083}, probeKafkaConnect},
 	{"kafka-rest", []int{8082}, probeKafkaREST},
 	{"schema-registry", []int{8081}, probeSchemaRegistry},

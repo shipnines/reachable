@@ -1547,3 +1547,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeKubeAPIHTTP` (open and filtered; one request; addresses must not leak), `…Lookalikes` (13 replies incl. API groups, wrong case, Status 401/403, TLS-port 400), `TestAttackPathKubeAPIHTTP`; fuzz list and seed (fuzzed 6 s). README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T07:41Z loop A: done (gap: Kubernetes API on plain HTTP).
 - 2026-12-10T07:42Z loop A: in progress — gap: Docker Engine API on 2376 with TLS but no client-certificate verification (--tls without --tlsverify = root on the host)
+
+## 2026-12-10 — loop A (gap: Docker API over TLS without client-certificate verification)
+
+- Gap (false negative, critical): the Docker probe only asked 2375 over plain HTTP. dockerd started with `--tls` but without `--tlsverify` (or without a CA) listens on 2376, encrypts, and accepts every client — root on the host exactly like 2375. `docker-api` now also probes 2376 via `anonGET`: the plain-HTTP 400 moves it to HTTPS with no client certificate; a `--tlsverify` daemon refuses the handshake and is not reported. Same ID `network.unauth_services.docker_api`, own title/evidence/remediation for the TLS case. Review fix: the `/version` match was a substring check for "ApiVersion" (an error message containing the word counted); it now decodes JSON and needs non-empty string `Version` and `ApiVersion`.
+- Test: `TestProbeDockerAPITLSWithoutClientCert`, `TestProbeDockerAPITLSVerify` (httptest TLS server with RequireAndVerifyClientCert), `TestProbeDockerAPIPlainTitle`, `TestProbeDockerAPILookalikes` (8 bodies, 401/403/404). README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T07:44Z loop A: done (gap: Docker API over TLS without client-certificate verification).
