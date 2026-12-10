@@ -997,3 +997,9 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: `TestProbeQdrant` (two positives, seven look-alikes, 401), fuzz seed and fuzz list entry; signature mutation-checked; 15 s HTTP body fuzz clean. Catalog, docs/checks.md, README, CHANGELOG updated.
 - 2026-12-10T04:35Z loop A: done (Qdrant).
 - 2026-12-10T04:35Z loop A: in progress — gap: Kong Admin API without authentication (gateway takeover)
+
+## 2026-12-10 — loop A (gap: Kong Admin API)
+
+- Gap: Kong's open-source Admin API has no authentication; whoever reaches it controls every route and plugin of the gateway (send traffic and its credentials elsewhere, drop auth plugins, read consumer keys, add Lua plugins). New probe `kong-admin` (8001, 8444 via the TLS-port fallback): one `GET /endpoints`; critical when `data` lists `/routes`, `/services` and `/plugins` (401 under Enterprise RBAC). `GET /` is never used (its reply is the whole configuration); `/consumers`, `/key-auths`, `/basic-auths` added to the request guard (`/config` not, Flink's probe uses it). Not in `exec_into_other_pods`: untrusted Lua is sandboxed by default.
+- Tests: `TestProbeKongAdmin` (only `GET /endpoints` sent, no credentials, six look-alikes incl. Jaeger's `data` list, 401), guard reply and fuzz seed; mutation-checked. Catalog, docs/checks.md, README, CHANGELOG updated.
+- 2026-12-10T04:38Z loop A: done (Kong Admin API).

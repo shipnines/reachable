@@ -48,6 +48,46 @@ func probeIstiodDebug(ctx context.Context, env *check.Env, addr string) (*check.
 	}, nil
 }
 
+// probeKongAdmin asks a Kong Admin API for the list of its own endpoints
+// (no configuration, consumers or credentials). Kong's open-source Admin
+// API has no authentication: whoever reaches it controls the gateway. GET /
+// is not used because its reply includes Kong's whole configuration. With
+// Enterprise RBAC the request is refused (401). Nothing is changed.
+func probeKongAdmin(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/endpoints", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	// {"data":["/","/routes","/services","/plugins",…]}
+	var resp struct {
+		Data []string `json:"data"`
+	}
+	if json.Unmarshal([]byte(body), &resp) != nil {
+		return nil, nil
+	}
+	want := map[string]bool{"/routes": false, "/services": false, "/plugins": false}
+	for _, e := range resp.Data {
+		if _, ok := want[e]; ok {
+			want[e] = true
+		}
+	}
+	for _, seen := range want {
+		if !seen {
+			return nil, nil
+		}
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.kong_admin",
+		Severity: check.Critical,
+		Title:    "Kong Admin API answers without authentication",
+		Impact: "Anyone who reaches it controls the API gateway: route any request (with its Authorization headers and cookies) to " +
+			"themselves, remove the authentication plugins in front of internal APIs, read consumers' API keys and credentials, " +
+			"and add plugins that run Lua inside Kong.",
+		Evidence:    url + " -> 200 without credentials (Admin API endpoint list; no configuration or consumers read, nothing changed)",
+		Remediation: "Bind admin_listen to 127.0.0.1 or a separate management network (do not publish ports 8001/8444 through a Service), protect it with Enterprise RBAC or by proxying it through Kong with key-auth and an IP restriction, keep untrusted_lua sandboxed, and restrict the ports with NetworkPolicy.",
+	}, nil
+}
+
 func probeTraefikAPI(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
 	url, code, body, err := anonGET(ctx, env, addr, "/api/overview", "http", "https")
 	if err != nil || code != http.StatusOK {

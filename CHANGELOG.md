@@ -59,6 +59,7 @@ public interface.
 
 ### Added
 
+- `network.unauth_services.kong_admin` (critical, ports 8001/8444): Kong Admin API without authentication — the gateway's routes and plugins are anyone's (traffic and credentials redirected, auth plugins removed, consumer keys read). One `GET /endpoints` (Kong's own endpoint list); `GET /`, which returns the whole configuration, and consumer/credential endpoints are never requested (added to the request guard).
 - `network.unauth_services.qdrant` (high, port 6333): Qdrant vector database without an API key — every point and payload (often the source documents of a RAG system) readable, collections writable and deletable, snapshots downloadable. One `GET /collections`; collection names counted, not recorded; no points, snapshots or cluster details requested (`/points` and `/snapshots` added to the request guard). Joins the open-data-store attack path.
 - `network.unauth_services.zipkin` (medium, port 9411): Zipkin answering `/health` (Zipkin has no authentication, so every trace is readable and spans can be forged). Storage details in the reply, which can name backend endpoints, are not recorded.
 - `network.unauth_services.jaeger` (medium, port 16686): Jaeger query API `/api/services` answering without authentication (every trace readable; span tags often carry tokens, SQL and user IDs). Service names counted, not recorded; no trace fetched.

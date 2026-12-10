@@ -83,6 +83,7 @@ var probes = []probe{
 	{"envoy-admin", []int{15000, 9901}, probeEnvoyAdmin},
 	{"istiod-debug", []int{15014}, probeIstiodDebug},
 	{"traefik-api", []int{8080}, probeTraefikAPI},
+	{"kong-admin", []int{8001, 8444}, probeKongAdmin},
 	{"haproxy-stats", []int{8404, 1936}, probeHAProxyStats},
 	{"spring-actuator", []int{8080, 8081}, probeSpringActuator},
 	{"linkerd-admin", []int{4191}, probeLinkerdAdmin},

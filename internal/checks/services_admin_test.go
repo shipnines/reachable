@@ -301,3 +301,55 @@ func TestProbeZipkin(t *testing.T) {
 		}
 	}
 }
+
+// The Kong Admin API lists its endpoints without authentication; only
+// that list is requested, never / (whole configuration) or consumers.
+func TestProbeKongAdmin(t *testing.T) {
+	open := `{"data":["/","/acls","/basic-auths","/cache","/certificates","/consumers","/endpoints","/key-auths","/plugins","/plugins/enabled","/routes","/services","/status","/upstreams"]}`
+	var (
+		mu    sync.Mutex
+		paths []string
+	)
+	addr := httpFixtureFunc(t, func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.Method+" "+r.URL.RequestURI())
+		mu.Unlock()
+		if r.Header.Get("Authorization") != "" || r.Header.Get("Kong-Admin-Token") != "" {
+			t.Errorf("credentials sent: %v", r.Header)
+		}
+		if r.URL.Path != "/endpoints" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(open))
+	})
+	f, err := probeKongAdmin(context.Background(), testEnv(t), addr)
+	if err != nil || f == nil || f.ID != "network.unauth_services.kong_admin" || f.Severity != check.Critical {
+		t.Fatalf("got %+v %v", f, err)
+	}
+	if !strings.Contains(f.Evidence, "/endpoints -> 200 without credentials") || f.Title == "" || f.Impact == "" || f.Remediation == "" {
+		t.Errorf("finding = %+v", f)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if strings.Join(paths, ",") != "GET /endpoints" {
+		t.Errorf("requests = %v, want only GET /endpoints", paths)
+	}
+	for _, other := range []string{
+		`{"data":["/","/routes","/services"]}`,                                     // no /plugins
+		`{"data":[{"path":"/routes"},{"path":"/services"},{"path":"/plugins"}]}`,   // objects
+		`{"data":["routes","services","plugins"]}`,                                 // not paths
+		`{"data":["frontend","api"],"total":2,"limit":0,"offset":0,"errors":null}`, // Jaeger
+		`{"endpoints":["/routes","/services","/plugins"]}`,
+		`<html>other app</html>`,
+	} {
+		addr, _ := httpFixture(t, "/endpoints", http.StatusOK, other)
+		if f, _ := probeKongAdmin(context.Background(), testEnv(t), addr); f != nil {
+			t.Errorf("look-alike %s reported: %+v", other, f)
+		}
+	}
+	addr, _ = httpFixture(t, "/endpoints", http.StatusUnauthorized, `{"message":"Invalid credentials. Token or User credentials required"}`)
+	if f, _ := probeKongAdmin(context.Background(), testEnv(t), addr); f != nil {
+		t.Errorf("RBAC-protected Admin API reported: %+v", f)
+	}
+}

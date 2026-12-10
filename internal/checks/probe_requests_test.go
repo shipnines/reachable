@@ -17,7 +17,7 @@ import (
 var probeGuardBodies = []string{"{}", "[]", `{"status":"success","data":{}}`, `{"ray_version":"2.9"}`,
 	`{"initialized":true,"sealed":false,"version":"1.15.0"}`, `{"etcdserver":"3.5.0","etcdcluster":"3.5.0"}`,
 	`{"_links":{"env":{},"heapdump":{}}}`, `{"version":"v3.5.0"}`, `{"Version":"24.0","ApiVersion":"1.43"}`,
-	`{"models":[]}`, `{"object":"list","data":[{}]}`, `{"count":"3"}`, `{"header":{},"count":"3"}`}
+	`{"models":[]}`, `{"data":["/routes","/services","/plugins"]}`, `{"object":"list","data":[{}]}`, `{"count":"3"}`, `{"header":{},"count":"3"}`}
 
 // forbiddenProbePaths are endpoints whose replies hold secret values or
 // that change state. No probe may ever request them (safety rules 3 and 5).
@@ -32,7 +32,7 @@ var forbiddenProbePaths = []string{
 	"/loki/api/v1/query", "/loki/api/v1/tail", "/status/properties", "/druid/v2", "/connectors", "/jars",
 	"/api/notebook", "/run", "/validate/code", "/auto_login", "/prompt", "/manager/", "/upload", "/admin/init",
 	"/exec", "/create_deployment_flow_run", "/promote", "/terminal", "/api/traces",
-	"/points", "/snapshots",
+	"/points", "/snapshots", "/consumers", "/key-auths", "/basic-auths",
 }
 
 // Every HTTP probe, against a server that answers whatever it is asked,
