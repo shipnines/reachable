@@ -62,6 +62,7 @@ var probes = []probe{
 	{"jupyter", []int{8888}, probeJupyter},
 	{"kubeflow-pipelines", []int{8888}, probeKubeflowPipelines},
 	{"weave-scope", []int{4040}, probeWeaveScope},
+	{"zeppelin", []int{8080}, probeZeppelin},
 	{"ray", []int{8265}, probeRay},
 	{"mlflow", []int{5000}, probeMLflow},
 	// Storage, analytics and messaging.

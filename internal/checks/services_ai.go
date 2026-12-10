@@ -176,3 +176,32 @@ func probeKubeflowPipelines(ctx context.Context, env *check.Env, addr string) (*
 		Remediation: "Run Kubeflow Pipelines in multi-user mode behind Istio with an AuthorizationPolicy (or put an authenticating proxy in front), narrow the pipeline runner ServiceAccount's RBAC, and restrict port 8888 of ml-pipeline with NetworkPolicy.",
 	}, nil
 }
+
+// probeZeppelin asks an Apache Zeppelin server who the caller is. Without
+// Shiro authentication (the default) every visitor is "anonymous" and can
+// create notebooks whose paragraphs run shell, Python or Spark code on the
+// server. Only the principal is used; the ticket field is not recorded.
+func probeZeppelin(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/api/security/ticket", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	var resp struct {
+		Status string `json:"status"`
+		Body   *struct {
+			Principal string `json:"principal"`
+		} `json:"body"`
+	}
+	if json.Unmarshal([]byte(body), &resp) != nil || resp.Status != "OK" || resp.Body == nil || resp.Body.Principal != "anonymous" {
+		return nil, nil
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.zeppelin",
+		Severity: check.Critical,
+		Title:    "Apache Zeppelin allows anonymous access",
+		Impact: "Zeppelin runs code by design: anyone who reaches it can create a notebook and run shell, Python or Spark " +
+			"paragraphs on the server with its credentials, data access and cloud identity, and read every existing notebook.",
+		Evidence:    url + " -> 200, principal \"anonymous\" (Shiro authentication off; ticket not recorded)",
+		Remediation: "Enable Shiro authentication (conf/shiro.ini with a real realm, zeppelin.anonymous.allowed=false), disable the shell interpreter where it is not needed, and restrict the port with NetworkPolicy.",
+	}, nil
+}

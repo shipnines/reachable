@@ -812,3 +812,9 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: `TestProbeWeaveScope` (open, host name must not leak, look-alikes, 401, port), fuzz target + seed. Catalog, docs, README, CHANGELOG updated.
 - 2026-12-10T03:35Z loop A: done (Weave Scope).
 - 2026-12-10T03:35Z loop A: in progress — gap: Apache Zeppelin in anonymous mode (notebook code execution)
+
+## 2026-12-10 — loop A (gap: Apache Zeppelin)
+
+- Gap: Zeppelin without Shiro (the default) treats every visitor as `anonymous`, and notebooks run shell/Python/Spark paragraphs on the server. New probe `zeppelin` (8080): one `GET /api/security/ticket`; critical only when `status` is OK and `body.principal` is `anonymous`; the ticket field is not recorded. Logged-in principals and other shapes stay quiet. Joins `exec_into_other_pods`.
+- Tests: AI table case (ticket must not leak), two look-alikes, registration, fuzz target + seed. Catalog, docs, README, CHANGELOG updated.
+- 2026-12-10T03:36Z loop A: done (Zeppelin).
