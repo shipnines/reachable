@@ -80,6 +80,7 @@ var probes = []probe{
 	{"nats", []int{4222}, probeNATS},
 	{"qdrant", []int{6333}, probeQdrant},
 	{"weaviate", []int{8080}, probeWeaviate},
+	{"chroma", []int{8000}, probeChroma},
 	// Proxy, service-mesh and application admin endpoints.
 	{"envoy-admin", []int{15000, 9901}, probeEnvoyAdmin},
 	{"istiod-debug", []int{15014}, probeIstiodDebug},

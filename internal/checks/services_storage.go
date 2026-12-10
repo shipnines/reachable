@@ -186,6 +186,56 @@ func probeWeaviate(ctx context.Context, env *check.Env, addr string) (*check.Fin
 	}, nil
 }
 
+// chromaV2Collections is the collection list of Chroma's default tenant and
+// database (API v2, Chroma 0.6+/1.x); older releases serve /api/v1/collections.
+const chromaV2Collections = "/api/v2/tenants/default_tenant/databases/default_database/collections"
+
+// probeChroma lists the collections of a Chroma vector database (names
+// counted, not recorded). Chroma has no authentication unless an auth
+// provider is configured (then 401/403): anyone who reaches it can query
+// every document and embedding, add or change documents, and delete
+// collections. The v1 list is asked only when the v2 path is unknown (404).
+// No documents are fetched or queried.
+func probeChroma(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, chromaV2Collections, "http", "https")
+	if err != nil {
+		return nil, err
+	}
+	if code == http.StatusNotFound {
+		base := strings.TrimSuffix(url, chromaV2Collections)
+		url = base + "/api/v1/collections"
+		if code, body, err = httpProbe(ctx, env, url); err != nil {
+			return nil, err
+		}
+	}
+	if code != http.StatusOK {
+		return nil, nil
+	}
+	// [{"id":"…","name":"docs","metadata":null,"tenant":"default_tenant","database":"default_database",…}]
+	cols, complete, ok := jsonList(body, "")
+	if !ok {
+		return nil, nil
+	}
+	for _, c := range cols {
+		var obj map[string]json.RawMessage
+		if json.Unmarshal(c, &obj) != nil || obj["id"] == nil || obj["name"] == nil {
+			return nil, nil
+		}
+		if _, ok := obj["metadata"]; !ok { // present, often null
+			return nil, nil
+		}
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.chroma",
+		Severity: check.High,
+		Title:    "Chroma vector database answers without authentication",
+		Impact: "Anyone who reaches it can read every stored document and embedding (often the source text behind a RAG or " +
+			"search system), add or change documents to steer answers, and delete collections.",
+		Evidence:    url + " -> 200 without credentials " + countNote(len(cols), complete, "collection(s)") + "; names not recorded, no documents read",
+		Remediation: "Configure an auth provider (CHROMA_SERVER_AUTHN_PROVIDER with token or basic auth) or put Chroma behind an authenticating proxy, and restrict port 8000 with NetworkPolicy to the applications that use it.",
+	}, nil
+}
+
 // Cassandra native protocol v4 opcodes.
 const (
 	cqlOpStartup      = 0x01

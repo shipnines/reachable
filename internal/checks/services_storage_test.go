@@ -312,3 +312,70 @@ func TestProbeWeaviate(t *testing.T) {
 		}
 	}
 }
+
+// Chroma: the v2 collection list first; /api/v1/collections only when the
+// v2 path is unknown (404), never after 401/403. Names are not recorded.
+func TestProbeChroma(t *testing.T) {
+	v1 := `[{"name":"secret-docs","id":"7c1a","metadata":null,"tenant":"default_tenant","database":"default_database"}]`
+	v2 := `[{"id":"7c1a","name":"secret-docs","configuration_json":{},"metadata":{"hnsw:space":"cosine"},"dimension":384,"tenant":"default_tenant","database":"default_database","log_position":0,"version":0},{"id":"9","name":"b","metadata":null}]`
+	for _, tc := range []struct {
+		name           string
+		v2Code         int
+		v2Body, v1Body string
+		want           string // "" = not reported
+		wantRequests   int
+	}{
+		{"v2", http.StatusOK, v2, "", "/api/v2/tenants/default_tenant/databases/default_database/collections -> 200 without credentials (2 collection(s))", 1},
+		{"v2 empty", http.StatusOK, `[]`, "", "(0 collection(s))", 1},
+		{"v1 fallback", http.StatusNotFound, "", v1, "/api/v1/collections -> 200 without credentials (1 collection(s))", 2},
+		{"v2 auth", http.StatusUnauthorized, `{"error":"Unauthorized"}`, v1, "", 1},
+		{"v2 forbidden", http.StatusForbidden, `{"error":"Forbidden"}`, v1, "", 1},
+		{"v1 auth", http.StatusNotFound, "", "", "", 2},
+		{"v2 look-alike", http.StatusOK, `[{"id":"a","name":"b"}]`, "", "", 1},
+		{"v2 objects", http.StatusOK, `{"collections":[]}`, "", "", 1},
+		{"v1 look-alike", http.StatusNotFound, "", `[{"name":"a","metadata":null}]`, "", 2},
+		{"v1 broken", http.StatusNotFound, "", `[{"id":"a","name":"b","metadata":null}`, "", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var reqs int32
+			addr := httpFixtureFunc(t, func(w http.ResponseWriter, r *http.Request) {
+				atomic.AddInt32(&reqs, 1)
+				if r.Method != http.MethodGet || r.Header.Get("Authorization") != "" || r.Header.Get("X-Chroma-Token") != "" {
+					t.Errorf("%s %s with %v", r.Method, r.URL, r.Header)
+				}
+				switch r.URL.Path {
+				case chromaV2Collections:
+					w.WriteHeader(tc.v2Code)
+					_, _ = w.Write([]byte(tc.v2Body))
+				case "/api/v1/collections":
+					if tc.v1Body == "" {
+						w.WriteHeader(http.StatusUnauthorized)
+						return
+					}
+					_, _ = w.Write([]byte(tc.v1Body))
+				default:
+					http.NotFound(w, r)
+				}
+			})
+			f, err := probeChroma(context.Background(), testEnv(t), addr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n := atomic.LoadInt32(&reqs); n != int32(tc.wantRequests) {
+				t.Errorf("%d requests, want %d", n, tc.wantRequests)
+			}
+			if tc.want == "" {
+				if f != nil {
+					t.Errorf("reported: %+v", f)
+				}
+				return
+			}
+			if f == nil || f.ID != "network.unauth_services.chroma" || f.Severity != check.High {
+				t.Fatalf("got %+v", f)
+			}
+			if !strings.Contains(f.Evidence, tc.want) || strings.Contains(f.Evidence, "secret-") {
+				t.Errorf("evidence = %q, want %q", f.Evidence, tc.want)
+			}
+		})
+	}
+}
