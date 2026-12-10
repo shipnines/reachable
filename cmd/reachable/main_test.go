@@ -310,7 +310,7 @@ func TestScanNotifyWarningAfterReport(t *testing.T) {
 		w.WriteHeader(http.StatusBadRequest)
 	}))
 	defer srv.Close()
-	t.Setenv("REACHABLE_TEST_DB_PASSWORD", "x")
+	t.Setenv("REACHABLE_TEST_DB_PASSWORD", "fixture-value-long-enough") // secrets.env ignores values under 8 bytes
 	empty := filepath.Join(t.TempDir(), "empty.json")
 	if err := os.WriteFile(empty, []byte(`{"tool":"reachable","results":[]}`), 0o600); err != nil {
 		t.Fatal(err)
