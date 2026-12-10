@@ -393,3 +393,4 @@ Newest entries at the bottom. One entry per iteration.
 - Helm: `mode=fleet` renders one Job per entry in `namespaces` (same template as `job`), fails without namespaces or without JSON output, and NOTES print the collect-and-merge commands. CI lints and templates fleet mode. `helm` is not available in this sandbox, so the chart change was not rendered locally — CI's helm job is the check.
 - Tests: `TestMerge` (ordering, Targets and evidence fallback, Markdown grid, JSON), `TestMergeMatrixAsListWhenWide`, `TestMergeSanitizes`, `TestMergeCLI`. README ("Cluster view") and CHANGELOG updated. Item 35 `[x]`.
 - 2026-12-10T00:11Z loop B: in progress — PLAN item 37
+- 2026-12-10T00:12Z session (interactive): added PLAN item 41 (`job --from`, mirror a real workload) before release prep
