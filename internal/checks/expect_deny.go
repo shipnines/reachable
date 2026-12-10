@@ -175,6 +175,7 @@ func (ExpectDeny) Run(ctx context.Context, env *check.Env) ([]check.Finding, err
 				Impact:      "A destination that policy says must be unreachable from this workload accepts TCP connections, so a compromise here can move laterally to it.",
 				Evidence:    targets[i] + ": TCP connection succeeded",
 				Subject:     targets[i],
+				Targets:     []string{targets[i]},
 				Remediation: "Add or fix the NetworkPolicy (or security group / firewall rule) that should block this path, and confirm the CNI enforces NetworkPolicy.",
 			})
 		case denyUnresolved:

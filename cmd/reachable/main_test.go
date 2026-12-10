@@ -195,3 +195,40 @@ func TestScanFix(t *testing.T) {
 		t.Fatalf("findings %d, fixes %v", rep.Summary.Total, rep.Fixes)
 	}
 }
+
+func TestMergeCLI(t *testing.T) {
+	dir := t.TempDir()
+	var paths []string
+	for _, ns := range []string{"a", "b"} {
+		var out, errb bytes.Buffer
+		if code := run([]string{"scan", "--no-network", "--format", "json", "--only", "host.runtime_socket"}, &out, &errb); code != 0 {
+			t.Fatalf("scan: %d %s", code, errb.String())
+		}
+		p := dir + "/" + ns + ".json"
+		if err := os.WriteFile(p, out.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, p)
+	}
+	var out, errb bytes.Buffer
+	if code := run(append([]string{"merge", "--format", "json"}, paths...), &out, &errb); code != 0 {
+		t.Fatalf("merge: %d %s", code, errb.String())
+	}
+	var m struct {
+		Kind    string `json:"kind"`
+		Sources []any  `json:"sources"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &m); err != nil || m.Kind != "merge" || len(m.Sources) != 2 {
+		t.Fatalf("merge output: %v %s", err, out.String())
+	}
+	for _, args := range [][]string{{"merge"}, {"merge", "--format", "xml", paths[0]}, {"merge", dir + "/missing.json"}} {
+		if code := run(args, &out, &errb); code != 64 {
+			t.Errorf("%v: exit %d, want 64", args, code)
+		}
+	}
+	bad := dir + "/bad.json"
+	os.WriteFile(bad, []byte(`{"tool":"other"}`), 0o600)
+	if code := run([]string{"merge", bad}, &out, &errb); code != 64 {
+		t.Errorf("non-reachable JSON accepted: exit %d", code)
+	}
+}

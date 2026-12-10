@@ -385,3 +385,10 @@ Newest entries at the bottom. One entry per iteration.
 - README (Quick start, "Long-running mode"), CHANGELOG updated. No new checks, so docs/checks.md unchanged.
 - Tests: `TestMetricsBeforeFirstScan`, `TestMetricsAndReport` (series, zeros, errors, no evidence in labels, well-formed samples, 404/405), `TestReportEndpointDisabled`, `TestEscapeLabel`, `TestCancelledScanNotPublished`, `TestLoopRescansAndStops`, `TestLoopWaitsForInterval`, `TestServeOn` (real offline scanner over HTTP, clean shutdown), `TestServeBadInput`, `TestServeListenError`, `TestCapDuration`, `TestHelmServeModeSafeDefaults`. Item 33 `[x]`.
 - 2026-12-10T00:09Z loop C: in progress — PLAN item 36
+
+## 2026-12-10 — loop B (PLAN item 35: reachable merge + Helm fleet mode)
+
+- New `reachable merge [--format md|json] [--out FILE] REPORT.json...`: sources (namespace/pod from each report's context) ordered worst first, findings grouped by source, and a reachability matrix (source namespace × endpoint) built from `network.unauth_services.reachable` ("open") and `network.expect_deny.connected` ("open (should be denied)"). Markdown draws a grid up to 12 endpoints, a list beyond; all input text goes through `oneLine` (reports come from many pods). Bad inputs (missing file, non-reachable JSON, no arguments, unknown format) exit 64; `--out` close errors exit 1.
+- `check.Finding` has a new optional `targets` list (machine-readable endpoints, capped at 1024) set by `network.unauth_services.reachable` and `network.expect_deny.connected`; merge falls back to parsing the evidence of older reports.
+- Helm: `mode=fleet` renders one Job per entry in `namespaces` (same template as `job`), fails without namespaces or without JSON output, and NOTES print the collect-and-merge commands. CI lints and templates fleet mode. `helm` is not available in this sandbox, so the chart change was not rendered locally — CI's helm job is the check.
+- Tests: `TestMerge` (ordering, Targets and evidence fallback, Markdown grid, JSON), `TestMergeMatrixAsListWhenWide`, `TestMergeSanitizes`, `TestMergeCLI`. README ("Cluster view") and CHANGELOG updated. Item 35 `[x]`.

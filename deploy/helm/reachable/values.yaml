@@ -1,6 +1,8 @@
-# -- Run once on install/upgrade ("job"), on a schedule ("cronjob"), or as
+# -- Run once on install/upgrade ("job"), on a schedule ("cronjob"), as
 # a long-running "reachable serve" Deployment with Prometheus metrics
-# ("deployment", see serve below).
+# ("deployment", see serve below), or as a "fleet": one Job per entry in
+# namespaces, with NOTES printing how to collect the JSON reports and
+# combine them with `reachable merge`.
 mode: cronjob
 
 # -- Cron schedule for mode=cronjob.

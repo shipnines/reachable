@@ -68,6 +68,7 @@ jobs:
           helm lint deploy/helm/reachable
           helm lint deploy/helm/reachable --set mode=job --set 'namespaces={shop,payments}'
           helm lint deploy/helm/reachable --set mode=deployment --set serve.serviceMonitor.enabled=true
+          helm lint deploy/helm/reachable --set mode=fleet --set 'namespaces={shop,payments}'
       - name: helm template
         run: |
           helm template r deploy/helm/reachable > cronjob.yaml
@@ -86,3 +87,6 @@ jobs:
           if grep -q 'kind: \(Cluster\)\?Role' serve.yaml; then echo "chart must not create RBAC"; exit 1; fi
           if grep -q 'kind: Deployment' cronjob.yaml; then echo "Deployment outside mode=deployment"; exit 1; fi
           if helm template r deploy/helm/reachable --set mode=deployment --set serve.service.enabled=false --set serve.serviceMonitor.enabled=true > /dev/null 2>&1; then echo "ServiceMonitor without Service accepted"; exit 1; fi
+          helm template r deploy/helm/reachable --set mode=fleet --set 'namespaces={shop,payments}' > fleet.yaml
+          test "$(grep -c 'kind: Job' fleet.yaml)" = 2
+          if helm template r deploy/helm/reachable --set mode=fleet > /dev/null 2>&1; then echo "fleet without namespaces accepted"; exit 1; fi

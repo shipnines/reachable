@@ -94,6 +94,20 @@ install/upgrade (`mode=job`), and writes the JSON report to the pod log, or
 as a long-running `reachable serve` Deployment with metrics
 (`mode=deployment`, see below).
 
+### Cluster view (`reachable merge`)
+
+`mode=fleet` runs one Job per namespace in `namespaces` and prints how to
+collect their reports. `reachable merge` combines them into one report:
+findings grouped by namespace/pod (worst first) and a reachability matrix of
+which namespace reaches which endpoint, with connected `--expect-deny`
+targets marked "should be denied".
+
+```sh
+helm install reachable deploy/helm/reachable --set mode=fleet --set 'namespaces={shop,payments,batch}'
+for ns in shop payments batch; do kubectl -n "$ns" logs job/reachable > "reachable-$ns.json"; done
+reachable merge reachable-*.json > cluster-report.md   # or --format json
+```
+
 ## Checks
 
 | ID | What it looks for |

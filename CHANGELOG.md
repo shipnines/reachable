@@ -51,6 +51,13 @@ public interface.
 - Helm chart: `mode=deployment` runs `reachable serve` as a Deployment with
   a Service and an optional ServiceMonitor (`serve.*` values;
   `serve.reportEndpoint` off by default).
+- `reachable merge REPORT.json...`: one cluster report from many pod
+  reports — sources worst first, findings grouped by namespace/pod, and a
+  reachability matrix (source namespace × endpoint) from
+  `network.unauth_services.reachable` and `network.expect_deny.connected`.
+  Markdown and JSON. Findings carry a machine-readable `targets` list.
+- Helm: `mode=fleet` (one Job per listed namespace; NOTES print the collect
+  and merge commands; requires `namespaces` and JSON output).
 
 ## [0.1.0] — not yet tagged
 

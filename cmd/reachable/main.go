@@ -32,6 +32,8 @@ Usage:
   reachable scan [flags]
   reachable serve [flags]      rescan every --interval; serve /metrics, /report.json, /healthz
   reachable list [--format md] list available checks (md: the catalog in docs/checks.md)
+  reachable merge [--format md|json] [--out FILE] REPORT.json...
+                               combine JSON reports from several pods into a cluster report
   reachable version
 
 Flags:
@@ -56,6 +58,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return scan(args, stdout, stderr)
 	case "serve":
 		return serveCmd(args, stderr)
+	case "merge":
+		return merge(args, stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "unknown command %q\n\n%s", cmd, usage)
 		return 64
@@ -215,6 +219,61 @@ func (s *scanner) run(ctx context.Context) *report.Report {
 	}
 	results := check.Run(ctx, env, s.selected)
 	return report.New(version, env.Context, results, time.Now())
+}
+
+func merge(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("merge", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	format := fs.String("format", "md", "output format: md or json")
+	out := fs.String("out", "", "write the merged report to this file instead of stdout")
+	if err := fs.Parse(args); err != nil {
+		return 64
+	}
+	if *format != "md" && *format != "json" {
+		fmt.Fprintf(stderr, "unknown merge format %q (want md or json)\n", *format)
+		return 64
+	}
+	if fs.NArg() == 0 {
+		fmt.Fprintln(stderr, "merge: give one or more JSON reports (reachable scan --format json)")
+		return 64
+	}
+	var reps []*report.Report
+	for _, p := range fs.Args() {
+		r, err := report.LoadBaseline(p)
+		if err != nil {
+			fmt.Fprintf(stderr, "%s: %v\n", p, strings.TrimPrefix(err.Error(), "baseline: "))
+			return 64
+		}
+		reps = append(reps, r)
+	}
+	m := report.Merge(reps, time.Now())
+
+	w := stdout
+	var f *os.File
+	if *out != "" {
+		var err error
+		if f, err = os.Create(*out); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		w = f
+	}
+	var err error
+	if *format == "json" {
+		err = m.WriteJSON(w)
+	} else {
+		err = m.WriteMarkdown(w)
+	}
+	if f != nil {
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	return 0
 }
 
 func scan(args []string, stdout, stderr io.Writer) int {

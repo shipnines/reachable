@@ -10,6 +10,14 @@ reachable serve rescans every {{ .Values.serve.interval }}. Metrics:
 {{- if .Values.serve.reportEndpoint }}
   curl -s localhost:{{ .Values.serve.port }}/report.json
 {{- end }}
+{{- else if eq .Values.mode "fleet" }}
+When the Jobs have finished, collect the JSON reports and merge them into one
+cluster report with a reachability matrix:
+  for ns in {{ include "reachable.namespaces" . | fromJsonArray | join " " }}; do
+    kubectl -n "$ns" logs job/{{ include "reachable.fullname" . }} > "reachable-$ns.json"
+  done
+  reachable merge reachable-*.json > cluster-report.md
+  reachable merge --format json reachable-*.json > cluster-report.json
 {{- else }}
 Read the report:
   kubectl -n <namespace> logs -l app.kubernetes.io/instance={{ .Release.Name }} --tail=-1

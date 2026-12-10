@@ -1,4 +1,4 @@
-{{- if eq .Values.mode "job" }}
+{{- if has .Values.mode (list "job" "fleet") }}
 {{- range $ns := include "reachable.namespaces" . | fromJsonArray }}
 ---
 apiVersion: batch/v1

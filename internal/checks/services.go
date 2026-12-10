@@ -279,6 +279,7 @@ func (UnauthServices) Run(ctx context.Context, env *check.Env) ([]check.Finding,
 			Title:    "Reachable internal endpoints",
 			Impact:   "These endpoints accept TCP connections from this workload; each is a potential lateral-movement target.",
 			Evidence: ev + noteSuffix(note),
+			Targets:  capList(open, maxReachableTargets),
 		})
 	}
 	return out, nil
@@ -287,6 +288,16 @@ func (UnauthServices) Run(ctx context.Context, env *check.Env) ([]check.Finding,
 // maxReachableShown caps the reachable-endpoint list in evidence (scans
 // can open hundreds).
 const maxReachableShown = 50
+
+// maxReachableTargets caps the machine-readable endpoint list.
+const maxReachableTargets = 1024
+
+func capList(xs []string, n int) []string {
+	if len(xs) > n {
+		return xs[:n]
+	}
+	return xs
+}
 
 func joinCapped(xs []string, n int) string {
 	if len(xs) <= n {

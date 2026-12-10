@@ -1,6 +1,12 @@
-{{- if not (has .Values.mode (list "job" "cronjob" "deployment")) }}
-{{- fail (printf "mode must be \"job\", \"cronjob\" or \"deployment\", got %q" .Values.mode) }}
+{{- if not (has .Values.mode (list "job" "cronjob" "deployment" "fleet")) }}
+{{- fail (printf "mode must be \"job\", \"cronjob\", \"deployment\" or \"fleet\", got %q" .Values.mode) }}
 {{- end }}
 {{- if and .Values.serve.serviceMonitor.enabled (not .Values.serve.service.enabled) }}
 {{- fail "serve.serviceMonitor.enabled needs serve.service.enabled" }}
+{{- end }}
+{{- if and (eq .Values.mode "fleet") (not .Values.namespaces) }}
+{{- fail "mode=fleet needs the namespaces to scan from: --set 'namespaces={shop,payments}'" }}
+{{- end }}
+{{- if and (eq .Values.mode "fleet") (not (has "json" (concat .Values.args .Values.extraArgs))) }}
+{{- fail "mode=fleet needs JSON output (args: [scan, --format, json]) so the reports can be merged" }}
 {{- end }}

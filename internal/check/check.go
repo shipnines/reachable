@@ -72,6 +72,10 @@ type Finding struct {
 	// probe on two targets (usually host:port). It must not depend on
 	// volatile evidence so that baseline comparison stays stable.
 	Subject string `json:"subject,omitempty"`
+	// Targets lists the host:port endpoints a finding is about, for
+	// machine consumers such as `reachable merge` (evidence is capped and
+	// meant for people).
+	Targets []string `json:"targets,omitempty"`
 	// Key is the evidence-independent identity used for baseline diffs:
 	// ID, or ID@Subject. Filled in by the runner.
 	Key string `json:"key,omitempty"`
