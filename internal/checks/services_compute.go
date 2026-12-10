@@ -221,3 +221,41 @@ func probeFlink(ctx context.Context, env *check.Env, addr string) (*check.Findin
 		Remediation: "Put the REST endpoint behind an authenticating proxy or enable mutual TLS (security.ssl.rest.enabled and security.ssl.rest.authentication-enabled), set web.submit.enable=false, and restrict port 8081 with NetworkPolicy so only operators reach it.",
 	}, nil
 }
+
+// probeWebHDFS asks a Hadoop NameNode (or HttpFS gateway) for the status of
+// the root directory: type, owner and child count, no file names. With
+// simple authentication (the default without Kerberos) the caller names
+// itself with the user.name parameter, so any client that reaches the API
+// can act as any HDFS user, including the superuser. A 200 without
+// user.name means anonymous access is also allowed. A 401 is not reported:
+// it may be Kerberos, or simple auth with anonymous access off (still
+// impersonable, but telling them apart would need a request as some user).
+func probeWebHDFS(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/webhdfs/v1/?op=GETFILESTATUS", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	var st struct {
+		FileStatus *struct {
+			Type        string `json:"type"`
+			Permission  string `json:"permission"`
+			ChildrenNum *int   `json:"childrenNum"`
+		} `json:"FileStatus"`
+	}
+	if json.Unmarshal([]byte(body), &st) != nil || st.FileStatus == nil || st.FileStatus.Type != "DIRECTORY" || st.FileStatus.Permission == "" {
+		return nil, nil
+	}
+	children := ""
+	if n := st.FileStatus.ChildrenNum; n != nil && *n >= 0 {
+		children = ", " + strconv.Itoa(*n) + " top-level entries"
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.webhdfs",
+		Severity: check.High,
+		Title:    "Hadoop WebHDFS answers without authentication",
+		Impact: "Without Kerberos, WebHDFS trusts the user.name parameter: anyone who reaches it can read, overwrite and delete " +
+			"any file in HDFS as any user, including the HDFS superuser, and plant jars that YARN or Spark jobs later run.",
+		Evidence:    url + " -> 200 without credentials (root directory status" + children + "; names not requested)",
+		Remediation: "Enable Kerberos (hadoop.security.authentication=kerberos) with SPNEGO for the NameNode and HttpFS HTTP endpoints, set hadoop.http.authentication.simple.anonymous.allowed=false meanwhile, and restrict ports 9870/50070/14000 with NetworkPolicy.",
+	}, nil
+}

@@ -92,6 +92,7 @@ var probes = []probe{
 	{"solr", []int{8983}, probeSolr},
 	{"selenium-grid", []int{4444}, probeSeleniumGrid},
 	{"flink", []int{8081}, probeFlink},
+	{"webhdfs", []int{9870, 9871, 50070, 14000}, probeWebHDFS},
 	// Node-local services, mostly reached via 127.0.0.1 with hostNetwork.
 	{"kubelet-healthz", []int{10248}, probeKubeletHealthz},
 	{"node-exporter", []int{9100}, probeNodeExporter},

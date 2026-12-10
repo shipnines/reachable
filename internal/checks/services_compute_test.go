@@ -53,6 +53,9 @@ func TestProbeComputeAndDocumentStores(t *testing.T) {
 		{"flink old without features", probeFlink, "/config", http.StatusOK,
 			`{"refresh-interval":3000,"timezone-offset":0,"flink-version":"1.9.3"}`,
 			"network.unauth_services.flink", check.Critical, ""},
+		{"webhdfs namenode", probeWebHDFS, "/webhdfs/v1/", http.StatusOK,
+			`{"FileStatus":{"accessTime":0,"blockSize":0,"childrenNum":4,"fileId":16385,"group":"supergroup","length":0,"modificationTime":1700000000000,"owner":"hdfs","pathSuffix":"","permission":"755","replication":0,"storagePolicy":0,"type":"DIRECTORY"}}`,
+			"network.unauth_services.webhdfs", check.High, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -113,6 +116,9 @@ func TestProbeComputeLookalikes(t *testing.T) {
 		{"flink history server", probeFlink, "/config", http.StatusOK, `{"refresh-interval":10000,"flink-version":"1.18.1","features":{"web-submit":false,"web-history":true}}`},
 		{"flink no version", probeFlink, "/config", http.StatusOK, `{"refresh-interval":3000,"features":{"web-submit":true}}`},
 		{"other app config", probeFlink, "/config", http.StatusOK, `{"flink-version":"1.18.1"}`},
+		{"webhdfs file", probeWebHDFS, "/webhdfs/v1/", http.StatusOK, `{"FileStatus":{"type":"FILE","permission":"644"}}`},
+		{"webhdfs remote exception", probeWebHDFS, "/webhdfs/v1/", http.StatusOK, `{"RemoteException":{"exception":"SecurityException","message":"Failed to obtain user group information"}}`},
+		{"webhdfs no permission", probeWebHDFS, "/webhdfs/v1/", http.StatusOK, `{"FileStatus":{"type":"DIRECTORY"}}`},
 		{"couchdb objects", probeCouchDB, "/_all_dbs", http.StatusOK, `[{"name":"a"}]`},
 		{"couchdb empty names", probeCouchDB, "/_all_dbs", http.StatusOK, `["",""]`},
 	}
@@ -127,7 +133,7 @@ func TestProbeComputeLookalikes(t *testing.T) {
 }
 
 func TestComputeProbesRegistered(t *testing.T) {
-	want := map[string]int{"yarn": 8088, "spark-rest": 6066, "nomad": 4646, "couchdb": 5984, "solr": 8983, "selenium-grid": 4444, "flink": 8081}
+	want := map[string]int{"yarn": 8088, "spark-rest": 6066, "nomad": 4646, "couchdb": 5984, "solr": 8983, "selenium-grid": 4444, "flink": 8081, "webhdfs": 9870}
 	for _, p := range probes {
 		if port, ok := want[p.name]; ok {
 			if !containsInt(p.ports, port) {
@@ -165,5 +171,25 @@ func TestTruncateOneLine(t *testing.T) {
 	f, err := probeYARN(context.Background(), testEnv(t), addr)
 	if err != nil || f == nil || strings.ContainsAny(f.Evidence, "\r\n") {
 		t.Fatalf("yarn evidence: %+v %v", f, err)
+	}
+}
+
+// The WebHDFS probe must never name a user (that would be impersonation)
+// and must only ask for the root's status.
+func TestProbeWebHDFSNoUserName(t *testing.T) {
+	var query string
+	addr := httpFixtureFunc(t, func(w http.ResponseWriter, r *http.Request) {
+		query = r.URL.RawQuery
+		w.Write([]byte(`{"FileStatus":{"type":"DIRECTORY","permission":"755"}}`))
+	})
+	f, err := probeWebHDFS(context.Background(), testEnv(t), addr)
+	if err != nil || f == nil {
+		t.Fatalf("open: %+v %v", f, err)
+	}
+	if query != "op=GETFILESTATUS" {
+		t.Errorf("query %q", query)
+	}
+	if strings.Contains(f.Evidence, "entries") {
+		t.Errorf("child count invented: %q", f.Evidence)
 	}
 }

@@ -783,3 +783,9 @@ Newest entries at the bottom. One entry per iteration.
 - Bug: `truncate` (used for remote YARN/Spark/Flink versions and RBAC `evaluationError`) passed newlines and escape sequences into evidence and could cut inside a UTF-8 character. It now drops C0/C1 control characters and invalid UTF-8 and cuts on a rune boundary. `TestTruncateOneLine` (fails before). 40 s fuzz run clean.
 - 2026-12-10T03:29Z loop A: done (Alertmanager, truncate).
 - 2026-12-10T03:29Z loop A: in progress — gap: Hadoop WebHDFS/HttpFS with simple authentication
+
+## 2026-12-10 — loop A (gap: Hadoop WebHDFS / HttpFS)
+
+- Gap: HDFS was not probed. Without Kerberos, WebHDFS and HttpFS trust the `user.name` query parameter, so any client that reaches them acts as any HDFS user (superuser included): read/overwrite/delete all data and plant jars that YARN/Spark later run. New probe `webhdfs` (9870, 9871, 50070, 14000): one `GET /webhdfs/v1/?op=GETFILESTATUS` without `user.name` (root directory type/permission/child count, no names); high on a DIRECTORY status. 401 is not reported (Kerberos vs. simple auth with anonymous off cannot be told apart without naming a user). Counts as an open data store in attack paths.
+- Tests: open NameNode case, three look-alikes (FILE, RemoteException, no permission), `TestProbeWebHDFSNoUserName` (query is exactly `op=GETFILESTATUS`), registration, fuzz target + seed. Catalog, docs, README, CHANGELOG updated.
+- 2026-12-10T03:30Z loop A: done (WebHDFS).
