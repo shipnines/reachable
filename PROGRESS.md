@@ -856,3 +856,4 @@ Newest entries at the bottom. One entry per iteration.
 - Gap: the Pushgateway (9091) has no authentication; anyone who reaches it can push or delete metric groups that Prometheus scrapes as genuine (fake or suppressed alerts, poisoned dashboards, metric-driven autoscalers steered). New probe `pushgateway`: one `GET /api/v1/status`; medium when the reply is `success` with build information and the Pushgateway-only `persistence.interval` flag; evidence notes `--web.enable-admin-api`. Nothing pushed.
 - Tests: admin table case (build user must not leak), `TestProbePushgatewayShapes` (Prometheus buildinfo, missing flag, error status, admin API note, port), fuzz target + seed. Catalog, docs, README, CHANGELOG updated.
 - 2026-12-10T03:47Z loop A: done (Pushgateway).
+- 2026-12-10T03:48Z loop A: in progress — gap: Argo Rollouts dashboard without authentication
