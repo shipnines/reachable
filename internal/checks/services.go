@@ -136,6 +136,7 @@ var probes = []probe{
 	{"metabase", []int{3000}, probeMetabase},
 	{"n8n", []int{5678}, probeN8n},
 	{"gotenberg", []int{3000}, probeGotenberg},
+	{"mailpit", []int{8025}, probeMailpit},
 	{"temporal-ui", []int{8080}, probeTemporalUI},
 	{"portainer", []int{9000, 9443}, probePortainer},
 	// Compute schedulers (job submission = code execution) and document
