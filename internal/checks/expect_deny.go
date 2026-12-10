@@ -35,10 +35,25 @@ func ParseExpectDeny(s string) (string, error) {
 	if err != nil || host == "" {
 		return "", fmt.Errorf("--expect-deny %q: want host:port", s)
 	}
-	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+	n, ok := parsePortNumber(port)
+	if !ok {
 		return "", fmt.Errorf("--expect-deny %q: invalid port", s)
 	}
-	return net.JoinHostPort(host, port), nil
+	return net.JoinHostPort(host, strconv.Itoa(n)), nil
+}
+
+// parsePortNumber accepts a decimal port 1-65535 written with digits only
+// (no sign), so "db:+5432" and "db:05432" normalise to "db:5432" and the
+// same destination given twice is tested and reported once.
+func parsePortNumber(s string) (int, bool) {
+	if s == "" || strings.TrimLeft(s, "0123456789") != "" {
+		return 0, false
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 1 || n > 65535 {
+		return 0, false
+	}
+	return n, true
 }
 
 // ParseTarget validates one --targets entry (host:port) and returns it
@@ -50,10 +65,11 @@ func ParseTarget(s string) (string, error) {
 	if err != nil || host == "" {
 		return "", fmt.Errorf("--targets %q: want host:port", s)
 	}
-	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+	n, ok := parsePortNumber(port)
+	if !ok {
 		return "", fmt.Errorf("--targets %q: invalid port", s)
 	}
-	return net.JoinHostPort(host, port), nil
+	return net.JoinHostPort(host, strconv.Itoa(n)), nil
 }
 
 type denyResult int
@@ -113,12 +129,18 @@ func (ExpectDeny) Run(ctx context.Context, env *check.Env) ([]check.Finding, err
 		return nil, check.Skip("network checks disabled")
 	}
 	targets := make([]string, 0, len(env.ExpectDeny))
+	seenTarget := map[string]bool{}
 	for _, t := range env.ExpectDeny {
 		addr, err := ParseExpectDeny(t)
 		if err != nil {
 			return nil, err
 		}
-		targets = append(targets, addr)
+		// A destination listed twice would be dialled twice and reported
+		// as two findings with the same ID and subject.
+		if !seenTarget[addr] {
+			seenTarget[addr] = true
+			targets = append(targets, addr)
+		}
 	}
 
 	// One job list: the targets, then the canaries for each distinct port.

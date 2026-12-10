@@ -12,13 +12,13 @@ import (
 )
 
 func TestParseExpectDeny(t *testing.T) {
-	for in, want := range map[string]string{"db:5432": "db:5432", " 10.0.0.1:22 ": "10.0.0.1:22", "[fd00::1]:443": "[fd00::1]:443"} {
+	for in, want := range map[string]string{"db:5432": "db:5432", " 10.0.0.1:22 ": "10.0.0.1:22", "[fd00::1]:443": "[fd00::1]:443", "db:05432": "db:5432"} {
 		got, err := ParseExpectDeny(in)
 		if err != nil || got != want {
 			t.Errorf("%q -> %q %v, want %q", in, got, err, want)
 		}
 	}
-	for _, bad := range []string{"db", ":5432", "db:0", "db:70000", "db:http"} {
+	for _, bad := range []string{"db", ":5432", "db:0", "db:70000", "db:http", "db:+5432", "db:-1", "db: 22"} {
 		if _, err := ParseExpectDeny(bad); err == nil {
 			t.Errorf("%q accepted", bad)
 		}
@@ -104,13 +104,13 @@ func (w *writeCounter) Write(b []byte) (int, error) {
 }
 
 func TestParseTarget(t *testing.T) {
-	for in, want := range map[string]string{"db:5432": "db:5432", " 10.0.0.1:6379 ": "10.0.0.1:6379", "[::1]:2379": "[::1]:2379"} {
+	for in, want := range map[string]string{"db:5432": "db:5432", " 10.0.0.1:6379 ": "10.0.0.1:6379", "[::1]:2379": "[::1]:2379", "db:06379": "db:6379"} {
 		got, err := ParseTarget(in)
 		if err != nil || got != want {
 			t.Errorf("ParseTarget(%q) = %q, %v; want %q", in, got, err, want)
 		}
 	}
-	for _, bad := range []string{"db", ":6379", "db:0", "db:65536", "db:http", "::1:2379"} {
+	for _, bad := range []string{"db", ":6379", "db:0", "db:65536", "db:http", "::1:2379", "db:+6379"} {
 		if _, err := ParseTarget(bad); err == nil {
 			t.Errorf("ParseTarget(%q): want error", bad)
 		}
@@ -158,5 +158,34 @@ func TestExpectDenyInterceptedPorts(t *testing.T) {
 	}
 	if strings.Contains(joined, "192.0.2.1:9000") || strings.Contains(joined, "203.0.113.1:9000") {
 		t.Errorf("loopback target got a canary: %v", dialled)
+	}
+}
+
+// The same destination listed twice (or with a zero-padded port) is
+// dialled once and reported once.
+func TestExpectDenyDuplicateTargets(t *testing.T) {
+	open := fakeLineServer(t, "")
+	env := testEnv(t)
+	env.ExpectDeny = []string{"payments.prod:5432", " payments.prod:05432", "payments.prod:5432"}
+	var mu sync.Mutex
+	dials := map[string]int{}
+	env.Dial = func(ctx context.Context, network, a string) (net.Conn, error) {
+		mu.Lock()
+		dials[a]++
+		mu.Unlock()
+		if a == "payments.prod:5432" {
+			return (&net.Dialer{}).DialContext(ctx, network, open)
+		}
+		return nil, &net.OpError{Op: "dial", Err: errRefused}
+	}
+	fs, err := ExpectDeny{}.Run(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 1 || fs[0].ID != "network.expect_deny.connected" {
+		t.Fatalf("findings = %v, want one connected", findingIDs(fs))
+	}
+	if dials["payments.prod:5432"] != 1 {
+		t.Errorf("target dialled %d times, want 1", dials["payments.prod:5432"])
 	}
 }

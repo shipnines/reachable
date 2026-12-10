@@ -185,3 +185,42 @@ func TestLoopWaitsForInterval(t *testing.T) {
 		t.Errorf("scans = %d, want 1 (next one is an hour away)", got)
 	}
 }
+
+// blockingWriter is a ResponseWriter whose Write blocks until released,
+// like a scraper that stopped reading.
+type blockingWriter struct {
+	h       http.Header
+	writing chan struct{}
+	release chan struct{}
+}
+
+func (w *blockingWriter) Header() http.Header { return w.h }
+func (w *blockingWriter) WriteHeader(int)     {}
+func (w *blockingWriter) Write(b []byte) (int, error) {
+	close(w.writing)
+	<-w.release
+	return len(b), nil
+}
+
+// A slow /metrics client must not block publishing the next scan.
+func TestSlowMetricsClientDoesNotBlockScan(t *testing.T) {
+	s := &Server{Scan: func(context.Context) *report.Report { return sampleReport() }}
+	s.ScanOnce(context.Background())
+	w := &blockingWriter{h: http.Header{}, writing: make(chan struct{}), release: make(chan struct{})}
+	served := make(chan struct{})
+	go func() {
+		s.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+		close(served)
+	}()
+	<-w.writing
+	scanned := make(chan struct{})
+	go func() { s.ScanOnce(context.Background()); close(scanned) }()
+	select {
+	case <-scanned:
+	case <-time.After(5 * time.Second):
+		t.Error("ScanOnce blocked behind a /metrics response being written")
+	}
+	close(w.release)
+	<-served
+	<-scanned
+}

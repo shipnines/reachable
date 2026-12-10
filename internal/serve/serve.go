@@ -104,9 +104,14 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+		// Copy under the lock and write after it: a slow scraper must not
+		// hold the read lock while the response goes out, or ScanOnce's
+		// write lock (and every later request) waits behind it. A
+		// published report is never modified.
 		s.mu.RLock()
-		defer s.mu.RUnlock()
-		WriteMetrics(w, s.last, s.duration, s.finished, s.scans)
+		last, duration, finished, scans := s.last, s.duration, s.finished, s.scans
+		s.mu.RUnlock()
+		WriteMetrics(w, last, duration, finished, scans)
 	})
 	if s.ReportEndpoint {
 		mux.HandleFunc("GET /report.json", func(w http.ResponseWriter, _ *http.Request) {
