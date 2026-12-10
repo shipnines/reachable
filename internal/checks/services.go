@@ -596,9 +596,33 @@ func postJSON(ctx context.Context, c *http.Client, url, payload string) (int, st
 	return resp.StatusCode, string(b), nil
 }
 
+// podListPrefix tells a kubelet's /pods reply from any web server that
+// answers 200 on every path. The kubelet encodes TypeMeta first, so the
+// reply starts with {"kind":"PodList". At most 81 bytes are read: the
+// rest (pod specs, env values) is never read.
+const podListPrefix = `{"kind":"PodList"`
+
+// isPodList fetches url and reports a 200 whose body starts with a PodList.
+func isPodList(ctx context.Context, c *http.Client, url string) (bool, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return false, err
+	}
+	resp, err := c.Do(req)
+	if err != nil {
+		return false, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return false, nil
+	}
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, int64(len(podListPrefix))+64))
+	return strings.HasPrefix(strings.TrimLeft(string(b), " \t\r\n"), podListPrefix), nil
+}
+
 func probeKubelet(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
-	code, err := getStatus(ctx, env.InsecureHTTP, "https://"+addr+"/pods") // body (pod specs, env values) never read
-	if err != nil || code != http.StatusOK {
+	ok, err := isPodList(ctx, env.InsecureHTTP, "https://"+addr+"/pods")
+	if err != nil || !ok {
 		return nil, err
 	}
 	return &check.Finding{
@@ -612,8 +636,8 @@ func probeKubelet(ctx context.Context, env *check.Env, addr string) (*check.Find
 }
 
 func probeKubeletReadOnly(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
-	code, err := getStatus(ctx, env.InsecureHTTP, "http://"+addr+"/pods") // body (pod specs, env values) never read
-	if err != nil || code != http.StatusOK {
+	ok, err := isPodList(ctx, env.InsecureHTTP, "http://"+addr+"/pods")
+	if err != nil || !ok {
 		return nil, err
 	}
 	return &check.Finding{

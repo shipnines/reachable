@@ -551,3 +551,39 @@ func TestProbeEtcd(t *testing.T) {
 		}
 	})
 }
+
+// Any web server answering 200 on every path (an SPA catch-all, a health
+// endpoint served everywhere) used to be reported as an open kubelet; the
+// lab's catch-all controls found it on 10255. Only a PodList counts.
+func TestProbeKubeletLookalikes(t *testing.T) {
+	for _, body := range []string{
+		`{"status":"ok","items":[],"data":{},"version":"1.0.0"}`,
+		"<!doctype html><html><body><div id=\"root\"></div></body></html>",
+		`{}`,
+		`{"kind":"Status","apiVersion":"v1","status":"Failure"}`,
+		"",
+	} {
+		h := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) })
+		plain := httptest.NewServer(h)
+		if f, _ := probeKubeletReadOnly(context.Background(), testEnv(t), strings.TrimPrefix(plain.URL, "http://")); f != nil {
+			t.Errorf("read-only port, body %q: reported", body)
+		}
+		plain.Close()
+		tlsSrv := httptest.NewTLSServer(h)
+		env := testEnv(t)
+		env.InsecureHTTP = tlsSrv.Client()
+		if f, _ := probeKubelet(context.Background(), env, strings.TrimPrefix(tlsSrv.URL, "https://")); f != nil {
+			t.Errorf("10250, body %q: reported", body)
+		}
+		tlsSrv.Close()
+	}
+	// The kubelet's own encoding (TypeMeta first), with leading whitespace.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(" \n{\"kind\":\"PodList\",\"apiVersion\":\"v1\",\"metadata\":{},\"items\":[{\"metadata\":{\"name\":\"secret-bearing-pod\"}}]}"))
+	}))
+	defer srv.Close()
+	f, _ := probeKubeletReadOnly(context.Background(), testEnv(t), strings.TrimPrefix(srv.URL, "http://"))
+	if f == nil || strings.Contains(f.Evidence, "secret-bearing-pod") {
+		t.Fatalf("real kubelet reply: %+v", f)
+	}
+}
