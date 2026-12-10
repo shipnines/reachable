@@ -117,6 +117,7 @@ var probes = []probe{
 	{"spring-actuator", []int{8080, 8081}, probeSpringActuator},
 	{"linkerd-admin", []int{4191}, probeLinkerdAdmin},
 	{"blackbox-exporter", []int{9115}, probeBlackboxExporter},
+	{"locust", []int{8089}, probeLocust},
 	{"alertmanager", []int{9093}, probeAlertmanager},
 	{"pushgateway", []int{9091}, probePushgateway},
 	{"loki", []int{3100}, probeLoki},
