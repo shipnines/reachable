@@ -161,6 +161,7 @@ var probes = []probe{
 	{"spark-rest", []int{6066}, probeSparkREST},
 	{"spark-ui", []int{4040, 18080}, probeSparkUI},
 	{"nomad", []int{4646}, probeNomad},
+	{"dkron", []int{8080}, probeDkron},
 	{"couchdb", []int{5984}, probeCouchDB},
 	{"solr", []int{8983}, probeSolr},
 	{"selenium-grid", []int{4444}, probeSeleniumGrid},

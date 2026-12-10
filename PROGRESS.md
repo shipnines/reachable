@@ -1732,3 +1732,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeNacos` (one request; version in evidence), `TestProbeNacosLookalikes` (7 replies incl. auth on, 1.x state, non-string flag, 403); credential-store attack-path test extended; fuzz list and seed (fuzzed 5 s). README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T08:33Z loop C: done (gap: Nacos).
 - 2026-12-10T08:36Z loop C: in progress — gap: Dkron API without authentication (jobs with the shell executor run commands on every agent)
+
+## 2026-12-10 — loop C (gap: Dkron)
+
+- Gap (false negative): Dkron (8080) was not probed; Nomad is. The open-source edition has no authentication (ACLs are Pro), and a job created through the API with the shell executor runs its command on every agent its tags select. New probe `dkron` → critical `network.unauth_services.dkron`: one GET of `/v1/` (the index inside the `/v1` group the Pro ACL middleware guards; the bare `/v1` route is registered outside it, checked in dkron/api.go); agent name and version plus Serf `members` and `health_score` string stats required. Only the version is recorded (node name, tags, RPC address are not); `/v1/jobs`, `/v1/executions`, `/v1/restore`, `/v1/pause` added to the request guard. Joins "Run commands in other pods".
+- Test: `TestProbeDkron` (one request; node name and RPC address must not leak), `TestProbeDkronLookalikes` (8 replies incl. Pro ACL 401/403, missing Serf stats or version, numeric stats); exec attack-path test extended; fuzz list and seed (fuzzed 5 s). README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T08:37Z loop C: done (gap: Dkron).

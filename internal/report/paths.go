@@ -124,6 +124,7 @@ var (
 		"network.unauth_services.yarn",
 		"network.unauth_services.spark_rest",
 		"network.unauth_services.nomad",
+		"network.unauth_services.dkron",
 		"network.unauth_services.selenium_grid",
 		"network.unauth_services.flink",
 		"network.unauth_services.livy",

@@ -340,7 +340,7 @@ func TestAttackPathAKHQ(t *testing.T) {
 // Probes added on 2026-12-10 that run code elsewhere or read whole brokers
 // join the existing paths.
 func TestAttackPathNewServiceFindings(t *testing.T) {
-	for _, id := range []string{"network.unauth_services.nifi", "network.unauth_services.n8n_uninitialized", "network.unauth_services.metabase_setup", "network.unauth_services.vscode_server", "network.unauth_services.fastcgi"} {
+	for _, id := range []string{"network.unauth_services.nifi", "network.unauth_services.n8n_uninitialized", "network.unauth_services.metabase_setup", "network.unauth_services.vscode_server", "network.unauth_services.fastcgi", "network.unauth_services.dkron"} {
 		if got := pathIDs(AttackPaths(fs(id))); strings.Join(got, ",") != "exec_into_other_pods" {
 			t.Errorf("%s: got %v, want exec_into_other_pods", id, got)
 		}
