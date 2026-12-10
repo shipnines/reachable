@@ -95,40 +95,70 @@ func TestCloudMetadataGCP(t *testing.T) {
 	}
 }
 
-func TestCloudMetadataAzure(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Metadata") != "true" || r.URL.Path != "/metadata/instance" {
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		_, _ = w.Write([]byte(`{"compute":{"location":"westeurope","vmId":"x"},"network":{}}`))
-	}))
-	defer srv.Close()
-	env := testEnv(t)
-	env.IMDS.Azure = srv.URL
-	fs, err := CloudMetadata{}.Run(context.Background(), env)
-	if err != nil || !hasFinding(fs, "cloud.metadata.azure") {
-		t.Fatalf("got %v %v", findingIDs(fs), err)
+// Azure and OCI are asked for the instance ID only: their full instance
+// documents carry user data (cloud-init, often with bootstrap secrets),
+// tags and OS profile. The ID stays out of the evidence.
+func TestCloudMetadataAzureOCIOnlyID(t *testing.T) {
+	const vmID = "02aab8a4-74ef-476e-8182-f6d2ba4166a6"
+	const ocid = "ocid1.instance.oc1.eu-frankfurt-1.antheljtexample"
+	for _, tc := range []struct {
+		name, path, query, hdr, val, body, id string
+		set                                   func(e *check.Env, u string)
+	}{
+		{"azure", "/metadata/instance/compute/vmId", "api-version=2021-02-01&format=text", "Metadata", "true", vmID + "\n",
+			"cloud.metadata.azure", func(e *check.Env, u string) { e.IMDS.Azure = u }},
+		{"oci", "/opc/v2/instance/id", "", "Authorization", "Bearer Oracle", ocid,
+			"cloud.metadata.oci", func(e *check.Env, u string) { e.IMDS.OCI = u }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var mu sync.Mutex
+			var reqs []string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				reqs = append(reqs, r.URL.RequestURI())
+				mu.Unlock()
+				if r.Header.Get(tc.hdr) != tc.val || r.URL.Path != tc.path || r.URL.RawQuery != tc.query {
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer srv.Close()
+			env := testEnv(t)
+			tc.set(env, srv.URL)
+			fs, err := CloudMetadata{}.Run(context.Background(), env)
+			if err != nil || len(fs) != 1 || fs[0].ID != tc.id || fs[0].Severity != check.Medium {
+				t.Fatalf("got %v %v", findingIDs(fs), err)
+			}
+			if strings.Contains(fs[0].Evidence, vmID) || strings.Contains(fs[0].Evidence, "ocid1") {
+				t.Errorf("instance ID in evidence: %q", fs[0].Evidence)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if len(reqs) != 1 {
+				t.Errorf("requests %v, want only the ID endpoint", reqs)
+			}
+		})
 	}
 }
 
-func TestCloudMetadataOCI(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer Oracle" || r.URL.Path != "/opc/v2/instance/" {
-			w.WriteHeader(http.StatusUnauthorized)
-			return
+// A JSON document, an HTML page or another cloud's ID on the ID endpoint
+// is not taken for Azure's VM ID or an OCI instance OCID.
+func TestCloudMetadataAzureOCILookAlikes(t *testing.T) {
+	for _, body := range []string{
+		`{"compute":{"vmId":"02aab8a4-74ef-476e-8182-f6d2ba4166a6"}}`,
+		"<html>02aab8a4-74ef-476e-8182-f6d2ba4166a6</html>",
+		"i-0123456789abcdef0",
+		"ocid1.compartment.oc1..aaaaexample",
+		"ocid1.instance.oc1.x y",
+		"",
+	} {
+		if azureVMID(body) || ociInstanceIDRe.MatchString(strings.TrimSpace(body)) {
+			t.Errorf("accepted %q", body)
 		}
-		_, _ = w.Write([]byte(`{"compartmentId":"ocid1.compartment.oc1..aaaa","id":"ocid1.instance.oc1.eu-frankfurt-1.bbbb","region":"eu-frankfurt-1"}`))
-	}))
-	defer srv.Close()
-	env := testEnv(t)
-	env.IMDS.OCI = srv.URL
-	fs, err := CloudMetadata{}.Run(context.Background(), env)
-	if err != nil || len(fs) != 1 || fs[0].ID != "cloud.metadata.oci" || fs[0].Severity != check.Medium {
-		t.Fatalf("got %v %v", findingIDs(fs), err)
 	}
-	if strings.Contains(fs[0].Evidence, "ocid1") {
-		t.Errorf("instance identifiers in evidence: %q", fs[0].Evidence)
+	if !azureVMID(" 02AAB8A4-74EF-476E-8182-F6D2BA4166A6\r\n") || !ociInstanceIDRe.MatchString("ocid1.instance.oc1.phx.anyhqljt5example") {
+		t.Error("real IDs rejected")
 	}
 }
 

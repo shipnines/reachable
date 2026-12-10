@@ -1065,3 +1065,9 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: `TestProbeNetdata` (positive, six look-alikes, 401), fuzz seed and list entry; mutation-checked. Catalog, docs/checks.md, README, CHANGELOG updated.
 - 2026-12-10T04:52Z loop A: done (Netdata).
 - 2026-12-10T04:54Z loop A: in progress — gap: cAdvisor API reachable (every container on the node listed)
+
+## 2026-12-10 — loop B (review: Azure/OCI metadata fetch, safety rule 3)
+
+- Bug (safety rule 3): `cloud.metadata` fetched Azure's full `/metadata/instance` document (compute.userData, tags, osProfile) and OCI's full `/opc/v2/instance/` document (`metadata.user_data` = cloud-init, often with bootstrap secrets). Nothing was printed, but the secrets were fetched. Both now ask only for the instance ID — Azure `/metadata/instance/compute/vmId?api-version=2021-02-01&format=text` (bare UUID), OCI `/opc/v2/instance/id` (`ocid1.instance.…`) — like the DigitalOcean/Hetzner probes; IDs not recorded. Finding IDs and severities unchanged.
+- Tests: `TestCloudMetadataAzureOCIOnlyID` (exactly one request, to the ID endpoint with the right header and query; ID not in evidence) replaces the two document tests; `TestCloudMetadataAzureOCILookAlikes` (JSON document, HTML, AWS instance ID, compartment OCID, OCID with space, empty). Block-page and dead-host tests still pass. CHANGELOG also notes this session's three network fixes.
+- 2026-12-10T04:54Z loop B: done (Azure/OCI metadata fetch).

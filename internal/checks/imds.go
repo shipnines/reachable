@@ -2,7 +2,6 @@ package checks
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -291,9 +290,11 @@ func probeAzure(ctx context.Context, env *check.Env) ([]check.Finding, bool) {
 	if base == "" {
 		return nil, false
 	}
+	// Only the VM ID: the full /metadata/instance document carries
+	// compute.userData, tags and the OS profile, which can hold secrets.
 	code, body, err := get(ctx, env.InsecureHTTP, http.MethodGet,
-		base+"/metadata/instance?api-version=2021-02-01", map[string]string{"Metadata": "true"})
-	if err != nil || code != http.StatusOK || !azureInstance(body) {
+		base+"/metadata/instance/compute/vmId?api-version=2021-02-01&format=text", map[string]string{"Metadata": "true"})
+	if err != nil || code != http.StatusOK || !azureVMID(body) {
 		return nil, false
 	}
 	return []check.Finding{{
@@ -301,7 +302,7 @@ func probeAzure(ctx context.Context, env *check.Env) ([]check.Finding, bool) {
 		Severity:    check.Medium,
 		Title:       "Azure instance metadata service is reachable",
 		Impact:      "Code running here can query instance metadata and may request managed identity tokens.",
-		Evidence:    "GET " + base + "/metadata/instance returned 200",
+		Evidence:    "GET " + base + "/metadata/instance/compute/vmId returned a VM ID (ID not recorded, instance document not requested)",
 		Remediation: "Block pod access to 169.254.169.254 and use Azure Workload Identity.",
 	}}, true
 }
@@ -312,16 +313,20 @@ func gcpFlavor(h http.Header) bool {
 	return h.Get("Metadata-Flavor") == "Google"
 }
 
-// azureInstance reports whether body is an Azure IMDS instance document
-// (a JSON object with a "compute" section).
-func azureInstance(body string) bool {
-	var doc struct {
-		Compute json.RawMessage `json:"compute"`
-	}
-	return json.Unmarshal([]byte(body), &doc) == nil && len(doc.Compute) > 0 && string(doc.Compute) != "null"
+// azureVMIDRe matches the text reply of /metadata/instance/compute/vmId:
+// a bare UUID.
+var azureVMIDRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// azureVMID reports whether body is an Azure IMDS VM ID.
+func azureVMID(body string) bool {
+	return azureVMIDRe.MatchString(strings.TrimSpace(body))
 }
 
-// probeOCI asks Oracle Cloud's IMDSv2 for the instance document. The
+// ociInstanceIDRe matches the text reply of /opc/v2/instance/id: an
+// instance OCID.
+var ociInstanceIDRe = regexp.MustCompile(`^ocid1\.instance\.[a-z0-9][a-z0-9.-]{8,250}$`)
+
+// probeOCI asks Oracle Cloud's IMDSv2 for the instance OCID. The
 // "Authorization: Bearer Oracle" header is the fixed value every OCI SDK
 // sends to mark a metadata request, not a credential. Instance principal
 // certificates (/opc/v2/identity) are never requested.
@@ -330,16 +335,11 @@ func probeOCI(ctx context.Context, env *check.Env) ([]check.Finding, bool) {
 	if base == "" {
 		return nil, false
 	}
-	code, body, err := get(ctx, env.InsecureHTTP, http.MethodGet, base+"/opc/v2/instance/",
+	// Only the instance OCID: the full /opc/v2/instance/ document carries
+	// metadata.user_data (cloud-init, often with bootstrap secrets).
+	code, body, err := get(ctx, env.InsecureHTTP, http.MethodGet, base+"/opc/v2/instance/id",
 		map[string]string{"Authorization": "Bearer Oracle"})
-	if err != nil || code != http.StatusOK {
-		return nil, false
-	}
-	var doc struct {
-		CompartmentID string `json:"compartmentId"`
-		ID            string `json:"id"`
-	}
-	if json.Unmarshal([]byte(body), &doc) != nil || !strings.HasPrefix(doc.CompartmentID, "ocid1.") || !strings.HasPrefix(doc.ID, "ocid1.instance.") {
+	if err != nil || code != http.StatusOK || !ociInstanceIDRe.MatchString(strings.TrimSpace(body)) {
 		return nil, false
 	}
 	return []check.Finding{{
@@ -348,7 +348,7 @@ func probeOCI(ctx context.Context, env *check.Env) ([]check.Finding, bool) {
 		Title:    "Oracle Cloud instance metadata service is reachable",
 		Impact: "Code running here can query instance metadata and, if the node is in a dynamic group with IAM policies, " +
 			"obtain instance principal credentials for the node.",
-		Evidence:    "GET " + base + "/opc/v2/instance/ returned the instance document (identity certificates not requested)",
+		Evidence:    "GET " + base + "/opc/v2/instance/id returned an instance OCID (ID not recorded; instance document and identity certificates not requested)",
 		Remediation: "Block pod access to 169.254.169.254 with a NetworkPolicy, keep node dynamic-group policies minimal, and use OKE Workload Identity for pods.",
 	}}, true
 }
