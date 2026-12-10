@@ -29,6 +29,7 @@ func TestProbeAdminEndpoints(t *testing.T) {
 		{"haproxy", probeHAProxyStats, "/stats", `<html><head><title>Statistics Report for HAProxy on secret-lb</title></head></html>`, "network.unauth_services.haproxy_stats", check.Low, "secret-lb"},
 		{"actuator", probeSpringActuator, "/actuator", `{"_links":{"self":{"href":"http://secret-app/actuator"},"health":{},"env":{},"heapdump":{},"loggers":{}}}`, "network.unauth_services.spring_actuator", check.High, "secret-app"},
 		{"linkerd", probeLinkerdAdmin, "/ready", "ready\n", "network.unauth_services.linkerd_admin", check.Info, ""},
+		{"alertmanager", probeAlertmanager, "/api/v2/receivers", `[{"name":"secret-pager"},{"name":"null"}]`, "network.unauth_services.alertmanager", check.Medium, "secret-pager"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -153,5 +154,25 @@ func TestProbeHAProxyStatsAdmin(t *testing.T) {
 	f, err := probeHAProxyStats(context.Background(), testEnv(t), addr)
 	if err != nil || f == nil || f.Severity != check.Medium || !strings.Contains(f.Evidence, "stats admin") {
 		t.Fatalf("admin page: %+v %v", f, err)
+	}
+}
+
+// Look-alikes on 9093: other JSON lists of named objects, an empty list.
+func TestProbeAlertmanagerLookAlikes(t *testing.T) {
+	for _, body := range []string{`[]`, `[{"name":"a","id":1}]`, `[{"name":""}]`, `[{"name":1}]`, `[{"title":"a"}]`, `{"name":"a"}`, `[{"name":"a"},{}]`} {
+		addr, _ := httpFixture(t, "/api/v2/receivers", http.StatusOK, body)
+		if f, _ := probeAlertmanager(context.Background(), testEnv(t), addr); f != nil {
+			t.Errorf("%s reported: %+v", body, f)
+		}
+	}
+	addr, _ := httpFixture(t, "/api/v2/receivers", http.StatusOK, `[{"name":"default"}]`)
+	f, err := ProbeByName(context.Background(), testEnv(t), "alertmanager", addr)
+	if err != nil || len(f) != 1 || !strings.Contains(f[0].Evidence, "1 receiver(s)") {
+		t.Fatalf("single receiver: %+v %v", f, err)
+	}
+	for _, p := range probes {
+		if p.name == "alertmanager" && !containsInt(p.ports, 9093) {
+			t.Errorf("alertmanager not on 9093: %v", p.ports)
+		}
 	}
 }

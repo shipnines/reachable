@@ -81,7 +81,11 @@ func FuzzHTTPProbeBodies(f *testing.F) {
 		`<ListAllMyBucketsResult><Bucket>`, `{"_links":{"env":{}}}`, `{"http":{},"features":{}}`, "1\n", `{"repositories":null}`,
 		`[{"project_id":1}]`, `[{"format":"maven2"}]`, `{"dags":[],"total_entries":0}`, `{"kind":"APIGroup","name":"tekton.dev"}`,
 		`{"experiments":[]}`, `{"command_line_options":{}}`, `[{"hostname":"x"}]`, "Statistics Report HAProxy", "ready",
-		`{"status":"success","data":{"version":"2.53.0\n\u001b[31m","goVersion":"go1.22"}}`} {
+		`{"status":"success","data":{"version":"2.53.0\n\u001b[31m","goVersion":"go1.22"}}`,
+		`{"clusterInfo":{"resourceManagerVersion":"3.3.6\n"}}`, `{"action":"ErrorResponse","serverSparkVersion":"3.5\r\n"}`,
+		"ACL support disabled", `["_users"]`, `{"responseHeader":{"status":0},"status":{"a":{}}}`,
+		`{"value":{"ready":true,"message":"Selenium Grid ready."}}`, `{"refresh-interval":3000,"flink-version":"1.18\n1","features":{"web-submit":true}}`,
+		`[{"name":"default"}]`} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, body string) {
@@ -95,7 +99,8 @@ func FuzzHTTPProbeBodies(f *testing.F) {
 			switch p.name {
 			case "ollama", "openai-api", "jupyter", "mlflow", "s3", "clickhouse", "influxdb", "envoy-admin", "istiod-debug",
 				"traefik-api", "haproxy-stats", "spring-actuator", "linkerd-admin", "docker-registry", "harbor", "nexus",
-				"airflow", "tekton-dashboard", "grafana", "jenkins", "kibana", "argocd", "k8s-dashboard", "prometheus":
+				"airflow", "tekton-dashboard", "grafana", "jenkins", "kibana", "argocd", "k8s-dashboard", "prometheus",
+				"yarn", "spark-rest", "nomad", "couchdb", "solr", "selenium-grid", "flink", "alertmanager":
 			default:
 				continue
 			}

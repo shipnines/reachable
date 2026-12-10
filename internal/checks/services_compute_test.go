@@ -140,3 +140,30 @@ func TestComputeProbesRegistered(t *testing.T) {
 		t.Errorf("probe %s not registered", name)
 	}
 }
+
+// Remote version strings reach evidence through truncate: control
+// characters must not survive, and cuts must not split a rune.
+func TestTruncateOneLine(t *testing.T) {
+	cases := []struct {
+		in   string
+		n    int
+		want string
+	}{
+		{"3.3.6", 40, "3.3.6"},
+		{"3.3.6\n\x1b[31mINJECTED\r", 40, "3.3.6[31mINJECTED"},
+		{"abcdef", 3, "abc…"},
+		{"abécd", 3, "ab…"},
+		{"a\xffb", 10, "ab"},
+		{"x\u0085y z", 10, "xy z"},
+	}
+	for _, c := range cases {
+		if got := truncate(c.in, c.n); got != c.want {
+			t.Errorf("truncate(%q, %d) = %q, want %q", c.in, c.n, got, c.want)
+		}
+	}
+	addr, _ := httpFixture(t, "/ws/v1/cluster/info", http.StatusOK, `{"clusterInfo":{"resourceManagerVersion":"3.3.6\n## fake heading"}}`)
+	f, err := probeYARN(context.Background(), testEnv(t), addr)
+	if err != nil || f == nil || strings.ContainsAny(f.Evidence, "\r\n") {
+		t.Fatalf("yarn evidence: %+v %v", f, err)
+	}
+}

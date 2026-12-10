@@ -75,6 +75,7 @@ var probes = []probe{
 	{"haproxy-stats", []int{8404, 1936}, probeHAProxyStats},
 	{"spring-actuator", []int{8080, 8081}, probeSpringActuator},
 	{"linkerd-admin", []int{4191}, probeLinkerdAdmin},
+	{"alertmanager", []int{9093}, probeAlertmanager},
 	// Registries and CI/CD.
 	{"docker-registry", []int{5000}, probeDockerRegistry},
 	{"harbor", []int{443, 80}, probeHarbor},

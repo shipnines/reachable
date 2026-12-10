@@ -775,3 +775,10 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: three open cases (web submit on/off, pre-1.10 reply without `features`) and three look-alikes (History Server, no version, a non-Flink `/config`) in the compute probe tables; registration test updated. Catalog, docs, README, CHANGELOG updated.
 - 2026-12-10T03:25Z loop A: done (Flink).
 - 2026-12-10T03:26Z loop A: in progress — gap: Prometheus Alertmanager API without authentication (silences hide alerts)
+
+## 2026-12-10 — loop A (gap: Alertmanager; bug: control characters in evidence)
+
+- Gap: Prometheus Alertmanager (9093) has no authentication of its own; an open API lets anyone create silences so alerts about an intrusion never reach a person, and read every active alert. New probe `alertmanager`: one `GET /api/v2/receivers` (names only; counted, not recorded); medium when the reply is a non-empty list of `{"name": …}` objects. `/api/v2/status` (full configuration with notification URLs and credentials) is never requested. `TestProbeAlertmanagerLookAlikes` + admin table case.
+- Test gap: `FuzzHTTPProbeBodies` skipped the YARN, Spark, Nomad, CouchDB, Solr, Selenium Grid and new Flink/Alertmanager probes. Added with seeds; the new seeds immediately found the bug below.
+- Bug: `truncate` (used for remote YARN/Spark/Flink versions and RBAC `evaluationError`) passed newlines and escape sequences into evidence and could cut inside a UTF-8 character. It now drops C0/C1 control characters and invalid UTF-8 and cuts on a rune boundary. `TestTruncateOneLine` (fails before). 40 s fuzz run clean.
+- 2026-12-10T03:29Z loop A: done (Alertmanager, truncate).

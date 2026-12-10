@@ -157,3 +157,36 @@ func probeLinkerdAdmin(ctx context.Context, env *check.Env, addr string) (*check
 		Remediation: "Restrict port 4191 to the monitoring system with NetworkPolicy.",
 	}, nil
 }
+
+// probeAlertmanager lists the configured receivers of a Prometheus
+// Alertmanager: names only, unlike /api/v2/status, whose reply carries the
+// whole configuration (notification URLs and credentials) and is never
+// requested. Alertmanager has no authentication of its own; an open API
+// lets anyone create silences, so alerts about an intrusion never reach a
+// person. Alertmanager always has at least one receiver (the root route's),
+// so an empty list or any other shape is not reported.
+func probeAlertmanager(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/api/v2/receivers", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	var receivers []map[string]json.RawMessage
+	if json.Unmarshal([]byte(body), &receivers) != nil || len(receivers) == 0 {
+		return nil, nil
+	}
+	for _, r := range receivers {
+		var name string
+		if len(r) != 1 || json.Unmarshal(r["name"], &name) != nil || name == "" {
+			return nil, nil
+		}
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.alertmanager",
+		Severity: check.Medium,
+		Title:    "Alertmanager API answers without authentication",
+		Impact: "Anyone who reaches it can create silences that stop alerts (including alerts about this intrusion) from " +
+			"reaching anyone, expire existing silences, and read every active alert with its labels, which map the infrastructure.",
+		Evidence:    fmt.Sprintf("%s -> 200 without credentials (%d receiver(s); names not recorded; /api/v2/status not requested)", url, len(receivers)),
+		Remediation: "Put Alertmanager behind an authenticating proxy or enable its web basic auth (--web.config.file with basic_auth_users) and TLS, and restrict port 9093 with NetworkPolicy to Prometheus and operators.",
+	}, nil
+}

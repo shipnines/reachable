@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rsk0-app/reachable/internal/check"
 )
@@ -563,9 +564,22 @@ func dedupe(sorted []string) []string {
 	return out
 }
 
+// truncate makes s safe for one-line evidence: control characters
+// (newlines, terminal escapes) and invalid UTF-8 from remote replies are
+// dropped, and the result is cut to at most n bytes on a rune boundary.
 func truncate(s string, n int) string {
+	s = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) || r == utf8.RuneError {
+			return -1
+		}
+		return r
+	}, s)
 	if len(s) <= n {
 		return s
 	}
-	return s[:n] + "…"
+	cut := n
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "…"
 }
