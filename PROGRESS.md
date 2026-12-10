@@ -882,3 +882,8 @@ Newest entries at the bottom. One entry per iteration.
 - Reviewed without changes: notify (only IDs/titles/severities; titles are built from local data, `clean` strips control chars and cuts on rune boundaries; errors name the host only; redirects not followed; retry on 429/5xx/network only). Noted, not changed: `GOOGLE_APPLICATION_CREDENTIALS` may point to an external_account (federation) config rather than a key; telling them apart needs reading the file, which the check deliberately does not.
 - 2026-12-10T03:50Z loop B: done (notify / --fix / workload identity review).
 - 2026-12-10T03:50Z loop B: in progress — review: host.cgroup_escape, host.kernel CVE table, --format text
+## 2026-12-10 — loop A (gap: Prometheus write APIs)
+
+- Gap: an open Prometheus was always medium, even with `--web.enable-admin-api` (delete all series, TSDB snapshots) or `--web.enable-lifecycle` (reload, shut down: monitoring and alerting go dark). After a valid buildinfo reply the probe now also reads `/api/v1/status/flags` (flag values only, no secrets; `/status/config` still never requested) and rates the finding high when either switch is on, naming it in the evidence. Same ID. Flags refused or malformed: medium as before.
+- Tests: `TestProbePrometheusWriteAPIs` (5 cases; fails before for admin/lifecycle). CHANGELOG updated.
+- 2026-12-10T03:51Z loop A: done (Prometheus write APIs).

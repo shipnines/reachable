@@ -546,17 +546,40 @@ func probePrometheus(ctx context.Context, env *check.Env, addr string) (*check.F
 	if json.Unmarshal([]byte(body), &info) != nil || info.Status != "success" || info.Data.Version == "" || info.Data.GoVersion == "" {
 		return nil, nil
 	}
-	version := info.Data.Version
-	if len(version) > 40 {
-		version = version[:40]
+	version := truncate(info.Data.Version, 40)
+	sev := check.Medium
+	impact := "Anyone here can query every metric and read the config and targets, which map the whole infrastructure; scrape configs sometimes contain credentials."
+	var extra []string
+	// Flag values only (paths, retention, switches): which write APIs are on.
+	base := strings.TrimSuffix(url, "/api/v1/status/buildinfo")
+	if code, body, err := httpProbe(ctx, env, base+"/api/v1/status/flags"); err == nil && code == http.StatusOK {
+		var flags struct {
+			Status string            `json:"status"`
+			Data   map[string]string `json:"data"`
+		}
+		if json.Unmarshal([]byte(body), &flags) == nil && flags.Status == "success" {
+			if flags.Data["web.enable-admin-api"] == "true" {
+				extra = append(extra, "admin API enabled")
+			}
+			if flags.Data["web.enable-lifecycle"] == "true" {
+				extra = append(extra, "lifecycle API enabled")
+			}
+		}
+	}
+	note := ""
+	if len(extra) > 0 {
+		sev = check.High
+		impact += " With the admin or lifecycle API on, anyone can also delete all stored series, write TSDB snapshots, " +
+			"or reload and shut down Prometheus, silencing monitoring and alerting."
+		note = "; " + strings.Join(extra, ", ")
 	}
 	return &check.Finding{
 		ID:          "network.unauth_services.prometheus",
-		Severity:    check.Medium,
+		Severity:    sev,
 		Title:       "Prometheus API answers without authentication",
-		Impact:      "Anyone here can query every metric and read the config and targets, which map the whole infrastructure; scrape configs sometimes contain credentials.",
-		Evidence:    fmt.Sprintf("%s -> 200 without credentials (Prometheus %q)", url, version),
-		Remediation: "Put Prometheus behind an authenticating proxy and restrict network access.",
+		Impact:      impact,
+		Evidence:    fmt.Sprintf("%s -> 200 without credentials (Prometheus %q%s)", url, version, note),
+		Remediation: "Put Prometheus behind an authenticating proxy (or --web.config.file basic auth), keep --web.enable-admin-api and --web.enable-lifecycle off, and restrict network access.",
 	}, nil
 }
 

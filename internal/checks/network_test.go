@@ -414,6 +414,48 @@ func TestProbePrometheus(t *testing.T) {
 	}
 }
 
+// Admin or lifecycle APIs raise an open Prometheus to high; the flags
+// endpoint is read for those two switches only.
+func TestProbePrometheusWriteAPIs(t *testing.T) {
+	for _, tc := range []struct {
+		name, flags string
+		sev         check.Severity
+		note        string
+	}{
+		{"defaults", `{"status":"success","data":{"web.enable-admin-api":"false","web.enable-lifecycle":"false"}}`, check.Medium, ""},
+		{"admin", `{"status":"success","data":{"web.enable-admin-api":"true","web.enable-lifecycle":"false"}}`, check.High, "admin API enabled"},
+		{"lifecycle", `{"status":"success","data":{"web.enable-lifecycle":"true"}}`, check.High, "lifecycle API enabled"},
+		{"flags refused", "", check.Medium, ""},
+		{"flags malformed", `{"status":"success","data":{"web.enable-admin-api":true}}`, check.Medium, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/api/v1/status/buildinfo":
+					w.Write([]byte(`{"status":"success","data":{"version":"2.53.0","goVersion":"go1.22.4"}}`))
+				case "/api/v1/status/flags":
+					if tc.flags == "" {
+						w.WriteHeader(http.StatusForbidden)
+						return
+					}
+					w.Write([]byte(tc.flags))
+				default:
+					t.Errorf("requested %s", r.URL.Path)
+					http.NotFound(w, r)
+				}
+			}))
+			defer srv.Close()
+			f, err := probePrometheus(context.Background(), testEnv(t), strings.TrimPrefix(srv.URL, "http://"))
+			if err != nil || f == nil || f.Severity != tc.sev {
+				t.Fatalf("got %+v %v", f, err)
+			}
+			if tc.note != "" && !strings.Contains(f.Evidence, tc.note) {
+				t.Errorf("evidence %q, want %q", f.Evidence, tc.note)
+			}
+		})
+	}
+}
+
 // Prometheus with web.config TLS: the plain-HTTP 400 must lead to https.
 func TestProbePrometheusTLS(t *testing.T) {
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
