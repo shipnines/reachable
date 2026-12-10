@@ -1266,3 +1266,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestRBACOperatorWorkloads` (11 shapes). README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T06:27Z loop C: done (gap: k8s.rbac operator workloads).
 - 2026-12-10T06:27Z loop C: in progress — gap: shareProcessNamespace exposes sidecar environments (/proc/<pid>/environ readable; open only, never read)
+
+## 2026-12-10 — loop A (gap: Dask distributed dashboard)
+
+- Gap (false negative, critical): Dask distributed was not probed. Its scheduler protocol has no authentication without mutual TLS, so any client that reaches the scheduler port submits pickled Python that the workers run. New probe `dask` on 8787: one `GET /json/identity.json` (streamed; keeps class, listen scheme/port and worker count — never the ID, worker addresses or task names). Plain tcp/ws/ucx scheduler: one connect without data to the scheduler port **on the dashboard's host** (the advertised IP is never dialled, so a hostile reply cannot choose where we connect) → critical if it accepts, medium if not; tls/wss/inproc → low.
+- Test: `TestProbeDask` (8 cases incl. cut reply, older Dask without n_workers, subclass, dial target recorded) and `TestProbeDaskLookalikes` (12 bodies + 404, none dial); fuzz seed and list entry; request-safety test covers it. Dial-target mutation caught. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T06:28Z loop A: done (gap: Dask dashboard).

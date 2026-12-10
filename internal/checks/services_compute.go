@@ -3,6 +3,8 @@ package checks
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -258,4 +260,108 @@ func probeWebHDFS(ctx context.Context, env *check.Env, addr string) (*check.Find
 		Evidence:    url + " -> 200 without credentials (root directory status" + children + "; names not requested)",
 		Remediation: "Enable Kerberos (hadoop.security.authentication=kerberos) with SPNEGO for the NameNode and HttpFS HTTP endpoints, set hadoop.http.authentication.simple.anonymous.allowed=false meanwhile, and restrict ports 9870/50070/14000 with NetworkPolicy.",
 	}, nil
+}
+
+// probeDask asks a Dask distributed dashboard (Bokeh, 8787) for the
+// scheduler's identity: its class, the address it listens on and the
+// worker count. The dashboard itself only shows tasks and workers, but
+// Dask's scheduler protocol has no authentication of its own: without TLS
+// (mutual TLS with client certificates is Dask's only access control) any
+// client that reaches the scheduler port can submit pickled Python
+// functions, which the workers run. When the scheduler listens on plain
+// TCP, one connect without data to that port on the dashboard's host tells
+// whether it is reachable from here; the scheduler's advertised IP is not
+// dialled (a hostile reply must not choose where we connect). The ID,
+// worker addresses and task names are not recorded.
+func probeDask(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/json/identity.json", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	// {"type":"Scheduler","id":"Scheduler-…","address":"tcp://10.0.0.5:8786","services":{"dashboard":8787},…,"n_workers":3,…,"workers":{…}}
+	dec := json.NewDecoder(strings.NewReader(body))
+	if !expectDelim(dec, '{') {
+		return nil, nil
+	}
+	var kind, address string
+	workers := -1
+	for (kind == "" || address == "" || workers < 0) && dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			break // cut at the read limit: keep what came before
+		}
+		var raw json.RawMessage
+		if dec.Decode(&raw) != nil {
+			break
+		}
+		switch key {
+		case "type":
+			_ = json.Unmarshal(raw, &kind)
+		case "address":
+			_ = json.Unmarshal(raw, &address)
+		case "n_workers":
+			var n int
+			if json.Unmarshal(raw, &n) == nil && n >= 0 {
+				workers = n
+			}
+		case "workers":
+			var m map[string]json.RawMessage
+			if workers < 0 && json.Unmarshal(raw, &m) == nil && m != nil {
+				workers = len(m)
+			}
+		}
+	}
+	scheme, hostPort, found := strings.Cut(address, "://")
+	if !strings.Contains(kind, "Scheduler") || !found || scheme == "" {
+		return nil, nil
+	}
+	count := ""
+	if workers >= 0 {
+		count = fmt.Sprintf("%d worker(s), ", workers)
+	}
+	evidence := url + " -> 200 without credentials (" + truncate(kind, 30) + ", " + count + "scheduler listens on " + truncate(scheme, 10) + "://"
+	f := &check.Finding{
+		ID:          "network.unauth_services.dask",
+		Remediation: "Run the scheduler with TLS and client certificates (distributed.comm.require-encryption plus tls ca-file/cert/key, or dask-gateway), keep the dashboard behind an authenticating proxy, and restrict ports 8786/8787 with NetworkPolicy.",
+	}
+	_, schedPort, perr := net.SplitHostPort(hostPort)
+	if p, aerr := strconv.Atoi(schedPort); perr != nil || aerr != nil || p < 1 || p > 65535 {
+		schedPort = ""
+	}
+	switch scheme {
+	case "tcp", "ws", "ucx":
+		dashHost, _, err := net.SplitHostPort(addr)
+		if err != nil || schedPort == "" {
+			return nil, nil
+		}
+		target := net.JoinHostPort(dashHost, schedPort)
+		dctx, cancel := context.WithTimeout(ctx, env.Timeout)
+		c, derr := env.Dial(dctx, "tcp", target)
+		cancel()
+		if derr == nil {
+			_ = c.Close()
+			f.Severity = check.Critical
+			f.Title = "Dask scheduler without TLS is reachable: submitted Python runs on its workers"
+			f.Impact = "Dask's scheduler protocol has no authentication without mutual TLS: anyone who reaches it can connect a " +
+				"client and submit any pickled Python function, which the workers run with their data, credentials and network access."
+			f.Evidence = evidence + "…:" + schedPort + ", " + "no TLS; " + target + " accepts connections; nothing submitted)"
+			return f, nil
+		}
+		f.Severity = check.Medium
+		f.Title = "Dask dashboard answers without authentication; its scheduler listens without TLS"
+		f.Impact = "The dashboard shows every task and worker. The scheduler it serves uses plain " + truncate(scheme, 10) + " without " +
+			"authentication: whoever reaches the scheduler's own address can submit Python that the workers run. It was not reachable " +
+			"on the dashboard's host from here."
+		f.Evidence = evidence + "…:" + schedPort + ", no TLS; " + target + " not reachable from here)"
+		return f, nil
+	default:
+		// tls/wss: mutual TLS with client certificates; inproc: not on the
+		// network. The dashboard alone shows tasks and workers.
+		f.Severity = check.Low
+		f.Title = "Dask dashboard answers without authentication"
+		f.Impact = "Anyone who reaches it sees the cluster's workers, task names and progress. The scheduler itself is not on plain TCP " +
+			"(TLS, which Dask uses with client certificates, or in-process)."
+		f.Evidence = evidence + "…)"
+		return f, nil
+	}
 }
