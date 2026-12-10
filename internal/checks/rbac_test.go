@@ -415,7 +415,7 @@ func TestRBACPodModifyAndPortForward(t *testing.T) {
 
 // TestRBACWildcardScope: a wildcard is rated by what it covers. `*` verbs on
 // leases (leader election) or events were reported critical "takeover"
-// before; they are hygiene. `*` on secrets is as bad as reading secrets,
+// before; they are hygiene. `*` on secrets is token minting (create + get),
 // `*` on `*` is critical.
 func TestRBACWildcardScope(t *testing.T) {
 	cases := []struct {
@@ -427,7 +427,7 @@ func TestRBACWildcardScope(t *testing.T) {
 		{"events all verbs", `{"verbs":["*"],"apiGroups":[""],"resources":["events"]}`, check.Low},
 		{"all resources of a CRD group", `{"verbs":["get","list","watch"],"apiGroups":["monitoring.coreos.com"],"resources":["*"]}`, check.Low},
 		{"configmaps all verbs", `{"verbs":["*"],"apiGroups":[""],"resources":["configmaps"]}`, check.Low},
-		{"secrets all verbs", `{"verbs":["*"],"apiGroups":[""],"resources":["secrets"]}`, check.High},
+		{"secrets all verbs (create + get mints tokens)", `{"verbs":["*"],"apiGroups":[""],"resources":["secrets"]}`, check.Critical},
 		{"named secret all verbs", `{"verbs":["*"],"apiGroups":[""],"resources":["secrets"],"resourceNames":["app-tls"]}`, check.Medium},
 		{"pods all verbs", `{"verbs":["*"],"apiGroups":[""],"resources":["pods"]}`, check.Critical},
 		{"core list everything", `{"verbs":["list","watch"],"apiGroups":[""],"resources":["*"]}`, check.High},
@@ -505,5 +505,42 @@ func TestRBACCSRApprove(t *testing.T) {
 		if f.ID == "k8s.rbac.wildcard" && f.Severity != check.Low {
 			t.Fatalf("wildcard on approval alone: %v", f.Severity)
 		}
+	}
+}
+
+// create + read on secrets is token minting for any ServiceAccount in
+// scope (service-account-token Secrets); either alone is not.
+func TestRBACSecretTokenMint(t *testing.T) {
+	const create = `{"verbs":["create"],"apiGroups":[""],"resources":["secrets"]}`
+	const read = `{"verbs":["get"],"apiGroups":[""],"resources":["secrets"]}`
+	const readNamed = `{"verbs":["get"],"apiGroups":[""],"resources":["secrets"],"resourceNames":["app-config"]}`
+	cases := []struct {
+		name  string
+		rules []string
+		want  bool
+		sev   check.Severity
+	}{
+		{"create and get", []string{create, read}, true, check.Critical},
+		{"one rule", []string{`{"verbs":["create","list"],"apiGroups":[""],"resources":["secrets"]}`}, true, check.Critical},
+		{"create only", []string{create}, false, 0},
+		{"read only", []string{read}, false, 0},
+		{"read named", []string{create, readNamed}, true, check.Medium},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := analyzeRules(&RulesReview{Namespace: "app", ResourceRules: mustRules(t, tc.rules...)})
+			var got *check.Finding
+			for i := range fs {
+				if fs[i].ID == "k8s.rbac.secret_token_mint" {
+					got = &fs[i]
+				}
+			}
+			if (got != nil) != tc.want {
+				t.Fatalf("secret_token_mint = %v, want %v (%v)", got != nil, tc.want, findingIDs(fs))
+			}
+			if got != nil && got.Severity != tc.sev {
+				t.Fatalf("severity %v, want %v", got.Severity, tc.sev)
+			}
+		})
 	}
 }

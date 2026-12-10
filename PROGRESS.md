@@ -720,3 +720,9 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: two open cases and two look-alikes added to the compute probe tables; registration test updated. Catalog, docs, README, CHANGELOG updated.
 - 2026-12-10T02:46Z loop A: done (Selenium Grid).
 - 2026-12-10T02:47Z loop A: in progress — gap: k8s.rbac create+read secrets mints ServiceAccount tokens
+
+## 2026-12-10 — loop A (gap: token minting via service-account-token Secrets)
+
+- Gap: create + get/list/watch on `secrets` was reported only as `secrets_read` (high). Manually created `kubernetes.io/service-account-token` Secrets are still filled in by the token controller with a non-expiring token for the annotated ServiceAccount, so the pair is token minting for any account in scope, like `serviceaccount_token`. New `k8s.rbac.secret_token_mint` (critical, via the `also` second-permission mechanism; medium when either side is limited by resourceNames), in `token_to_cluster_admin`. `*` verbs on secrets therefore rate the wildcard critical (test expectation updated).
+- Test: `TestRBACSecretTokenMint` (5 cases). Catalog, docs, README, CHANGELOG updated.
+- 2026-12-10T02:48Z loop A: done (secret_token_mint).

@@ -286,6 +286,16 @@ var dangerousRBAC = []rbacRule{
 		verbs:       []string{"create"}, group: "", resources: []string{"serviceaccounts/token"},
 	},
 	{
+		id: "secret_token_mint", sev: check.Critical,
+		title:       "ServiceAccount can mint tokens through service-account-token Secrets",
+		impact:      "Creating a Secret of type kubernetes.io/service-account-token annotated with any ServiceAccount's name makes the token controller fill in a long-lived, non-expiring token for that account, which the attacker then reads: the permissions of the most privileged ServiceAccount in scope.",
+		remediation: "Remove create on secrets (or get/list/watch on secrets) from this ServiceAccount; with both, limit them with resourceNames to the Secrets the workload manages.",
+		verbs:       []string{"create"}, group: "", resources: []string{"secrets"},
+		also: &rbacRule{
+			verbs: []string{"get", "list", "watch"}, group: "", resources: []string{"secrets"},
+		},
+	},
+	{
 		id: "ephemeral_containers", sev: check.Critical,
 		title:       "ServiceAccount can add ephemeral containers to pods",
 		impact:      "update/patch on pods/ephemeralcontainers injects a container with an attacker-chosen image and command into a running pod, which then runs with that pod's volumes, ServiceAccount token and network (and as privileged without Pod Security admission).",

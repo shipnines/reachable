@@ -88,6 +88,8 @@ var (
 		// Mint a token for any ServiceAccount in scope, including the
 		// controllers' and other workloads' more privileged ones.
 		"k8s.rbac.serviceaccount_token",
+		// Have the token controller fill a service-account-token Secret.
+		"k8s.rbac.secret_token_mint",
 		// Sign a client certificate for system:masters.
 		"k8s.rbac.csr_approve",
 	}
