@@ -74,6 +74,7 @@ public interface.
 
 ### Added
 
+- `network.unauth_services.chartmuseum` (high, port 8080): ChartMuseum `/api/charts` answering without authentication — its API uploads (and by default deletes) chart versions, so anyone who reaches it decides what the next `helm upgrade` or GitOps sync from it deploys. Charts counted only; empty repositories are not reported.
 - `network.unauth_services.triton` (port 8000): NVIDIA Triton Inference Server metadata (`/v2`) answering without authentication — medium (inference on every model), high when the model repository extension is listed (unload/load models); the shared-memory extensions are called out. Models are not listed and nothing is loaded.
 - `network.unauth_services.zookeeper_admin` (low, port 8080): ZooKeeper AdminServer (`/commands/srvr`; version and znode count) answering without authentication — on by default since 3.5 and open even where four-letter words are disabled on the client port; configuration, environment, client and session dumps are readable. `envi`, `dump`, `conf` and the write commands are never requested.
 - Attack paths: `network.unauth_services.nifi` and `n8n_uninitialized` join "Run commands in other pods"; `kafka_rest` and `pulsar_admin` join "Dump an unauthenticated data store" (with egress).

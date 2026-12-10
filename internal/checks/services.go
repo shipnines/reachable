@@ -114,6 +114,7 @@ var probes = []probe{
 	{"zipkin", []int{9411}, probeZipkin},
 	// Registries and CI/CD.
 	{"docker-registry", []int{5000}, probeDockerRegistry},
+	{"chartmuseum", []int{8080}, probeChartMuseum},
 	{"harbor", []int{443, 80}, probeHarbor},
 	{"nexus", []int{8081}, probeNexus},
 	{"argo-workflows", []int{2746}, probeArgoWorkflows},
