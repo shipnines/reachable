@@ -62,3 +62,41 @@ func TestProbeVMSelect(t *testing.T) {
 		}
 	}
 }
+
+// vmagentIndex is the shape of vmagent's root page.
+const vmagentIndex = `<h2>vmagent</h2>See docs at <a href='https://docs.victoriametrics.com/vmagent/'>https://docs.victoriametrics.com/vmagent/</a></br>` +
+	`Useful endpoints:</br><a href="targets">targets</a> - status for discovered active targets</br>` +
+	`<a href="service-discovery">service-discovery</a> - labels before and after relabeling for discovered targets</br>` +
+	`<a href="config">config</a> - -promscrape.config contents</br><a href="metrics">metrics</a> - internal metrics</br>`
+
+func TestProbeVMAgent(t *testing.T) {
+	// Current docs links, and the older vmagent.html form.
+	for _, body := range []string{vmagentIndex, strings.ReplaceAll(vmagentIndex, "vmagent/'", "vmagent.html'")} {
+		f, err := probeVMAgent(context.Background(), testEnv(t), jsonServer(t, "/", 200, body))
+		if err != nil || f == nil || f.ID != "network.unauth_services.vmagent" || f.Severity != check.Medium {
+			t.Fatalf("got %+v, %v", f, err)
+		}
+	}
+}
+
+func TestProbeVMAgentLookalikes(t *testing.T) {
+	for _, c := range []struct {
+		code int
+		body string
+	}{
+		{200, vmIndex},            // single-node VictoriaMetrics is its own probe
+		{200, `<h2>vmagent</h2>`}, // no docs link or endpoint index
+		{200, `<h1>vmagent</h1> docs.victoriametrics.com/vmagent targets`}, // other heading
+		{200, `vmagent docs.victoriametrics.com/vmagent targets`},          // text, not the page
+		{200, `<h2>vmagent</h2> docs.victoriametrics.com/vmagent/`},        // no endpoint index
+		{200, `<h2>vmalert</h2>See docs at <a href='https://docs.victoriametrics.com/vmalert/'></a> targets`},
+		{401, vmagentIndex}, {403, vmagentIndex}, {302, vmagentIndex}, {404, vmagentIndex},
+	} {
+		if f, _ := probeVMAgent(context.Background(), testEnv(t), jsonServer(t, "/", c.code, c.body)); f != nil {
+			t.Errorf("%d %.40s: unexpected finding", c.code, c.body)
+		}
+	}
+	if f, _ := probeVictoriaMetrics(context.Background(), testEnv(t), jsonServer(t, "/", 200, vmagentIndex)); f != nil {
+		t.Errorf("single-node probe matched vmagent's page: %+v", f)
+	}
+}

@@ -1569,3 +1569,10 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeLivy` (one request; session details in a server that ignores size= must not leak; empty server), `TestProbeLivyNotOpen` (13 replies: Kerberos 401, proxy 403, wrong shapes/types/offset), `TestAttackPathLivy`; fuzz list and seed (fuzzed 6 s). README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T07:47Z loop B: done (gap: Apache Livy).
 - 2026-12-10T07:49Z loop B: in progress — gap: RStudio Server with authentication disabled (8787; rocker DISABLE_AUTH=true: R console and terminal = code execution)
+- 2026-12-10T07:51Z loop B: dropped (gap: RStudio Server) — every non-auth request, including GET /, is proxied to the user's R session and launches one when none runs; no side-effect-free path confirms auth-none, so it is not probed.
+
+## 2026-12-10 — loop B (gap: vmagent)
+
+- Gap (false negative, from loop C's ideas list): vmagent (8429) was not probed. Its HTTP server has no authentication unless -httpAuth.* is set: scrape targets with labels, the scrape config, push endpoints that forward samples to storage, and /-/reload. New probe `vmagent` → medium `network.unauth_services.vmagent`: one `GET /`; the page must carry the `<h2>vmagent</h2>` heading, the vmagent docs link and the endpoint index. Nothing else is requested. No attack path (like Prometheus: a read-mostly metrics plane).
+- Test: `TestProbeVMAgent` (current and .html docs links), `TestProbeVMAgentLookalikes` (single-node page, vmalert, partial pages, 401/403/302/404; the single-node probe must not match vmagent's page); fuzz list (fuzzed 5 s); targets, service-discovery and Influx write paths added to the request guard. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T07:51Z loop B: done (gap: vmagent).

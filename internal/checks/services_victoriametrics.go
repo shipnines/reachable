@@ -67,3 +67,31 @@ func probeVMSelect(ctx context.Context, env *check.Env, addr string) (*check.Fin
 		Remediation: "Put vmauth with per-user auth in front of vmselect, set -deleteAuthKey, never expose port 8481 directly, and restrict it with NetworkPolicy to vmauth and Grafana.",
 	}, nil
 }
+
+// probeVMAgent reads vmagent's root page, an index of its HTTP endpoints
+// headed "vmagent". vmagent's HTTP server has no authentication unless
+// -httpAuth.* is set: the same port lists every scrape target with its
+// labels (internal hosts, ports and paths), shows the scrape configuration,
+// accepts metrics on its push endpoints (Prometheus remote write, Influx
+// line protocol, /api/v1/import) and forwards them to the remote storage,
+// and reloads the configuration on /-/reload. Only the index is read.
+func probeVMAgent(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	if !strings.Contains(body, "<h2>vmagent</h2>") || !strings.Contains(body, "docs.victoriametrics.com/vmagent") ||
+		!strings.Contains(body, "targets") {
+		return nil, nil
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.vmagent",
+		Severity: check.Medium,
+		Title:    "vmagent answers without authentication",
+		Impact: "Anyone who reaches it can list every scrape target with its labels (a map of internal hosts, ports and paths), read " +
+			"the scrape configuration, push fake samples that vmagent forwards to the metrics storage (firing or hiding alerts), " +
+			"and trigger configuration reloads.",
+		Evidence:    url + " -> 200 without credentials (vmagent index page; targets, config and push endpoints not requested)",
+		Remediation: "Set -httpAuth.username/-httpAuth.password (and -reloadAuthKey, -configAuthKey), or keep -httpListenAddr on 127.0.0.1 and restrict port 8429 with NetworkPolicy to the scrapers that need it.",
+	}, nil
+}

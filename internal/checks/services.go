@@ -115,6 +115,7 @@ var probes = []probe{
 	{"mimir", []int{8080, 9009}, probeMimir},
 	{"victoriametrics", []int{8428}, probeVictoriaMetrics},
 	{"vmselect", []int{8481}, probeVMSelect},
+	{"vmagent", []int{8429}, probeVMAgent},
 	{"thanos-query", []int{10902}, probeThanosQuery},
 	{"graphite", []int{8080, 80}, probeGraphite},
 	{"alloy", []int{12345}, probeAlloy},

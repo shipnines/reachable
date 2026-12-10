@@ -236,7 +236,7 @@ func fuzzedHTTPProbe(name string) bool {
 	switch name {
 	case "kubelet-healthz", "kubelet-readonly": // plain HTTP; the kubelet API (10250) needs TLS and stays out
 		return true
-	case "qdrant", "phpmyadmin", "kube-api-http", "pgadmin", "alloy", "vscode-server", "graphite", "metabase", "thanos-query", "victoriametrics", "vmselect", "mimir", "kong-admin", "weaviate", "chroma", "kafka-ui", "meilisearch", "redisinsight", "netdata", "cadvisor", "dask", "kafka-rest", "schema-registry", "temporal-ui", "kube-state-metrics", "dagster", "pulsar-admin", "longhorn", "tempo", "flower", "mongo-express", "n8n", "spark-ui", "nifi", "cruise-control", "zookeeper-admin", "triton", "chartmuseum", "gotenberg":
+	case "qdrant", "phpmyadmin", "kube-api-http", "pgadmin", "alloy", "vscode-server", "graphite", "metabase", "thanos-query", "victoriametrics", "vmselect", "vmagent", "mimir", "kong-admin", "weaviate", "chroma", "kafka-ui", "meilisearch", "redisinsight", "netdata", "cadvisor", "dask", "kafka-rest", "schema-registry", "temporal-ui", "kube-state-metrics", "dagster", "pulsar-admin", "longhorn", "tempo", "flower", "mongo-express", "n8n", "spark-ui", "nifi", "cruise-control", "zookeeper-admin", "triton", "chartmuseum", "gotenberg":
 		return true
 	case "ollama", "openai-api", "jupyter", "mlflow", "s3", "clickhouse", "influxdb", "envoy-admin", "istiod-debug",
 		"traefik-api", "haproxy-stats", "spring-actuator", "linkerd-admin", "docker-registry", "harbor", "nexus",
