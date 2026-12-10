@@ -1038,3 +1038,4 @@ Newest entries at the bottom. One entry per iteration.
 - Gap: Meilisearch without a master key (allowed in development mode) opens every route. New probe `meilisearch` (7700): one `GET /indexes?limit=1`; high when `results` elements have `uid`, `createdAt`, `updatedAt` and `offset`/`limit`/`total` are present with `total` ≥ the results (401 `missing_authorization_header` with a key). Index count from `total`; uids not recorded; `/keys`, `/documents`, `/dumps` added to the request guard (`/search` not: MLflow's probe path contains it). Joins the open-data-store attack path.
 - Tests: `TestProbeMeilisearch` (three positives, six look-alikes, 401), fuzz seed and list entry; mutation-checked. Catalog, docs/checks.md, README, CHANGELOG updated.
 - 2026-12-10T04:46Z loop A: done (Meilisearch).
+- 2026-12-10T04:48Z loop A: in progress — gap: RedisInsight reachable (no authentication; saved Redis connections usable)
