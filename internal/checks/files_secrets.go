@@ -8,6 +8,7 @@ import (
 	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/rsk0-app/reachable/internal/check"
@@ -89,6 +90,18 @@ var (
 	kindRegistryRC = fileKind{"package_registry_config", check.Medium, "Package registry config readable",
 		".npmrc and .pypirc often carry publish tokens for npm or PyPI, which can push a malicious release of the organisation's packages.",
 		"Keep registry tokens out of images; inject a read-only token at build time and never ship it in the final image."}
+	kindRegistryAuth = fileKind{"container_registry_auth", check.Medium, "Container registry credentials readable",
+		"Podman, Buildah, Skopeo and Helm keep registry logins in auth.json / registry config.json, which allow pulling private images or pushing over them.",
+		"Do not ship registry logins in images or volumes; use imagePullSecrets for pulls and short-lived CI tokens for pushes."}
+	kindMyCnf = fileKind{"mysql_client_config", check.High, "MySQL client config readable",
+		"~/.my.cnf usually holds a MySQL user and password in plain text for the client tools.",
+		"Remove .my.cnf from the workload; inject database credentials at runtime from a secret manager or use IAM database authentication."}
+	kindObjectStore = fileKind{"object_storage_client", check.High, "Object storage client credentials readable",
+		"s3cmd, boto, the MinIO client and rclone store static access keys (and often several remotes) in their config files, usable from anywhere until rotated.",
+		"Remove the client config from the workload; use the pod's cloud identity (IRSA, Workload Identity) or short-lived keys injected at runtime."}
+	kindCloudCLI = fileKind{"cloud_cli_credentials", check.High, "Cloud CLI credentials readable",
+		"The OCI CLI config (with its API signing key), the DigitalOcean doctl config and the Databricks CLI config hold long-lived API credentials for those accounts.",
+		"Do not ship CLI configs or API keys in images or volumes; use workload identity or short-lived tokens injected at runtime."}
 	kindDotenv = fileKind{"dotenv", check.Medium, ".env file readable",
 		".env files commonly hold database passwords and API keys for the application.",
 		"Do not ship .env files in images; inject configuration from Secrets at runtime and keep secrets out of the image."}
@@ -130,6 +143,16 @@ func (FileSecrets) Run(ctx context.Context, env *check.Env) ([]check.Finding, er
 		s.try(kindHFToken, path.Join(home, ".huggingface/token"))
 		s.try(kindRegistryRC, path.Join(home, ".npmrc"))
 		s.try(kindRegistryRC, path.Join(home, ".pypirc"))
+		s.try(kindRegistryAuth, path.Join(home, ".config/containers/auth.json"))
+		s.try(kindRegistryAuth, path.Join(home, ".config/helm/registry/config.json"))
+		s.try(kindMyCnf, path.Join(home, ".my.cnf"))
+		s.try(kindObjectStore, path.Join(home, ".s3cfg"))
+		s.try(kindObjectStore, path.Join(home, ".boto"))
+		s.try(kindObjectStore, path.Join(home, ".mc/config.json"))
+		s.try(kindObjectStore, path.Join(home, ".config/rclone/rclone.conf"))
+		s.try(kindCloudCLI, path.Join(home, ".oci/config"))
+		s.try(kindCloudCLI, path.Join(home, ".config/doctl/config.yaml"))
+		s.try(kindCloudCLI, path.Join(home, ".databrickscfg"))
 		s.walk(ctx, path.Join(home, ".ssh"), 1, func(rel string) (fileKind, bool) {
 			base := path.Base(rel)
 			if strings.HasPrefix(base, "id_") && !strings.HasSuffix(base, ".pub") {
@@ -137,6 +160,13 @@ func (FileSecrets) Run(ctx context.Context, env *check.Env) ([]check.Finding, er
 			}
 			return fileKind{}, false
 		})
+	}
+
+	// Rootful Podman/Buildah/Skopeo keep logins under /run (XDG_RUNTIME_DIR
+	// for rootless users is /run/user/<uid>, also covered).
+	s.try(kindRegistryAuth, "/run/containers/0/auth.json")
+	if os.Getuid() > 0 {
+		s.try(kindRegistryAuth, "/run/user/"+strconv.Itoa(os.Getuid())+"/containers/auth.json")
 	}
 
 	dotenvDirs := []string{"/app"}

@@ -828,3 +828,9 @@ Newest entries at the bottom. One entry per iteration.
 - 2026-12-10T03:40Z loop A: done (admission policies).
 - 2026-12-10T03:41Z loop A: review follow-up — `anonGET` retried over HTTPS after a plain-HTTP timeout, doubling the wait on a silent target; a TLS-only port answers plaintext at once (400, alert or close), so a timeout now ends the attempt. A silent target now costs one 2 × Timeout wait, inside `UnauthServices.Budget`'s per-round estimate. `TestAnonGETNoSchemeRetryAfterTimeout` (one connection only; fails before).
 - 2026-12-10T03:41Z loop A: in progress — gap: secrets.files misses podman/Helm registry auth, MySQL client config, S3/MinIO/rclone/boto configs, OCI/DigitalOcean/Databricks CLI configs
+
+## 2026-12-10 — loop A (gap: secrets.files credential stores)
+
+- Gap: `secrets.files` missed several common stores. New IDs: `container_registry_auth` (medium: Podman/Buildah/Skopeo `~/.config/containers/auth.json`, `/run/containers/0/auth.json`, `/run/user/<uid>/containers/auth.json`; Helm `~/.config/helm/registry/config.json`), `mysql_client_config` (high: `~/.my.cnf`), `object_storage_client` (high: `.s3cfg`, `.boto`, `.mc/config.json`, `.config/rclone/rclone.conf`), `cloud_cli_credentials` (high: `.oci/config`, `.config/doctl/config.yaml`, `.databrickscfg`). Paths only, contents never read. The last two join `cloudCreds` (`cloud_credentials_exfiltrated`).
+- Tests: `TestFileSecretsCLICredentialStores` extended (11 IDs), attack path case. Catalog (description now lists the CLI stores), docs, README, CHANGELOG updated.
+- 2026-12-10T03:42Z loop A: done (secrets.files stores).

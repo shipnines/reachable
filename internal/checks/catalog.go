@@ -121,9 +121,10 @@ var docs = map[string]Doc{
 	"secrets.files": {
 		Min: check.Medium, Max: check.High,
 		Does: "Looks for readable credential files: ~/.aws/credentials, kubeconfigs, Docker config, SSH private keys, " +
-			".git-credentials, .netrc, .pgpass, .env in the working directory and /app, TLS keys and /run/secrets. " +
+			".git-credentials, .netrc, .pgpass, .my.cnf, cloud and tool CLI stores (gcloud, Azure, OCI, doctl, Databricks, gh, Vault, " +
+			"Terraform, Hugging Face, npm/PyPI, Podman/Helm registry auth, s3cmd/boto/MinIO/rclone), .env in the working directory and /app, TLS keys and /run/secrets. " +
 			"Walks are depth- and count-limited; only paths are reported, contents are never read.",
-		Findings: []string{"secrets.files.aws_credentials", "secrets.files.kubeconfig", "secrets.files.docker_config", "secrets.files.ssh_private_key", "secrets.files.git_credentials", "secrets.files.netrc", "secrets.files.pgpass", "secrets.files.gcloud_credentials", "secrets.files.azure_cli_credentials", "secrets.files.github_cli", "secrets.files.vault_token", "secrets.files.terraform_credentials", "secrets.files.huggingface_token", "secrets.files.package_registry_config", "secrets.files.dotenv", "secrets.files.tls_private_key", "secrets.files.mounted_secrets"},
+		Findings: []string{"secrets.files.aws_credentials", "secrets.files.kubeconfig", "secrets.files.docker_config", "secrets.files.ssh_private_key", "secrets.files.git_credentials", "secrets.files.netrc", "secrets.files.pgpass", "secrets.files.gcloud_credentials", "secrets.files.azure_cli_credentials", "secrets.files.github_cli", "secrets.files.vault_token", "secrets.files.terraform_credentials", "secrets.files.huggingface_token", "secrets.files.package_registry_config", "secrets.files.container_registry_auth", "secrets.files.mysql_client_config", "secrets.files.object_storage_client", "secrets.files.cloud_cli_credentials", "secrets.files.dotenv", "secrets.files.tls_private_key", "secrets.files.mounted_secrets"},
 		Fix:      "Keep credential files out of images and working directories, mount only the secrets the container needs with `defaultMode: 0400`, and prefer short-lived workload identity over static keys.",
 	},
 	"cloud.metadata": {

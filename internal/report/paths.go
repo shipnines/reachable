@@ -78,6 +78,9 @@ var (
 		"secrets.env.aws_access_key",
 		"secrets.files.aws_credentials",
 		"secrets.files.gcloud_credentials",
+		// Static S3/GCS keys in s3cmd/boto/MinIO/rclone configs; OCI, DigitalOcean, Databricks CLI credentials.
+		"secrets.files.object_storage_client",
+		"secrets.files.cloud_cli_credentials",
 		"secrets.files.azure_cli_credentials",
 	}
 	clusterAdminRBAC = []string{

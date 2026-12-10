@@ -245,7 +245,7 @@ func TestAttackPathCredentialStores(t *testing.T) {
 }
 
 func TestAttackPathCLICloudCredentials(t *testing.T) {
-	for _, id := range []string{"secrets.files.gcloud_credentials", "secrets.files.azure_cli_credentials"} {
+	for _, id := range []string{"secrets.files.gcloud_credentials", "secrets.files.azure_cli_credentials", "secrets.files.object_storage_client", "secrets.files.cloud_cli_credentials"} {
 		got := pathIDs(AttackPaths(fs(id, "network.egress.http")))
 		if !strings.Contains(strings.Join(got, ","), "cloud_credentials_exfiltrated") {
 			t.Errorf("%s + egress: got %v, want cloud_credentials_exfiltrated", id, got)

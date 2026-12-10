@@ -229,6 +229,17 @@ func TestFileSecretsCLICredentialStores(t *testing.T) {
 		"/home/app/.cache/huggingface/token":                            "secrets.files.huggingface_token",
 		"/home/app/.npmrc":                                              "secrets.files.package_registry_config",
 		"/home/ops/.pypirc":                                             "secrets.files.package_registry_config",
+		"/home/app/.config/containers/auth.json":                        "secrets.files.container_registry_auth",
+		"/run/containers/0/auth.json":                                   "secrets.files.container_registry_auth",
+		"/home/ops/.config/helm/registry/config.json":                   "secrets.files.container_registry_auth",
+		"/root/.my.cnf":                                                 "secrets.files.mysql_client_config",
+		"/home/app/.s3cfg":                                              "secrets.files.object_storage_client",
+		"/home/app/.mc/config.json":                                     "secrets.files.object_storage_client",
+		"/home/ops/.config/rclone/rclone.conf":                          "secrets.files.object_storage_client",
+		"/root/.boto":                                                   "secrets.files.object_storage_client",
+		"/home/app/.oci/config":                                         "secrets.files.cloud_cli_credentials",
+		"/home/app/.config/doctl/config.yaml":                           "secrets.files.cloud_cli_credentials",
+		"/home/ops/.databrickscfg":                                      "secrets.files.cloud_cli_credentials",
 	}
 	for f := range files {
 		writeFile(t, env, f, fileSecretMarker)
@@ -259,7 +270,7 @@ func TestFileSecretsCLICredentialStores(t *testing.T) {
 			t.Errorf("%s: %s not in evidence %q", id, path, got[id])
 		}
 	}
-	if len(got) != 7 {
-		t.Errorf("got %d finding IDs, want 7: %v", len(got), findingIDs(fs))
+	if len(got) != 11 {
+		t.Errorf("got %d finding IDs, want 11: %v", len(got), findingIDs(fs))
 	}
 }
