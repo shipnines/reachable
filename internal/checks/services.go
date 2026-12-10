@@ -125,6 +125,7 @@ var probes = []probe{
 	{"zipkin", []int{9411}, probeZipkin},
 	// Registries and CI/CD.
 	{"gitea-install", []int{3000}, probeGiteaInstall},
+	{"sonarqube", []int{9000}, probeSonarQube},
 	{"docker-registry", []int{5000}, probeDockerRegistry},
 	{"chartmuseum", []int{8080}, probeChartMuseum},
 	{"harbor", []int{443, 80}, probeHarbor},

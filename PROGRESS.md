@@ -1616,3 +1616,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeSelenoid` (busy and empty; one request; user/session IDs must not leak), `TestProbeSelenoidLookalikes` (12 replies incl. Ggr 401 and a Selenium Grid status); fuzz list and seed (fuzzed 5 s); VNC, logs, download, clipboard and session paths added to the request guard. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T08:00Z loop B: done (gap: Selenoid).
 - 2026-12-10T08:01Z loop B: in progress — gap: Open Policy Agent REST API without authentication (8181; read all data documents, replace the policies other services' authorization decisions come from)
+
+## 2026-12-10 — loop A (gap: SonarQube without login)
+
+- Gap (false negative): SonarQube (9000) was not probed. With `sonar.forceAuthentication=false` (default before 8.6, kept by many upgraded servers) anonymous users browse every project the Anyone group can see — full source code, vulnerabilities, hotspots and the secrets the analysis flags. New probe `sonarqube` → high `network.unauth_services.sonarqube`: public `/api/system/status` (non-empty id and version, status UP; id not recorded), then one `/api/components/search?qualifiers=TRK&ps=1`; 200 with `paging.total` > 0 and a components list counts. 401/403 (login required) and zero visible projects are not reported. Source, issue, hotspot and settings APIs added to the request guard and never requested.
+- Test: `TestProbeSonarQube` (server id and project key/name must not leak; exact two requests), `TestProbeSonarQubeLookalikes` (7 cases); fuzz list and seed (fuzzed 5 s). README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T08:01Z loop A: done (gap: SonarQube without login).
