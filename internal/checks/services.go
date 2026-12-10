@@ -116,6 +116,7 @@ var probes = []probe{
 	{"argo-rollouts", []int{3100}, probeArgoRollouts},
 	{"prefect", []int{4200}, probePrefect},
 	{"dagster", []int{3000}, probeDagster},
+	{"n8n", []int{5678}, probeN8n},
 	{"temporal-ui", []int{8080}, probeTemporalUI},
 	{"portainer", []int{9000, 9443}, probePortainer},
 	// Compute schedulers (job submission = code execution) and document

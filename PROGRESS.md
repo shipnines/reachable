@@ -1374,3 +1374,10 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeMongoExpress` (real-shaped home page; db names must not leak), `TestProbeMongoExpressLookalikes` (basic auth 401, title without db links, db links under another title, name outside the title, JSON, unterminated title); fuzz list and seed; request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T06:56Z loop A: done (gap: mongo-express).
 - 2026-12-10T06:58Z loop A: session finished — no open PLAN items; gaps closed this session: Dask (97a39e3), ActiveMQ OpenWire/CVE-2023-46604 (9e5f8ad), Kafka REST Proxy + Schema Registry (f308ca2), Temporal UI (3264828), kube-state-metrics (bb7554a), Dagster (417706d), Longhorn (67ad188), Jupyter kernel gateways (398ea14), Grafana Tempo (5f36a32), mongo-express (2bddf0e). Not started (idea for a later run): Grafana Mimir/Cortex (buildinfo `application` to tell it from a prefixed Prometheus, then labels; 401 "no org id" = multi-tenant).
+
+
+## 2026-12-10 — loop B (gap: n8n before owner setup)
+
+- Gap (false negative, critical): n8n (5678) was not probed. Until its owner account is created, the setup screen is open to the first visitor, who becomes owner and runs Code / Execute Command nodes and uses every stored credential. New probe `n8n`: `GET /rest/settings` (the public front-end settings the login page loads; no secrets by design); `data.versionCli` a plain version and `data.userManagement.showSetupOnFirstLoad` exactly `true` → critical `network.unauth_services.n8n_uninitialized`. Instances with an owner are not reported. `/rest/owner`, `/rest/credentials`, `/rest/workflows`, `/rest/login` added to the request guard.
+- Test: `TestProbeN8n` (instanceId must not leak), `TestProbeN8nLookalikes` (13 bodies: owner set, string/null flag, missing or hostile version, wrapper missing; 401/404), `TestN8nVersion`; fuzz list and seed (fuzzed 8 s); request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T06:57Z loop B: done (gap: n8n before owner setup).
