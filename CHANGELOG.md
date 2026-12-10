@@ -7,6 +7,8 @@ public interface.
 
 ## [Unreleased]
 
+## [0.2.1] — 2026-12-10
+
 ### Changed
 
 - `deploy/job.yaml` and `deploy/cronjob.yaml` used the image `ghcr.io/shipnines/reachable:dev`, a tag the release pipeline never publishes, so the Quick start's `kubectl apply` ended in ImagePullBackOff. They now pin the released version (the chart's appVersion; a test keeps them in step).
@@ -15,6 +17,8 @@ public interface.
 
 ### Added
 
+- Demo lab: 17 open services, the same kinds of service with authentication on (11), and two catch-all controls that answer 200 on every path of every probe port (`lab/catchall`, ports from `checks.ProbePorts`). `make lab` now also fails on false positives at protected services and controls, and when one of them was never actually reached.
+- Issue templates (including one for false positives and missed findings), a PR checklist and CODEOWNERS; ROADMAP.md.
 - `--egress-url`, `--egress-dns`, `--egress-ip` and `--egress-port-host`: point the egress probes at endpoints you control instead of the third-party defaults (`example.com`, `1.1.1.1:443`, `portquiz.net`), or turn each off with an empty value. The README's Safety section now lists every outside host the scan contacts.
 
 ### Fixed
