@@ -827,3 +827,4 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: `TestRBACMutatingAdmissionPolicies` (9 cases incl. validating policies, wrong group, named create), attack path case. Catalog, docs, README, CHANGELOG updated.
 - 2026-12-10T03:40Z loop A: done (admission policies).
 - 2026-12-10T03:41Z loop A: review follow-up — `anonGET` retried over HTTPS after a plain-HTTP timeout, doubling the wait on a silent target; a TLS-only port answers plaintext at once (400, alert or close), so a timeout now ends the attempt. A silent target now costs one 2 × Timeout wait, inside `UnauthServices.Budget`'s per-round estimate. `TestAnonGETNoSchemeRetryAfterTimeout` (one connection only; fails before).
+- 2026-12-10T03:41Z loop A: in progress — gap: secrets.files misses podman/Helm registry auth, MySQL client config, S3/MinIO/rclone/boto configs, OCI/DigitalOcean/Databricks CLI configs
