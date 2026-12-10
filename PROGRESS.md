@@ -1427,3 +1427,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeZooKeeperAdmin` (build hash must not leak), `TestProbeZooKeeperAdminLookalikes` (11 bodies; 401/403/404), `TestZKVersion` (first run caught a 19-digit string cut to 16 instead of rejected), `FuzzZKVersion`; fuzz list and seed (fuzzed); request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T07:09Z loop B: done (gap: ZooKeeper AdminServer).
 - 2026-12-10T07:11Z loop B: in progress — gap: NVIDIA Triton Inference Server without authentication (8000; model repository load/unload, shared-memory APIs)
+
+## 2026-12-10 — loop C (gap: VictoriaMetrics)
+
+- Gap (false negative): single-node VictoriaMetrics (8428), a common Prometheus replacement, was not probed; it has no authentication unless `-httpAuth.*` is set, and that guard covers every path. New probe `victoriametrics`: one `GET /`; the fixed index page (`<h2>Single-node VictoriaMetrics</h2>` plus the vmui link, verified against upstream `app/victoria-metrics/main.go`) served with 200 → high (query/export every series, import/write samples, delete series and snapshots unless separate auth keys are set). No query sent. Import/export/write/snapshot/force-merge endpoints added to the request guard. vmselect/vminsert (cluster) not covered yet.
+- Test: `TestProbeVictoriaMetrics` (relative and absolute links), `TestProbeVictoriaMetricsLookalikes` (4 bodies + 401/403/302/404); fuzz list and seed (fuzzed 8 s); request-safety test covers it. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T07:12Z loop C: done (gap: VictoriaMetrics).

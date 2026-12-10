@@ -107,6 +107,7 @@ var probes = []probe{
 	{"loki", []int{3100}, probeLoki},
 	{"tempo", []int{3200}, probeTempo},
 	{"mimir", []int{8080, 9009}, probeMimir},
+	{"victoriametrics", []int{8428}, probeVictoriaMetrics},
 	{"jaeger", []int{16686}, probeJaeger},
 	{"zipkin", []int{9411}, probeZipkin},
 	// Registries and CI/CD.
