@@ -1,9 +1,18 @@
 # reachable
 
+[![CI](https://github.com/shipnines/reachable/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/shipnines/reachable/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/shipnines/reachable)](https://github.com/shipnines/reachable/releases/latest)
+[![License: FSL-1.1-ALv2](https://img.shields.io/badge/license-FSL--1.1--ALv2-blue)](LICENSE)
+
 **If an attacker gets code execution in this pod, what can they get to?**
 The node, the Kubernetes API, cloud credentials, the databases next door,
 the internet: `reachable` runs inside a pod, container or VM and finds out,
 read-only.
+
+> Status: early (v0.2.1). Tested in a demo lab of real services, kind and one
+> production k3s cluster; not yet on EKS, GKE or AKS. Finding IDs stay stable;
+> flags and output may still change. Expect false positives and misses: please
+> [report them](https://github.com/shipnines/reachable/issues/new?template=false-result.yml).
 
 It looks around the way an attacker with a foothold would and turns what it sees into a short report. This is real output from the project's kind integration test, scanning from a deliberately insecure pod (privileged, root, containerd socket mounted, a ServiceAccount that can read Secrets, a password-less Redis next door):
 
@@ -37,11 +46,6 @@ HIGH  network.unauth_services.redis                       Redis answers without 
 ```
 
 The same scan from the shipped, Pod Security "restricted" `deploy/job.yaml` in the same namespace drops to `9 findings: 1 high, 5 medium, 1 low, 2 info` — no root, no capabilities, no Secrets access; the open Redis and internet egress remain.
-
-> Status: early (v0.2.1). Tested in a demo lab of real services, kind and one
-> production k3s cluster; not yet on EKS, GKE or AKS. Finding IDs stay stable;
-> flags and output may still change. Expect false positives and misses: please
-> [report them](https://github.com/shipnines/reachable/issues/new?template=false-result.yml).
 
 ## Why
 
