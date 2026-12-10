@@ -278,3 +278,26 @@ func TestProbeJaeger(t *testing.T) {
 		}
 	}
 }
+
+func TestProbeZipkin(t *testing.T) {
+	addr, auth := httpFixture(t, "/health", http.StatusOK, `{"status":"UP","zipkin":{"status":"UP","details":{"ElasticsearchStorage{initialEndpoints=http://secret-es:9200}":{"status":"UP"}}}}`)
+	f, err := probeZipkin(context.Background(), testEnv(t), addr)
+	if err != nil || f == nil || f.ID != "network.unauth_services.zipkin" || f.Severity != check.Medium {
+		t.Fatalf("got %+v %v", f, err)
+	}
+	if strings.Contains(f.Evidence, "secret-es") || atomic.LoadInt32(auth) != 0 {
+		t.Errorf("evidence %q", f.Evidence)
+	}
+	for _, body := range []string{
+		`{"status":"UP"}`,
+		`{"status":"UP","components":{"db":{"status":"UP"}}}`,
+		`{"status":"UP","zipkin":{}}`,
+		`{"zipkin":{"status":"UP"}}`,
+		`ok`,
+	} {
+		addr, _ := httpFixture(t, "/health", http.StatusOK, body)
+		if f, _ := probeZipkin(context.Background(), testEnv(t), addr); f != nil {
+			t.Errorf("%s reported: %+v", body, f)
+		}
+	}
+}

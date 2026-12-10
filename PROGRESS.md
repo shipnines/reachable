@@ -972,3 +972,9 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: `TestProbeJaeger` (two positives, five look-alikes), fuzz seed. Catalog, docs/checks.md, README, CHANGELOG updated.
 - 2026-12-10T04:27Z loop C: done (Jaeger).
 - 2026-12-10T04:28Z loop C: in progress — gap: Zipkin server reachable (no authentication exists; traces readable)
+
+## 2026-12-10 — loop C (gap: Zipkin)
+
+- Gap: Zipkin has no authentication at all; a reachable server serves every trace and accepts forged spans. New probe `zipkin` (9411): one `GET /health`; medium when the reply has a top-level `status` and a `zipkin.status`. Health details (storage descriptions, which can name backend endpoints) are not recorded; no traces fetched. Also fixed a missing comma in the catalog sentence from the Jaeger commit.
+- Tests: `TestProbeZipkin` (storage endpoint must not leak, five look-alikes incl. Spring Boot health). Catalog, docs/checks.md, README, CHANGELOG updated.
+- 2026-12-10T04:29Z loop C: done (Zipkin).

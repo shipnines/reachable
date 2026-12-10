@@ -309,3 +309,34 @@ func probeJaeger(ctx context.Context, env *check.Env, addr string) (*check.Findi
 		Remediation: "Put the Jaeger UI/query service behind an authenticating proxy (oauth2-proxy), avoid recording secrets in span tags, and restrict port 16686 with NetworkPolicy.",
 	}, nil
 }
+
+// probeZipkin asks a Zipkin server for its health. Zipkin has no
+// authentication at all, so a server that answers is open: anyone can read
+// every trace (span tags carry URLs with tokens, SQL, user IDs) and post
+// forged spans. The health details name the storage backend, sometimes with
+// its endpoint and credentials in the description; they are not recorded.
+func probeZipkin(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/health", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	// {"status":"UP","zipkin":{"status":"UP","details":{"InMemoryStorage{}":{"status":"UP"}}}}
+	var h struct {
+		Status string `json:"status"`
+		Zipkin *struct {
+			Status string `json:"status"`
+		} `json:"zipkin"`
+	}
+	if json.Unmarshal([]byte(body), &h) != nil || h.Status == "" || h.Zipkin == nil || h.Zipkin.Status == "" {
+		return nil, nil
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.zipkin",
+		Severity: check.Medium,
+		Title:    "Zipkin server is reachable (it has no authentication)",
+		Impact: "Zipkin has no authentication: anyone who reaches it can read every stored trace (span tags routinely carry URLs " +
+			"with tokens, SQL statements and user identifiers, and map every call path) and inject forged spans.",
+		Evidence:    url + " -> 200 (Zipkin health; storage details not recorded, no traces fetched)",
+		Remediation: "Put Zipkin behind an authenticating proxy, avoid recording secrets in span tags, and restrict port 9411 with NetworkPolicy to the collectors and operators that need it.",
+	}, nil
+}

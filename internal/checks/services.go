@@ -89,6 +89,7 @@ var probes = []probe{
 	{"pushgateway", []int{9091}, probePushgateway},
 	{"loki", []int{3100}, probeLoki},
 	{"jaeger", []int{16686}, probeJaeger},
+	{"zipkin", []int{9411}, probeZipkin},
 	// Registries and CI/CD.
 	{"docker-registry", []int{5000}, probeDockerRegistry},
 	{"harbor", []int{443, 80}, probeHarbor},

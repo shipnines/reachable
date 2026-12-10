@@ -58,6 +58,7 @@ public interface.
 
 ### Added
 
+- `network.unauth_services.zipkin` (medium, port 9411): Zipkin answering `/health` (Zipkin has no authentication, so every trace is readable and spans can be forged). Storage details in the reply, which can name backend endpoints, are not recorded.
 - `network.unauth_services.jaeger` (medium, port 16686): Jaeger query API `/api/services` answering without authentication (every trace readable; span tags often carry tokens, SQL and user IDs). Service names counted, not recorded; no trace fetched.
 - `network.unauth_services.ttyd` (critical, port 7681): ttyd web terminal whose `/token` returns an empty token (no `-c` credential): every visitor gets its terminal, writable with `-W` or before 1.7.0, otherwise a live read-only view. The terminal is never opened; a non-empty token is never recorded. Joins `exec_into_other_pods`.
 - `network.unauth_services.portainer_uninitialized` (critical, ports 9000/9443): Portainer answering `/api/users/admin/check` with 404 "No administrator account found" — the first visitor can create the admin and control every Docker/Kubernetes environment it manages. Nothing is created. Joins `exec_into_other_pods`.
