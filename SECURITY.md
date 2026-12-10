@@ -59,11 +59,11 @@ terminals and dashboards that display it.
 
 - Every network operation is bounded by `--timeout`; every check by its
   budget and the run by `--max-duration`. Reads are capped (64 KiB HTTP
-  bodies, 4 KiB lines, 1 MiB MongoDB replies, 8 MiB streamed metrics, frame
+  bodies, 64 KiB HTTP response headers, 4 KiB lines, 1 MiB MongoDB replies, 8 MiB streamed metrics, frame
   sizes validated before allocation). A target that accepts connections but
   stops answering is not asked again: after one probe times out, the other
-  probes for its port are skipped, and plain HTTP that timed out is not
-  retried over TLS.
+  probes for its port are skipped (every probe reports the timeout), and
+  plain HTTP that timed out is not retried over TLS or the reverse.
 - Parsers of remote data are fuzzed (`internal/checks/fuzz_test.go`, and
   reports read by `merge` / `--baseline` in `internal/report/fuzz_test.go`; the
   seed corpus runs in every `go test`). A probe that panics anyway is

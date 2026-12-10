@@ -148,11 +148,12 @@ func saCredentials(env *check.Env) (string, *x509.CertPool, error) {
 func apiClient(env *check.Env, pool *x509.CertPool) *http.Client {
 	t := timeoutOr(env, 1)
 	tr := &http.Transport{
-		Proxy:                 nil, // in-cluster traffic, never via an egress proxy
-		TLSClientConfig:       &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
-		TLSHandshakeTimeout:   t,
-		ResponseHeaderTimeout: t,
-		DisableKeepAlives:     true,
+		Proxy:                  nil, // in-cluster traffic, never via an egress proxy
+		TLSClientConfig:        &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
+		TLSHandshakeTimeout:    t,
+		ResponseHeaderTimeout:  t,
+		MaxResponseHeaderBytes: check.MaxResponseHeaderBytes,
+		DisableKeepAlives:      true,
 	}
 	if env.Dial != nil {
 		tr.DialContext = env.Dial

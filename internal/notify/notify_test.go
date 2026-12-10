@@ -141,3 +141,9 @@ func TestCleanCutsOnRuneBoundary(t *testing.T) {
 		t.Fatalf("clean = %q (valid UTF-8: %v)", s, utf8.ValidString(s))
 	}
 }
+
+func TestClientBoundsResponseHeaders(t *testing.T) {
+	if got := Client(time.Second).Transport.(*http.Transport).MaxResponseHeaderBytes; got != check.MaxResponseHeaderBytes {
+		t.Errorf("MaxResponseHeaderBytes = %d, want %d", got, check.MaxResponseHeaderBytes)
+	}
+}

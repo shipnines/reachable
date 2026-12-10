@@ -3,6 +3,7 @@ package check
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -64,5 +65,39 @@ func TestEnvPath(t *testing.T) {
 		if got := (&Env{Root: c.root}).Path(c.p); got != c.want {
 			t.Errorf("Path(%q) with root %q = %q, want %q", c.p, c.root, got, c.want)
 		}
+	}
+}
+
+// A hostile service must not make a probe hold megabytes of headers: both
+// clients refuse a reply whose headers exceed MaxResponseHeaderBytes and
+// still accept ordinary ones.
+func TestNewEnvClientsBoundResponseHeaders(t *testing.T) {
+	big := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for i := 0; i < 2*MaxResponseHeaderBytes/1024; i++ {
+			w.Header().Add("X-Pad", strings.Repeat("a", 1024))
+		}
+	}))
+	defer big.Close()
+	small := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Pad", strings.Repeat("a", 8<<10))
+	}))
+	defer small.Close()
+	env := NewEnv(time.Second)
+	for name, c := range map[string]*http.Client{"HTTP": env.HTTP, "InsecureHTTP": env.InsecureHTTP} {
+		if c == env.HTTP {
+			// The secure client honours HTTP(S)_PROXY; reach the fixture directly.
+			tr := c.Transport.(*http.Transport).Clone()
+			tr.Proxy = nil
+			c = &http.Client{Transport: tr, Timeout: c.Timeout}
+		}
+		if resp, err := c.Get(big.URL); err == nil {
+			resp.Body.Close()
+			t.Errorf("%s accepted %d KiB of headers", name, 2*MaxResponseHeaderBytes>>10)
+		}
+		resp, err := c.Get(small.URL)
+		if err != nil {
+			t.Fatalf("%s refused 8 KiB of headers: %v", name, err)
+		}
+		resp.Body.Close()
 	}
 }

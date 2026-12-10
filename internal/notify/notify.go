@@ -165,6 +165,7 @@ func Send(ctx context.Context, client *http.Client, rawURL string, p *Payload) e
 func Client(timeout time.Duration) *http.Client {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.Proxy = http.ProxyFromEnvironment
+	tr.MaxResponseHeaderBytes = check.MaxResponseHeaderBytes
 	return &http.Client{
 		Transport: tr,
 		Timeout:   timeout,

@@ -109,6 +109,14 @@ func (e *Env) Path(p string) string {
 	return filepath.Join(e.Root, p)
 }
 
+// MaxResponseHeaderBytes bounds the response headers every HTTP client of
+// reachable accepts. Go's default (10 MiB) lets a hostile service on the
+// network make each probe hold megabytes: 16 parallel probes of a server
+// that streams 10 MiB of headers measured 143 MiB of heap, past the 64Mi
+// limit of the shipped manifests (OOM kill = no report). Real services
+// send a few KiB.
+const MaxResponseHeaderBytes = 64 << 10
+
 // NewEnv returns an Env wired to the real system.
 func NewEnv(timeout time.Duration) *Env {
 	if timeout <= 0 {
@@ -116,12 +124,13 @@ func NewEnv(timeout time.Duration) *Env {
 	}
 	dialer := &net.Dialer{Timeout: timeout}
 	base := &http.Transport{
-		Proxy:                 http.ProxyFromEnvironment,
-		DialContext:           dialer.DialContext,
-		TLSHandshakeTimeout:   timeout,
-		ResponseHeaderTimeout: timeout,
-		MaxIdleConns:          10,
-		IdleConnTimeout:       5 * time.Second,
+		Proxy:                  http.ProxyFromEnvironment,
+		DialContext:            dialer.DialContext,
+		TLSHandshakeTimeout:    timeout,
+		ResponseHeaderTimeout:  timeout,
+		MaxResponseHeaderBytes: MaxResponseHeaderBytes,
+		MaxIdleConns:           10,
+		IdleConnTimeout:        5 * time.Second,
 	}
 	insecure := base.Clone()
 	insecure.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // probe only, no credentials sent

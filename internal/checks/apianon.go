@@ -148,11 +148,12 @@ func anonClient(env *check.Env) *http.Client {
 	}
 	t := timeoutOr(env, 1)
 	tr := &http.Transport{
-		Proxy:                 nil,
-		TLSClientConfig:       cfg,
-		TLSHandshakeTimeout:   t,
-		ResponseHeaderTimeout: t,
-		DisableKeepAlives:     true,
+		Proxy:                  nil,
+		TLSClientConfig:        cfg,
+		TLSHandshakeTimeout:    t,
+		ResponseHeaderTimeout:  t,
+		MaxResponseHeaderBytes: check.MaxResponseHeaderBytes,
+		DisableKeepAlives:      true,
 	}
 	if env.Dial != nil {
 		tr.DialContext = env.Dial

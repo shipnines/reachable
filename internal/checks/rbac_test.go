@@ -655,3 +655,15 @@ func TestAPIClientDoesNotFollowRedirects(t *testing.T) {
 		t.Errorf("redirect followed; Authorization sent: %q", v)
 	}
 }
+
+// The API server clients bound response headers like env's clients: the
+// address they talk to can be a hostile endpoint (KUBERNETES_SERVICE_HOST
+// is only an environment variable).
+func TestAPIClientsBoundResponseHeaders(t *testing.T) {
+	env := testEnv(t)
+	for name, c := range map[string]*http.Client{"apiClient": apiClient(env, x509.NewCertPool()), "anonClient": anonClient(env)} {
+		if got := c.Transport.(*http.Transport).MaxResponseHeaderBytes; got != check.MaxResponseHeaderBytes {
+			t.Errorf("%s: MaxResponseHeaderBytes = %d, want %d", name, got, check.MaxResponseHeaderBytes)
+		}
+	}
+}
