@@ -72,17 +72,46 @@ func probeGrafana(ctx context.Context, env *check.Env, addr string) (*check.Find
 	}, nil
 }
 
+// probeArgoCD lists Argo CD applications as an anonymous user (names not
+// recorded). With users.anonymous.enabled=false the request is refused
+// (401). With anonymous access on, the list holds what policy.default lets
+// the anonymous user see; an empty list (items null) still means anonymous
+// access is on, so it is reported lower. Application objects carry their
+// full spec and status, so a long list arrives cut at the read limit.
 func probeArgoCD(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
 	url, code, body, err := anonGET(ctx, env, addr, "/api/v1/applications", "https", "http")
-	if err != nil || code != http.StatusOK || !strings.Contains(body, "\"items\"") {
+	if err != nil || code != http.StatusOK {
 		return nil, err
 	}
+	// {"metadata":{"resourceVersion":"…"},"items":[{"metadata":{"name":"…"},"spec":{…},"status":{…}}]}
+	items, complete, ok := jsonList(body, "items")
+	if ok && len(items) > 0 {
+		if !jsonElemsHave(items, map[string]string{"metadata": ""}) {
+			return nil, nil
+		}
+		return &check.Finding{
+			ID:          "network.unauth_services.argocd",
+			Severity:    check.High,
+			Title:       "Argo CD API lists applications anonymously",
+			Impact:      "Anonymous users can see every application, its source repositories and target clusters; with write RBAC for anonymous users they can deploy arbitrary manifests.",
+			Evidence:    url + " -> 200 without credentials " + countNote(len(items), complete, "application(s)") + "; names not recorded",
+			Remediation: "Set users.anonymous.enabled to false in argocd-cm and review policy.default in argocd-rbac-cm.",
+		}, nil
+	}
+	// No application visible: {"metadata":{…},"items":null} (or []).
+	var top map[string]json.RawMessage
+	if json.Unmarshal([]byte(body), &top) != nil || len(top) != 2 || !jsonObjectHas(top["metadata"], nil) ||
+		(string(top["items"]) != "null" && string(top["items"]) != "[]") {
+		return nil, nil
+	}
 	return &check.Finding{
-		ID:          "network.unauth_services.argocd",
-		Severity:    check.High,
-		Title:       "Argo CD API lists applications anonymously",
-		Impact:      "Anonymous users can see every application, its source repositories and target clusters; with write RBAC for anonymous users they can deploy arbitrary manifests.",
-		Evidence:    url + " -> 200 without credentials",
+		ID:       "network.unauth_services.argocd",
+		Severity: check.Medium,
+		Title:    "Argo CD accepts anonymous API requests",
+		Impact: "Anonymous access is on. No application is visible to it now, but whatever policy.default grants applies to " +
+			"every anonymous caller (often role:readonly: every application, its repositories and target clusters), and " +
+			"applications added later become visible.",
+		Evidence:    url + " -> 200 without credentials (no applications visible)",
 		Remediation: "Set users.anonymous.enabled to false in argocd-cm and review policy.default in argocd-rbac-cm.",
 	}, nil
 }

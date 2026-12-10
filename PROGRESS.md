@@ -1104,3 +1104,10 @@ Newest entries at the bottom. One entry per iteration.
 - Tests: `TestProbeQdrant` (time-first order, cut with status after / before, five new look-alikes), `TestProbeNetdata` (400-child parent cut before alarms; four cut look-alikes); both mutation-checked. `FuzzJSONNestedList` (also drives `netdataInfo`), 20 s clean. CHANGELOG updated.
 - 2026-12-10T05:09Z loop C: done (review of loop A's newest probes).
 - 2026-12-10T05:10Z loop C: in progress — review: other probes that parse whole replies which can exceed the read limit
+
+## 2026-12-10 — loop C (review: long replies and loose matchers in older HTTP probes)
+
+- Re-checked the probes added after loop A's 01:33Z whole-body review: CouchDB, Weaviate, Chroma, cAdvisor and Nexus already stream cut lists; Jaeger, Loki, Alertmanager, Solr, Kafka UI replies stay small in practice; Jenkins and Istio use substring markers that survive a cut.
+- Bug (wrong severity / loose match): `probeArgoCD` reported any 200 containing `"items"` as "lists applications anonymously" (high), including Argo CD with anonymous access on but nothing visible (`{"metadata":{},"items":null}`), and never parsed the list (application objects are several KiB each, so real lists are cut at the read limit). Now: items parsed with `jsonList` (each needs `metadata`), high with "N application(s)" (or "at least N" when cut); `items` null or empty with only `metadata` beside it → medium "Argo CD accepts anonymous API requests"; other shapes (no metadata, items not a list of objects, error bodies) → nothing. Same ID.
+- Tests: `TestProbeArgoCDApplications` (two apps, cut list, null and empty lists, seven look-alikes; mutation-checked), TLS test fixture made realistic. CHANGELOG updated.
+- 2026-12-10T05:12Z loop C: done (long replies / Argo CD).

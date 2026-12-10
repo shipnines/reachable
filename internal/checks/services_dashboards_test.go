@@ -2,6 +2,7 @@ package checks
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -67,10 +68,57 @@ func TestProbeGrafanaCountsDataSources(t *testing.T) {
 	}
 }
 
+// Argo CD: applications visible to the anonymous user are counted (also
+// in a list cut at the read limit); anonymous access with nothing visible
+// is reported lower; other shapes are not Argo CD.
+func TestProbeArgoCDApplications(t *testing.T) {
+	app := func(i int) string {
+		return fmt.Sprintf(`{"metadata":{"name":"secret-app-%d","namespace":"argocd"},"spec":{"source":{"repoURL":"https://git.example/secret-repo","path":"deploy","targetRevision":"HEAD"},"destination":{"server":"https://kubernetes.default.svc","namespace":"shop"},"project":"default"},"status":{"sync":{"status":"Synced"},"health":{"status":"Healthy"}}}`, i)
+	}
+	var many []string
+	for i := 0; len(strings.Join(many, ",")) < 2*probeBodyLimit; i++ {
+		many = append(many, app(i))
+	}
+	for _, tc := range []struct {
+		name, body, want string
+		sev              check.Severity
+	}{
+		{"two", `{"metadata":{"resourceVersion":"1"},"items":[` + app(1) + `,` + app(2) + `]}`, "(2 application(s)); names not recorded", check.High},
+		{"cut", `{"metadata":{},"items":[` + strings.Join(many, ",") + `]}`, "(at least ", check.High},
+		{"none visible", `{"metadata":{"resourceVersion":"7"},"items":null}`, "(no applications visible)", check.Medium},
+		{"none, empty list", `{"metadata":{},"items":[]}`, "(no applications visible)", check.Medium},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			addr, _ := httpFixture(t, "/api/v1/applications", http.StatusOK, tc.body)
+			f, err := probeArgoCD(context.Background(), testEnv(t), addr)
+			if err != nil || f == nil || f.ID != "network.unauth_services.argocd" || f.Severity != tc.sev {
+				t.Fatalf("got %+v %v", f, err)
+			}
+			if !strings.Contains(f.Evidence, tc.want) || strings.Contains(f.Evidence, "secret-") {
+				t.Errorf("evidence = %q", f.Evidence)
+			}
+		})
+	}
+	for _, other := range []string{
+		`{"items":[]}`,                      // no metadata
+		`{"metadata":{},"items":{}}`,        // not a list
+		`{"metadata":{},"items":[1,2]}`,     // not objects
+		`{"metadata":{},"items":[{"a":1}]}`, // no metadata per item
+		`{"metadata":null,"items":null}`,
+		`{"metadata":{},"items":null,"error":"x"}`,
+		`{"error":"no session information","code":16}`,
+	} {
+		addr, _ := httpFixture(t, "/api/v1/applications", http.StatusOK, other)
+		if f, _ := probeArgoCD(context.Background(), testEnv(t), addr); f != nil {
+			t.Errorf("look-alike %s reported: %+v", other, f)
+		}
+	}
+}
+
 func TestProbeArgoCDOverTLS(t *testing.T) {
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/v1/applications" {
-			w.Write([]byte(`{"items":[]}`))
+			w.Write([]byte(`{"metadata":{},"items":[{"metadata":{"name":"a"}}]}`))
 			return
 		}
 		w.WriteHeader(http.StatusUnauthorized)
