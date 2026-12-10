@@ -1051,3 +1051,4 @@ Newest entries at the bottom. One entry per iteration.
 - Gap: RedisInsight has no authentication; whoever reaches it opens every Redis database saved in it with the stored credentials and runs any command. New probe `redisinsight` (5540, 8001): one `GET /api/info`; high when `appVersion`, `osPlatform`, `buildType` are set and `encryptionStrategies` is a list. Only the app version is kept (install id not); `/api/databases` (hosts, users) added to the request guard. Joins the open-data-store attack path. Port 8001 is shared with `kong-admin`; the reply shapes do not overlap.
 - Tests: `TestProbeRedisInsight` (only `GET /api/info` sent, six look-alikes), fuzz seed with control characters; mutation-checked. Catalog, docs/checks.md, README, CHANGELOG updated.
 - 2026-12-10T04:50Z loop A: done (RedisInsight).
+- 2026-12-10T04:51Z loop A: in progress — gap: Netdata agent without authentication
