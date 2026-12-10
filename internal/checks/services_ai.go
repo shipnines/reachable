@@ -311,3 +311,40 @@ func langflowBefore13(v string) bool {
 	}
 	return major < 1 || (major == 1 && minor < 3)
 }
+
+// probeTorchServe lists the models registered with a TorchServe management
+// API (names counted, not recorded). Without token authorization (off
+// before 0.11, and often switched off with disable_token_authorization)
+// anyone who reaches the management port can register a model archive from
+// a URL, and an archive's handler is Python that the server runs: code
+// execution with the server's credentials (the ShellTorch chain,
+// CVE-2023-43654). With tokens on, the API refuses with 400/401. An empty
+// list is accepted only as the exact {"models": []} shape. Nothing is
+// registered.
+func probeTorchServe(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
+	url, code, body, err := anonGET(ctx, env, addr, "/models", "http", "https")
+	if err != nil || code != http.StatusOK {
+		return nil, err
+	}
+	// {"models":[{"modelName":"…","modelUrl":"….mar"},…],"nextPageToken":"…"}
+	models, complete, ok := jsonList(body, "models")
+	if !ok || !jsonElemsHave(models, map[string]string{"modelName": "", "modelUrl": ""}) {
+		return nil, nil
+	}
+	if len(models) == 0 {
+		var top map[string]json.RawMessage
+		if json.Unmarshal([]byte(body), &top) != nil || len(top) != 1 {
+			return nil, nil
+		}
+	}
+	return &check.Finding{
+		ID:       "network.unauth_services.torchserve",
+		Severity: check.Critical,
+		Title:    "TorchServe management API answers without token authorization",
+		Impact: "Anyone who reaches the management port can register a model archive from a URL; its handler is Python that " +
+			"TorchServe runs, so this is code execution on the model server with its credentials and data (ShellTorch), " +
+			"besides unregistering or rescaling every model.",
+		Evidence:    url + " -> 200 without a token " + countNote(len(models), complete, "model(s)") + "; names not recorded, nothing registered",
+		Remediation: "Run TorchServe 0.11+ with token authorization on (do not set disable_token_authorization), bind the management API to localhost (management_address=http://127.0.0.1:8081), set allowed_urls to your model store, and restrict port 8081 with NetworkPolicy.",
+	}, nil
+}
