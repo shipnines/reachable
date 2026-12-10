@@ -1669,3 +1669,8 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbeKafdrop` (broker host and topic names must not leak; one request), `TestProbeKafdropLookalikes` (6 replies incl. proxy redirect, 401, Kafdrop error page, Kafka UI page, untitled page); attack-path test; fuzz list and seed (fuzzed 5 s). README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T08:16Z loop C: done (gap: Kafdrop).
 - 2026-12-10T08:17Z loop C: in progress — gap: pgweb connected without authentication (run any SQL with its preset DATABASE_URL)
+## 2026-12-10 — loop B (gap: Kiali anonymous strategy)
+
+- Gap (false negative): Kiali (20001) was not probed. With `auth.strategy: anonymous` (common in demo installs and the Istio samples addon) there is no login: every visitor acts with Kiali's ServiceAccount — mesh graph, workloads, pod logs, Envoy config and, unless view-only mode is on, editing Istio configuration (AuthorizationPolicy, PeerAuthentication, VirtualService). New probe `kiali` → high `network.unauth_services.kiali`: one `GET /kiali/api/auth/info` (public by design); only `strategy` exactly "anonymous" is reported. Nothing else is requested.
+- Test: `TestProbeKiali` (one request), `TestProbeKialiProtected` (10 replies: token/openid/openshift/header, wrong case, 401/404); fuzz list (fuzzed 5 s); Kiali namespace, Istio-config and config paths and `/logs` added to the request guard. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T08:16Z loop B: done (gap: Kiali anonymous strategy).

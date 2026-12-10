@@ -26,6 +26,7 @@ var forbiddenProbePaths = []string{
 	"/statements", "/completion", "/sessions/", "/batches/",
 	"/influx/write", "/api/v1/targets", "/service-discovery",
 	"/artifactory/api/storage", "/artifactory/api/search", "/artifactory/api/security", "/artifactory/api/system/configuration", "/artifactory/api/export",
+	"/kiali/api/namespaces", "/kiali/api/istio", "/kiali/api/config", "/logs",
 	"/v1/data", "/v1/policies", "/v0/data", "/v1/query", "/v1/compile",
 	"/vnc/", "/logs/", "/download/", "/clipboard/", "/wd/hub/session",
 	"/json/list", "/json/new", "/json/close", "/json/activate", "/devtools/",
