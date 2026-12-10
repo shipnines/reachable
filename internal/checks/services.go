@@ -124,6 +124,7 @@ var probes = []probe{
 	{"argo-rollouts", []int{3100}, probeArgoRollouts},
 	{"prefect", []int{4200}, probePrefect},
 	{"dagster", []int{3000}, probeDagster},
+	{"metabase", []int{3000}, probeMetabase},
 	{"n8n", []int{5678}, probeN8n},
 	{"gotenberg", []int{3000}, probeGotenberg},
 	{"temporal-ui", []int{8080}, probeTemporalUI},

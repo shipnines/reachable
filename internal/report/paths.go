@@ -137,6 +137,8 @@ var (
 		// Processors / workflow nodes that run shell commands.
 		"network.unauth_services.nifi",
 		"network.unauth_services.n8n_uninitialized",
+		// Admin by setup, or CVE-2023-38646 pre-auth code execution.
+		"network.unauth_services.metabase_setup",
 	}
 	openDataStores = []string{
 		"network.unauth_services.redis",
