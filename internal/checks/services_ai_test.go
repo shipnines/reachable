@@ -278,3 +278,79 @@ func TestLangflowBefore13(t *testing.T) {
 		}
 	}
 }
+
+// TorchServe 0.11+ keeps model registration off unless --enable-model-api
+// is set, so only a server confirmed as older is critical; a version the
+// description does not give (or a description that is not TorchServe's)
+// stays high.
+func TestProbeTorchServeVersion(t *testing.T) {
+	desc := func(title, version string) string {
+		return `{"openapi":"3.0.1","info":{"title":"` + title + `","description":"x","version":"` + version + `"},"paths":{}}`
+	}
+	longPaths := `{"openapi":"3.0.1","paths":{"/x":"` + strings.Repeat("a", probeBodyLimit) + `"},"info":{"title":"TorchServe APIs","version":"0.12.0"}}`
+	for _, tc := range []struct {
+		name, desc string
+		status     int
+		sev        check.Severity
+		evidence   string
+	}{
+		{"0.8.2", desc("TorchServe APIs", "0.8.2"), http.StatusOK, check.Critical, "; TorchServe 0.8.2"},
+		{"0.10.0", desc("TorchServe APIs", "0.10.0"), http.StatusOK, check.Critical, "; TorchServe 0.10.0"},
+		{"0.11.0", desc("TorchServe APIs", "0.11.0"), http.StatusOK, check.High, "; TorchServe 0.11.0 (model registration not tested)"},
+		{"0.12.0", desc("TorchServe APIs", "0.12.0"), http.StatusOK, check.High, "; TorchServe 0.12.0"},
+		{"1.0.0rc1", desc("TorchServe APIs", "1.0.0rc1"), http.StatusOK, check.High, "; TorchServe 1.0.0rc1"},
+		{"info after paths", `{"openapi":"3.0.1","paths":{"/models":{"get":{}}},"info":{"title":"TorchServe APIs","version":"0.11.1"}}`, http.StatusOK, check.High, "; TorchServe 0.11.1"},
+		{"unparseable version", desc("TorchServe APIs", "dev"), http.StatusOK, check.High, "; TorchServe dev"},
+		{"other title", desc("Some API", "0.12.0"), http.StatusOK, check.High, "names not recorded, nothing registered"},
+		{"no description", "", http.StatusNotFound, check.High, "names not recorded, nothing registered"},
+		{"not json", "<html>", http.StatusOK, check.High, "names not recorded, nothing registered"},
+		{"cut before info", longPaths, http.StatusOK, check.High, "names not recorded, nothing registered"},
+		{"control characters", desc("TorchServe APIs", `0.11.0\u001b[31m`), http.StatusOK, check.High, "; TorchServe 0.11.0[31m"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var gets int32
+			addr := httpFixtureFunc(t, func(w http.ResponseWriter, r *http.Request) {
+				atomic.AddInt32(&gets, 1)
+				switch {
+				case r.Method != http.MethodGet:
+					t.Errorf("%s %s", r.Method, r.URL)
+				case r.URL.Path == "/models":
+					_, _ = w.Write([]byte(`{"models":[{"modelName":"secret-m","modelUrl":"m.mar"}]}`))
+				case r.URL.Path == "/api-description" && tc.status == http.StatusOK:
+					_, _ = w.Write([]byte(tc.desc))
+				default:
+					http.NotFound(w, r)
+				}
+			})
+			f, err := probeTorchServe(context.Background(), testEnv(t), addr)
+			if err != nil || f == nil || f.ID != "network.unauth_services.torchserve" || f.Severity != tc.sev {
+				t.Fatalf("got %+v %v, want severity %v", f, err, tc.sev)
+			}
+			if !strings.Contains(f.Evidence, tc.evidence) || strings.Contains(f.Evidence, "secret-") || strings.ContainsRune(f.Evidence, 0x1b) {
+				t.Errorf("evidence %q, want %q", f.Evidence, tc.evidence)
+			}
+			if tc.sev == check.High && !strings.Contains(f.Impact, "enable-model-api") {
+				t.Errorf("0.11+ impact does not name enable_model_api: %q", f.Impact)
+			}
+			if n := atomic.LoadInt32(&gets); n != 2 {
+				t.Errorf("%d requests, want 2 (models, api-description)", n)
+			}
+		})
+	}
+}
+
+func TestMajorMinor(t *testing.T) {
+	for _, tc := range []struct {
+		v            string
+		major, minor int
+		ok           bool
+	}{
+		{"0.11.1", 0, 11, true}, {"1.3", 1, 3, true}, {"1.0rc1", 1, 0, true}, {"2.20.16+12.g3e9a1b2", 2, 20, true},
+		{"", 0, 0, false}, {"1", 0, 0, false}, {"v1.2", 0, 0, false}, {"1.x", 0, 0, false}, {"-1.2", 0, 0, false},
+	} {
+		major, minor, ok := majorMinor(tc.v)
+		if major != tc.major || minor != tc.minor || ok != tc.ok {
+			t.Errorf("majorMinor(%q) = %d, %d, %v; want %d, %d, %v", tc.v, major, minor, ok, tc.major, tc.minor, tc.ok)
+		}
+	}
+}

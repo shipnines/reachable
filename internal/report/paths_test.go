@@ -282,3 +282,16 @@ func TestAttackPathPrivilegedInUserNamespace(t *testing.T) {
 		t.Fatal("privileged container made no path")
 	}
 }
+
+// TorchServe is code execution only when registration is on by default
+// (critical, before 0.11); the high 0.11+ finding does not chain.
+func TestAttackPathTorchServeSeverity(t *testing.T) {
+	high := check.Finding{ID: "network.unauth_services.torchserve", Severity: check.High}
+	crit := check.Finding{ID: "network.unauth_services.torchserve", Severity: check.Critical}
+	if got := AttackPaths([]check.Finding{high}); len(got) != 0 {
+		t.Errorf("TorchServe 0.11+ (high) made a path: %v", pathIDs(got))
+	}
+	if got := pathIDs(AttackPaths([]check.Finding{crit})); strings.Join(got, ",") != "exec_into_other_pods" {
+		t.Errorf("TorchServe before 0.11 (critical): got %v, want exec_into_other_pods", got)
+	}
+}

@@ -9,6 +9,7 @@ public interface.
 
 ### Fixed
 
+- `network.unauth_services.torchserve` reads the TorchServe version from its own `/api-description` after the model list matches (one more GET; a description cut at the read limit is handled): a server confirmed older than 0.11, where model registration from a URL is always on, is critical again and forms the `exec_into_other_pods` attack path; 0.11+ (registration off unless `--enable-model-api`) or an unknown version stays high. The version is in the evidence.
 - Every HTTP client bounds response headers to 64 KiB (Go's default is 10 MiB): a hostile service streaming oversized headers to parallel probes could push reachable past the 64Mi memory limit of the shipped manifests and get it OOM-killed before it wrote a report.
 - `network.unauth_services`: the etcd probe retried over plain HTTP after an HTTPS timeout, and the Kafka, ZooKeeper and Cassandra probes treated a read timeout as "not this service", so a silent target still cost extra waits; every probe now reports the timeout.
 - `--scan-cidr`: an IPv4-mapped IPv6 range (`::ffff:10.0.0.0/120`) was scanned as IPv6: not de-duplicated against the same IPv4 range, counted twice towards the /22 limit, and its network and broadcast addresses probed. It is now treated as the IPv4 range.

@@ -125,6 +125,7 @@ var (
 		"network.unauth_services.zeppelin",
 		"network.unauth_services.prefect",
 		"network.unauth_services.langflow_rce",
+		"network.unauth_services.torchserve>=critical",
 		"network.unauth_services.portainer_uninitialized",
 		"network.unauth_services.ttyd",
 	}
@@ -196,7 +197,7 @@ var pathRules = []pathRule{
 		id: "exec_into_other_pods", severity: check.Critical,
 		title: "Run commands in other pods",
 		steps: []ruleStep{
-			{"This pod can execute code in other pods (pods/exec, pods/attach, a patched pod image, ephemeral containers, nodes/proxy, or an anonymous kubelet, Jupyter, Ray, Argo Workflows, YARN, Spark, Nomad, Selenium Grid, Flink, Kubeflow Pipelines, Weave Scope, Zeppelin or Prefect)", codeExecElsewhere},
+			{"This pod can execute code in other pods (pods/exec, pods/attach, a patched pod image, ephemeral containers, nodes/proxy, or an anonymous kubelet, Jupyter, Ray, Argo Workflows, YARN, Spark, Nomad, Selenium Grid, Flink, Kubeflow Pipelines, Weave Scope, Zeppelin, Prefect, Langflow, TorchServe, Portainer or ttyd)", codeExecElsewhere},
 			{"Each of those pods' tokens, secrets and network access become the attacker's", nil},
 		},
 	},

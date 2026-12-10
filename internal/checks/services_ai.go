@@ -296,20 +296,8 @@ func probeLangflow(ctx context.Context, env *check.Env, addr string) (*check.Fin
 // langflowBefore13 reports whether a Langflow version such as "1.2.0" or
 // "1.0.19.post2" is older than 1.3.0. Unparseable versions are not.
 func langflowBefore13(v string) bool {
-	parts := strings.SplitN(v, ".", 3)
-	if len(parts) < 2 {
-		return false
-	}
-	major, err1 := strconv.Atoi(parts[0])
-	digits := parts[1]
-	if i := strings.IndexFunc(digits, func(r rune) bool { return r < '0' || r > '9' }); i >= 0 {
-		digits = digits[:i] // "2rc1" -> "2"
-	}
-	minor, err2 := strconv.Atoi(digits)
-	if err1 != nil || err2 != nil || major < 0 || minor < 0 {
-		return false
-	}
-	return major < 1 || (major == 1 && minor < 3)
+	major, minor, ok := majorMinor(v)
+	return ok && (major < 1 || (major == 1 && minor < 3))
 }
 
 // probeTorchServe lists the models registered with a TorchServe management
@@ -319,8 +307,10 @@ func langflowBefore13(v string) bool {
 // where model registration is allowed (always before 0.11, with
 // --enable-model-api since), register a model archive from a URL whose
 // Python handler the server runs (the ShellTorch chain, CVE-2023-43654).
-// The reply does not tell which, hence high, not critical. With tokens on
-// the API refuses with 400/401. An empty list is accepted only as the exact
+// The list does not tell which, so a second GET reads the version from
+// TorchServe's API description: a server confirmed older than 0.11 is
+// critical, 0.11+ or an unknown version high. With tokens on the API
+// refuses with 400/401. An empty list is accepted only as the exact
 // {"models": []} shape. Nothing is registered.
 func probeTorchServe(ctx context.Context, env *check.Env, addr string) (*check.Finding, error) {
 	url, code, body, err := anonGET(ctx, env, addr, "/models", "http", "https")
@@ -338,14 +328,92 @@ func probeTorchServe(ctx context.Context, env *check.Env, addr string) (*check.F
 			return nil, nil
 		}
 	}
+	evidence := url + " -> 200 without a token " + countNote(len(models), complete, "model(s)") + "; names not recorded, nothing registered"
+	remediation := "Run TorchServe 0.11+ with token authorization on (do not set disable_token_authorization), bind the management API to localhost (management_address=http://127.0.0.1:8081), set allowed_urls to your model store, and restrict port 8081 with NetworkPolicy."
+	// A second GET of TorchServe's own API description, for its version:
+	// the answer decides whether registration is on by default.
+	version := torchServeVersion(ctx, env, strings.TrimSuffix(url, "/models")+"/api-description")
+	if version != "" {
+		evidence += "; TorchServe " + truncate(version, 20)
+	}
+	if major, minor, ok := majorMinor(version); ok && major == 0 && minor < 11 {
+		return &check.Finding{
+			ID:       "network.unauth_services.torchserve",
+			Severity: check.Critical,
+			Title:    "TorchServe management API answers without token authorization",
+			Impact: "Anyone who reaches the management port can register a model archive from a URL (always allowed before 0.11); " +
+				"its handler is Python that TorchServe runs, so this is code execution on the model server with its credentials " +
+				"and data (ShellTorch), besides unregistering or rescaling every model.",
+			Evidence:    evidence,
+			Remediation: remediation,
+		}, nil
+	}
 	return &check.Finding{
 		ID:       "network.unauth_services.torchserve",
 		Severity: check.High,
 		Title:    "TorchServe management API answers without token authorization",
 		Impact: "Anyone who reaches the management port can unregister or rescale every model and, where model registration is " +
-			"allowed (always before 0.11, with --enable-model-api since), register an archive from a URL whose Python handler " +
-			"TorchServe runs: code execution on the model server with its credentials and data (ShellTorch).",
-		Evidence:    url + " -> 200 without a token " + countNote(len(models), complete, "model(s)") + "; names not recorded, nothing registered",
-		Remediation: "Run TorchServe 0.11+ with token authorization on (do not set disable_token_authorization), bind the management API to localhost (management_address=http://127.0.0.1:8081), set allowed_urls to your model store, and restrict port 8081 with NetworkPolicy.",
+			"allowed (always before 0.11, with --enable-model-api since; not visible from here), register an archive from a URL " +
+			"whose Python handler TorchServe runs: code execution on the model server with its credentials and data (ShellTorch).",
+		Evidence:    evidence + " (model registration not tested)",
+		Remediation: remediation + " Keep --enable-model-api off unless a deploy pipeline needs it.",
 	}, nil
+}
+
+// torchServeVersion reads info.version from TorchServe's OpenAPI
+// description ({"openapi":"3.0.1","info":{"title":"TorchServe APIs",
+// "version":"0.10.0",…},"paths":{…}}). The description is long and the
+// body may be cut at the read limit, so the object is streamed and
+// decoding stops at "info". It returns "" when the reply is not
+// TorchServe's or has no version.
+func torchServeVersion(ctx context.Context, env *check.Env, url string) string {
+	code, body, err := httpProbe(ctx, env, url)
+	if err != nil || code != http.StatusOK {
+		return ""
+	}
+	dec := json.NewDecoder(strings.NewReader(body))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return ""
+	}
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return ""
+		}
+		if key != "info" {
+			var skip json.RawMessage
+			if dec.Decode(&skip) != nil {
+				return ""
+			}
+			continue
+		}
+		var info struct {
+			Title   string `json:"title"`
+			Version string `json:"version"`
+		}
+		if dec.Decode(&info) != nil || !strings.Contains(info.Title, "TorchServe") {
+			return ""
+		}
+		return info.Version
+	}
+	return ""
+}
+
+// majorMinor parses the first two numeric parts of a version such as
+// "0.11.1" or "1.0rc1".
+func majorMinor(v string) (major, minor int, ok bool) {
+	parts := strings.SplitN(v, ".", 3)
+	if len(parts) < 2 {
+		return 0, 0, false
+	}
+	digits := parts[1]
+	if i := strings.IndexFunc(digits, func(r rune) bool { return r < '0' || r > '9' }); i >= 0 {
+		digits = digits[:i]
+	}
+	major, err1 := strconv.Atoi(parts[0])
+	minor, err2 := strconv.Atoi(digits)
+	if err1 != nil || err2 != nil || major < 0 || minor < 0 {
+		return 0, 0, false
+	}
+	return major, minor, true
 }
