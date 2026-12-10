@@ -5,7 +5,7 @@
 
 # Build on the native platform and cross-compile for the target one, so
 # multi-arch builds (buildx --platform linux/amd64,linux/arm64) are fast.
-FROM --platform=$BUILDPLATFORM golang:1.24-bookworm AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS build
 ARG TARGETOS=linux
 ARG TARGETARCH
 ARG VERSION=dev
@@ -22,7 +22,7 @@ FROM gcr.io/distroless/static-debian12:nonroot
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="reachable" \
       org.opencontainers.image.description="Read-only scanner: what can an attacker reach from this pod, container or VM?" \
-      org.opencontainers.image.source="https://github.com/rsk0-app/reachable" \
+      org.opencontainers.image.source="https://github.com/shipnines/reachable" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="${VERSION}"
 COPY --from=build /out/reachable /reachable
