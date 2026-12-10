@@ -183,6 +183,9 @@ type rbacRule struct {
 	// groupResources, when set, replaces group/resources: each entry is
 	// matched with its own API group.
 	groupResources []groupResource
+	// namedStillFull keeps the severity for rules limited by
+	// resourceNames: naming the object does not narrow the risk.
+	namedStillFull bool
 	// verbsFor overrides verbs for a groupResources entry, by resource.
 	verbsFor map[string][]string
 	// also, when set, is a second permission that some rule must grant
@@ -357,6 +360,16 @@ var dangerousRBAC = []rbacRule{
 		verbsFor: map[string][]string{"endpoints": {"update", "patch"}},
 	},
 	{
+		// A RoleBinding that grants update/patch on namespaces covers the
+		// namespace object itself, typically by resourceNames: [own ns],
+		// so naming it does not lower the rating.
+		id: "namespaces_modify", sev: check.High, namedStillFull: true,
+		title:       "ServiceAccount can change namespace labels",
+		impact:      "Relabelling a namespace sets pod-security.kubernetes.io/enforce: privileged, which turns Pod Security admission off there (privileged and hostPath pods become possible for anyone who can create pods in it), and adds labels that other namespaces' NetworkPolicy namespaceSelectors allow, opening their ingress to this namespace.",
+		remediation: "Remove update/patch on namespaces from this ServiceAccount; namespace labels belong to cluster operators (enforce Pod Security labels with a validating admission policy if teams own namespaces).",
+		verbs:       []string{"update", "patch"}, group: "", resources: []string{"namespaces"},
+	},
+	{
 		id: "secrets_read", sev: check.High,
 		title:       "ServiceAccount can read secrets",
 		impact:      "Reading secrets exposes credentials of other workloads, ServiceAccount tokens and TLS keys in scope.",
@@ -428,7 +441,7 @@ func analyzeRules(r *RulesReview) []check.Finding {
 			if sev < check.Critical {
 				impact = wildcardScopedImpact
 			}
-		} else if restricted && sev > check.Medium {
+		} else if restricted && sev > check.Medium && !d.namedStillFull {
 			sev = check.Medium // limited to named objects
 		}
 		ev := make([]string, 0, len(matched))
@@ -467,7 +480,7 @@ func wildcardSeverity(rules []ResourceRule) check.Severity {
 				continue
 			}
 			s := d.sev
-			if len(rule.ResourceNames) > 0 && s > check.Medium {
+			if len(rule.ResourceNames) > 0 && s > check.Medium && !d.namedStillFull {
 				s = check.Medium
 			}
 			if s > sev {

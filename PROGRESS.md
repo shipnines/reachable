@@ -1199,3 +1199,9 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestRBACEndpointsHijack` (9 rule shapes + wildcard rating); verbsFor mutation-checked (2 failures). Listed as standalone in `TestRBACFindingsInAttackPaths` (interception, not a credential by itself). README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T06:09Z loop C: done (gap: k8s.rbac Service traffic redirect).
 - 2026-12-10T06:09Z loop C: in progress — gap: k8s.rbac update/patch on namespaces (Pod Security labels, NetworkPolicy namespaceSelectors)
+
+## 2026-12-10 — loop C (gap: k8s.rbac namespace relabelling)
+
+- Gap (false negative): update/patch on `namespaces` was not reported, although it is one of the escalation paths in the Kubernetes RBAC good-practices guide: setting `pod-security.kubernetes.io/enforce: privileged` switches Pod Security admission off for the namespace (the caveat of `pod_create_node_takeover`), and new labels match other namespaces' NetworkPolicy `namespaceSelector`s. New `k8s.rbac.namespaces_modify` (high). A RoleBinding grants this on the namespace object itself, usually with `resourceNames: [own ns]`, so new `rbacRule.namedStillFull` keeps high for named rules (also in the wildcard rating).
+- Test: `TestRBACNamespacesModify` (6 shapes: all, own by name, read-only, create-only, status subresource, wrong group); namedStillFull mutation-checked (2 failures). Standalone in `TestRBACFindingsInAttackPaths` with reason. README row, catalog, docs/checks.md, CHANGELOG updated.
+- 2026-12-10T06:10Z loop C: done (gap: k8s.rbac namespace relabelling).

@@ -718,3 +718,37 @@ func TestRBACEndpointsHijack(t *testing.T) {
 		}
 	}
 }
+
+// update/patch on namespaces lifts Pod Security admission through labels;
+// limiting it to the pod's own namespace by name changes nothing.
+func TestRBACNamespacesModify(t *testing.T) {
+	cases := []struct {
+		name string
+		rule string
+		want bool
+	}{
+		{"patch all", `{"verbs":["patch"],"apiGroups":[""],"resources":["namespaces"]}`, true},
+		{"update own by name", `{"verbs":["get","update"],"apiGroups":[""],"resources":["namespaces"],"resourceNames":["app"]}`, true},
+		{"read only", `{"verbs":["get","list","watch"],"apiGroups":[""],"resources":["namespaces"]}`, false},
+		{"create only", `{"verbs":["create"],"apiGroups":[""],"resources":["namespaces"]}`, false},
+		{"status subresource", `{"verbs":["patch"],"apiGroups":[""],"resources":["namespaces/status"]}`, false},
+		{"wrong group", `{"verbs":["patch"],"apiGroups":["apps"],"resources":["namespaces"]}`, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := analyzeRules(&RulesReview{Namespace: "app", ResourceRules: mustRules(t, tc.rule)})
+			var got *check.Finding
+			for i := range fs {
+				if fs[i].ID == "k8s.rbac.namespaces_modify" {
+					got = &fs[i]
+				}
+			}
+			if (got != nil) != tc.want {
+				t.Fatalf("namespaces_modify = %v, want %v (%v)", got != nil, tc.want, findingIDs(fs))
+			}
+			if got != nil && got.Severity != check.High {
+				t.Fatalf("severity %v, want high", got.Severity)
+			}
+		})
+	}
+}
