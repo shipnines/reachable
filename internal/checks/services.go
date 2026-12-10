@@ -106,6 +106,7 @@ var probes = []probe{
 	// Proxy, service-mesh and application admin endpoints.
 	{"envoy-admin", []int{15000, 9901}, probeEnvoyAdmin},
 	{"istiod-debug", []int{15014}, probeIstiodDebug},
+	{"kiali", []int{20001}, probeKiali},
 	{"traefik-api", []int{8080}, probeTraefikAPI},
 	{"kong-admin", []int{8001, 8444}, probeKongAdmin},
 	{"redisinsight", []int{5540, 8001}, probeRedisInsight},

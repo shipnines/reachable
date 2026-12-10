@@ -1681,3 +1681,8 @@ Newest entries at the bottom. One entry per iteration.
 - Test: `TestProbePgweb` (new and old info shapes; exactly two requests; database/address/version must not leak), `TestProbePgwebLookalikes` (8 cases incl. not connected, sessions mode, basic auth, other apps' version JSON); attack-path test; fuzz list and seed (fuzzed 5 s). README row, catalog, docs/checks.md, CHANGELOG updated.
 - 2026-12-10T08:19Z loop C: done (gap: pgweb).
 - 2026-12-10T08:20Z loop C: in progress — gap: AKHQ with security off / anonymous default group (Kafka topics, messages, consumer offsets, ACLs)
+## 2026-12-10 — loop B (fix: Kiali probe not registered; review: unregistered probes)
+
+- Bug: the Kiali commit (1807469) added the probe, tests and docs but not its probe-table entry (a scripted edit stopped before it), so `kiali` never ran in a scan while every test passed; its CHANGELOG line was missing too. Registered on 20001 and CHANGELOG line added.
+- Test gap: nothing checked that a probe function is wired in. New `TestProbeFunctionsRegistered` parses the package's non-test sources and fails for any `probeX(ctx, env, addr) (*check.Finding, error)` that is neither in the probe table nor called by other code (requires at least 40 probe functions found, so a broken scan cannot pass). Verified it fails with the Kiali entry removed; every other probe is wired.
+- 2026-12-10T08:20Z loop B: done (fix: Kiali registration; review: unregistered probes).
