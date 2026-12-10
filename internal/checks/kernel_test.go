@@ -2,6 +2,7 @@ package checks
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -102,6 +103,40 @@ func TestKernelCVETable(t *testing.T) {
 				t.Errorf("%s: bad stable fix %s", c.id, s)
 			}
 			branches[[2]int{sv.maj, sv.min}] = true
+		}
+	}
+}
+
+// Enterprise vendor kernels (RHEL and its rebuilds, Oracle, Amazon Linux)
+// keep an old upstream base and backport fixes for a decade: 5.14.0-687.el9
+// has had every fix in the table for years, and its upstream branch never
+// got stable fixes, so version matching would report all of them on every
+// such node. The check is skipped with the reason instead. Seen on Rocky
+// Linux 9 (k3s).
+func TestKernelVendorBuildsSkipped(t *testing.T) {
+	for _, release := range []string{
+		"5.14.0-687.10.1.el9_8.0.1.x86_64",
+		"5.14.0-741.22.1.el9_9.x86_64",
+		"4.18.0-553.el8_10.x86_64",
+		"6.12.0-55.9.1.el10_0.x86_64",
+		"5.15.0-300.163.18.el9uek.x86_64",
+		"6.1.119-129.201.amzn2023.x86_64",
+		"5.10.230-223.885.amzn2.x86_64",
+	} {
+		fs, err := Kernel{}.Run(context.Background(), kernelEnv(t, release))
+		var skip *check.SkipError
+		if len(fs) != 0 || !errors.As(err, &skip) {
+			t.Errorf("%s: findings %v, err %v; want skipped", release, findingIDs(fs), err)
+			continue
+		}
+		if !strings.Contains(skip.Reason, release) || !strings.Contains(skip.Reason, "errata") {
+			t.Errorf("%s: reason %q", release, skip.Reason)
+		}
+	}
+	// Not vendor builds: still matched.
+	for _, release := range []string{"5.11.0-49-generic", "6.0.19", "5.10.50-elastic"} {
+		if _, err := (Kernel{}).Run(context.Background(), kernelEnv(t, release)); err != nil {
+			t.Errorf("%s: %v", release, err)
 		}
 	}
 }

@@ -66,6 +66,14 @@ func parseKver(s string) (kver, bool) {
 	return v, true
 }
 
+// vendorKernelRe matches enterprise vendor kernel builds: RHEL and its
+// rebuilds (Rocky, Alma, CentOS Stream, Oracle RHCK "el9", Oracle UEK
+// "el9uek") and Amazon Linux ("amzn2", "amzn2023"). They keep an old
+// upstream base for years and backport fixes into it, so the upstream
+// version says nothing about which fixes are in: only the vendor's errata
+// for the exact build do.
+var vendorKernelRe = regexp.MustCompile(`\.(el\d+(?:_\d+)?(?:uek)?|amzn\d+)(?:[._]|$)`)
+
 var debianVersionRe = regexp.MustCompile(`\bDebian (\d+\.\d+\.\d+)-`)
 
 // runningKernel returns the upstream version of the running kernel and
@@ -132,6 +140,10 @@ func (Kernel) Run(_ context.Context, env *check.Env) ([]check.Finding, error) {
 			return nil, check.Skip("no /proc/sys/kernel/osrelease (not Linux)")
 		}
 		return nil, err
+	}
+	b, _ := os.ReadFile(env.Path("/proc/sys/kernel/osrelease"))
+	if release := strings.TrimSpace(string(b)); vendorKernelRe.MatchString(release) {
+		return nil, check.Skip("vendor kernel %s: fixes are backported without changing the upstream version, so version matching does not apply; check the vendor's errata for this build", truncate(release, 64))
 	}
 	var out []check.Finding
 	for _, c := range kernelCVEs {

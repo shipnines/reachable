@@ -7,6 +7,10 @@ public interface.
 
 ## [Unreleased]
 
+### Fixed
+
+- `host.kernel`: every pod on a RHEL-family node (Rocky, Alma, RHEL, CentOS Stream, Oracle Linux) or Amazon Linux node got all four kernel CVE findings, whatever its patch level: vendor builds such as `5.14.0-687.10.1.el9_8` keep an old upstream base (5.14, which never got upstream stable fixes) and backport fixes into it. Seen on a Rocky Linux 9 k3s cluster, where 5.14.0-687 has carried these fixes for years. For `.elN`, `.elNuek` and `.amznN` kernels the check is now skipped with the reason: version matching does not apply, check the vendor's errata for the build.
+
 ## [0.2.0] — 2026-12-10
 
 First tagged release. 0.1.0 was never tagged; its changes ship here.
